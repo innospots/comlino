@@ -1,0 +1,43 @@
+schemaVersion: '1.0'
+application:
+  id: example-saas
+  realm: admin
+  profile: dev
+  defaultLocale: zh-CN
+  timezone: UTC
+server:
+  host: 127.0.0.1
+  port: 8081
+  cors:
+    enabled: false
+    origins: []
+    credentials: false
+  trustedProxies: []
+database:
+  driver: sqlite
+  connection:
+    filename: ${APP_DATA_DIR}/application.db
+  options:
+    journalMode: WAL
+    busyTimeoutMs: 5000
+web:
+  enabled: true
+  mode: development
+  resourceRoot: ./src/server/yaml
+  publicRoot: ./public
+  hmr: true
+  modules: ['@comlino/ui-console', '@comlino/ui-admin']
+logging:
+  level: debug
+  format: pretty
+  redact: [password, token, secret, authorization, cookie]
+security:
+  defaultPolicy: deny
+  requireAccessDeclaration: true
+  csrf: true
+  cookie: {secure: false, httpOnly: true, sameSite: lax}
+  keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
+  authKeyRef: ADMIN_AUTH_KEY
+  masking: true
+extensionsFile: ../../config/extensions.yaml
+lockFile: ../../config/extensions.lock.yaml

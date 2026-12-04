@@ -46,3 +46,21 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# IDE metadata
+.openidea/
+
+# Comlino engineering
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+data/*
+logs/*
+.env.local
+examples/*/data/*
+!examples/*/data/.gitkeep
+examples/*/logs/
+examples/*/extensions/*
+!examples/*/extensions/.gitkeep
+docs/comlino-design-v1/scaffolds/generated/*/node_modules/

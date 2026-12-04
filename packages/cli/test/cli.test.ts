@@ -1,0 +1,67 @@
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { runCommand } from '@comlino/cli'
+
+const dirs: string[] = []
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+async function temp(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'comlino-cli-'))
+  dirs.push(dir)
+  return dir
+}
+
+describe('cli scaffolding', () => {
+  it('creates a portal application with config and runtime entry', async () => {
+    const cwd = await temp()
+    await runCommand('create', { cwd, json: true, profile: 'dev', name: 'demo', preset: 'portal' })
+    const root = join(cwd, 'demo')
+    expect(existsSync(join(root, 'apps', 'portal', 'src', 'server', 'main.ts'))).toBe(true)
+    expect(existsSync(join(root, 'apps', 'portal', 'config', 'application.dev.yaml'))).toBe(true)
+    expect(existsSync(join(root, 'config', 'extensions.yaml'))).toBe(true)
+    const main = await readFile(join(root, 'apps', 'portal', 'src', 'server', 'main.ts'), 'utf8')
+    expect(main).toContain('createPortalPreset')
+    expect(main).toContain('bootstrapApplication')
+  })
+
+  it('rejects a non-empty target directory', async () => {
+    const cwd = await temp()
+    await runCommand('create', { cwd, json: true, profile: 'dev', name: 'demo', preset: 'minimal' })
+    await expect(
+      runCommand('create', { cwd, json: true, profile: 'dev', name: 'demo', preset: 'minimal' })
+    ).rejects.toThrow(/not empty/)
+  })
+
+  it('generates a fullstack extension and validates it', async () => {
+    const cwd = await temp()
+    await runCommand('create', { cwd, json: true, profile: 'dev', name: 'demo', preset: 'portal' })
+    const root = join(cwd, 'demo')
+    await runCommand('generate-extension', { cwd: root, root, json: true, profile: 'dev', name: 'customer', type: 'fullstack' })
+    const extensionDir = join(root, 'modules', 'customer')
+    expect(existsSync(join(extensionDir, 'extension.yaml'))).toBe(true)
+    expect(existsSync(join(extensionDir, 'src', 'contributions.ts'))).toBe(true)
+    expect(existsSync(join(extensionDir, 'module', 'yaml', 'pages', 'home.page.yaml'))).toBe(true)
+    await runCommand('extension-validate', { cwd: root, root, json: true, profile: 'dev', path: extensionDir })
+    await runCommand('extension-pack', { cwd: root, root, json: true, profile: 'dev', path: extensionDir, format: 'tgz' })
+    await runCommand('extension-install', { cwd: root, root, json: true, profile: 'dev', source: join(extensionDir, 'dist', 'example.customer-0.1.0.tgz') })
+    await runCommand('extension-enable', { cwd: root, root, json: true, profile: 'dev', id: 'example.customer', target: 'portal' })
+    const desired = await readFile(join(root, 'config', 'extensions.yaml'), 'utf8')
+    expect(desired).toContain('example.customer')
+    const planFile = join(root, 'plan.json')
+    await runCommand('extension-plan', { cwd: root, root, json: true, profile: 'dev', out: planFile })
+    const plan = JSON.parse(await readFile(planFile, 'utf8'))
+    expect(plan.actions.some((action: { type: string }) => action.type === 'INSTALL')).toBe(true)
+    await runCommand('extension-apply', { cwd: root, root, json: true, profile: 'dev', plan: planFile })
+    const lock = await readFile(join(root, 'config', 'extensions.lock.yaml'), 'utf8')
+    expect(lock).toContain('example.customer')
+    await runCommand('extension-disable', { cwd: root, root, json: true, profile: 'dev', id: 'example.customer', target: 'portal' })
+    await runCommand('extension-uninstall', { cwd: root, root, json: true, profile: 'dev', id: 'example.customer', version: '0.1.0' })
+    const desiredAfter = await readFile(join(root, 'config', 'extensions.yaml'), 'utf8')
+    expect(desiredAfter).not.toContain('example.customer')
+  })
+})

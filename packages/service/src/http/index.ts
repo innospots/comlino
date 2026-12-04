@@ -1,0 +1,648 @@
+/**
+ * Fastify HTTP adapter.
+ *
+ * Implements the mandatory order: request id/ALS -> CORS -> CSRF -> authentication
+ * -> scope -> authorization -> validation -> handler -> field policy/DTO
+ * -> audit/access log.
+ * Routes are only mounted from ApiRegistry; onRoute rejects undeclared routes.
+ */
+import { performance } from 'node:perf_hooks'
+import { randomUUID } from 'node:crypto'
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
+import cors from '@fastify/cors'
+import multipart from '@fastify/multipart'
+import fastifyStatic from '@fastify/static'
+import { resolve } from 'node:path'
+import {
+  ANONYMOUS_PRINCIPAL,
+  CommonCodes,
+  isAuthorizationContext,
+  normalizeError,
+  type AuthorizationContext,
+  type Principal,
+  type RequestContext
+} from '@comlino/base'
+import type { ConfigService } from '@comlino/core/config'
+import { withLogContext, type LoggingService } from '@comlino/core/logging'
+import type { I18nService } from '@comlino/core/i18n'
+import type { ReadinessService } from '@comlino/core/runtime'
+import { applyFieldPolicy } from '@comlino/core/security'
+import { ApiRegistry, type RouteDefinition } from '../api/index.js'
+import { createRequestContext, headerValue, parseScopeSelector, resolveRequestId, resolveTraceId } from '../context/index.js'
+import {
+  AccessGuard,
+  AnonymousAuthProvider,
+  DefaultDenyAuthorizationPort,
+  type AuthProvider,
+  type AuthorizationPort
+} from '../security/index.js'
+import { assertSchema } from '../validation/index.js'
+import { toHttpError, notFound } from '../exception/index.js'
+import { NoopAuditPort, accessLogEntry, resolveAuditTarget, type AuditPort } from '../observability/index.js'
+import { buildOpenApi, renderDocsHtml } from '../openapi/index.js'
+import { formatSseEvent, SseChannel } from '../stream/index.js'
+
+/** Fastify adapter configuration and optional ports. */
+export interface HttpServerOptions {
+  /** Application identity copied into every request context. */
+  applicationId: string
+  /** Identity realm; Admin/Portal must not share tokens. */
+  realm: 'admin' | 'portal' | 'standalone'
+  /** Server/CORS/security configuration. */
+  config: ConfigService
+  /** Frozen declared route registry. */
+  api: ApiRegistry
+  /** Scoped Pino logger. */
+  logging: LoggingService
+  /** Message resolver for error envelopes. */
+  i18n: I18nService
+  /** Readiness/draining state. */
+  readiness: ReadinessService
+  /** Authentication port; defaults to anonymous if omitted. */
+  authProvider?: AuthProvider
+  /** Authorization port; defaults to deny if omitted. */
+  authorizationPort?: AuthorizationPort
+  /** Optional business audit sink. */
+  audit?: AuditPort
+  /** Build OpenAPI/docs routes. Production can disable them. */
+  docs?: { enabled: boolean; path?: string; title?: string; version?: string }
+  /** Enable multipart upload parsing. */
+  multipart?: boolean
+  /** Same-port static assets and SPA fallback (production build output). */
+  static?: { root: string; prefix?: string; spa?: boolean; index?: string }
+  /** Maximum request body size in bytes (default 1 MiB). */
+  bodyLimit?: number
+  /** Fastify request timeout in milliseconds. */
+  requestTimeoutMs?: number
+  /** Test hook: do not listen during prepare. */
+  listen?: boolean
+  /** Optional double-submit CSRF verifier for cookie-authenticated requests. */
+  csrf?: { verify(request: FastifyRequest): boolean | Promise<boolean> }
+}
+
+interface RequestState {
+  requestId: string
+  traceId: string
+  startedAt: number
+  route?: RouteDefinition
+  context?: RequestContext
+  authorization?: AuthorizationContext
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    comlino?: RequestState
+  }
+}
+
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/**
+ * Fastify adapter. Business routes are only mounted from the declared registry;
+ * the adapter owns authentication, scope resolution, validation, result
+ * envelopes, audit and unified exception mapping.
+ */
+export class HttpServer {
+  readonly app: FastifyInstance
+  private readonly guard: AccessGuard
+  private readonly audit: AuditPort
+  private prepared = false
+  private listening = false
+  private readonly declared = new Set<string>()
+
+  constructor(private readonly options: HttpServerOptions) {
+    this.app = Fastify({
+      logger: false,
+      bodyLimit: options.bodyLimit ?? 1024 * 1024,
+      requestTimeout: options.requestTimeoutMs ?? 30_000,
+      trustProxy: options.config.config.server?.trustedProxies ?? false,
+      routerOptions: { ignoreTrailingSlash: true }
+    })
+    this.guard = new AccessGuard(
+      options.authProvider ?? new AnonymousAuthProvider(),
+      options.authorizationPort ?? new DefaultDenyAuthorizationPort()
+    )
+    this.audit = options.audit ?? new NoopAuditPort()
+    this.configureHooks()
+  }
+
+  /** Prepare routes, CORS, docs and Fastify readiness. Idempotent. */
+  async prepare(): Promise<void> {
+    if (this.prepared) return
+    this.prepared = true
+    this.registerSystemRoutes()
+    this.options.api.freeze()
+    const corsConfig = this.options.config.config.server?.cors
+    if (corsConfig?.enabled) {
+      if (corsConfig.credentials && corsConfig.origins.includes('*')) {
+        throw new Error('CORS credentials cannot be combined with wildcard origins')
+      }
+      await this.app.register(cors, {
+        origin(origin, callback) {
+          if (!origin) return callback(null, true)
+          if (corsConfig.origins.includes(origin)) return callback(null, true)
+          return callback(new Error('Origin not allowed'), false)
+        },
+        credentials: corsConfig.credentials,
+        methods: corsConfig.methods,
+        allowedHeaders: corsConfig.allowedHeaders,
+        exposedHeaders: corsConfig.exposedHeaders,
+        maxAge: corsConfig.maxAge
+      })
+    }
+    if (this.options.multipart) {
+      await this.app.register(multipart, {
+        limits: { fileSize: this.options.bodyLimit ?? 1024 * 1024, files: 10 }
+      })
+    }
+    if (this.options.static) {
+      await this.app.register(fastifyStatic, {
+        root: resolve(this.options.static.root),
+        prefix: this.options.static.prefix ?? '/',
+        index: false,
+        wildcard: true,
+        dotfiles: 'deny'
+      })
+    }
+    for (const route of this.options.api.list()) this.registerRoute(route)
+    await this.app.ready()
+    this.assertDeclaredRoutes()
+  }
+
+  /** Start listening; readiness becomes true only after this resolves. */
+  async listen(): Promise<void> {
+    await this.prepare()
+    const server = this.options.config.config.server
+    if (!server) throw new Error('Server configuration is required to listen')
+    await this.app.listen({ host: server.host, port: server.port })
+    this.listening = true
+  }
+
+  get isListening(): boolean {
+    return this.listening
+  }
+
+  get instance(): FastifyInstance {
+    return this.app
+  }
+
+  /** Test helper using Fastify's inject. */
+  async inject(input: any): Promise<any> {
+    await this.prepare()
+    return this.app.inject(input)
+  }
+
+  /** Stop listening and release Fastify resources. */
+  async close(): Promise<void> {
+    if (!this.prepared) return
+    this.listening = false
+    await this.app.close()
+  }
+
+  private configureHooks(): void {
+    this.app.addHook('onRequest', async (request) => {
+      request.comlino = {
+        requestId: resolveRequestId(headerValue(request.headers, 'x-request-id')),
+        traceId: resolveTraceId(headerValue(request.headers, 'x-request-trace-id') ?? headerValue(request.headers, 'traceparent')),
+        startedAt: performance.now()
+      }
+    })
+    this.app.addHook('onSend', async (request, reply, payload) => {
+      reply.header('x-request-id', request.comlino?.requestId ?? '')
+      reply.header('x-content-type-options', 'nosniff')
+      reply.header('x-frame-options', 'DENY')
+      reply.header('referrer-policy', 'no-referrer')
+      const csp = headerValue(request.headers, 'x-comlino-csp')
+      void csp
+      return payload
+    })
+    this.app.addHook('onRoute', (route) => {
+      const methods = Array.isArray(route.method) ? route.method : [route.method]
+      for (const method of methods) this.assertDeclared(method, route.url)
+    })
+    this.app.setNotFoundHandler((request, reply) => {
+      const state = request.comlino
+      const requestId = state?.requestId ?? randomUUID()
+      const locale = state?.context?.locale
+      const result = notFound(requestId, this.options.i18n, locale)
+      const isApi = request.url.startsWith('/api/')
+      if (!isApi && this.options.static?.spa && (request.method === 'GET' || request.method === 'HEAD')) {
+        const acceptsHtml = String(headerValue(request.headers, 'accept') ?? '').includes('text/html')
+        const excluded = ['/api', '/health', '/docs', '/assets', '/ws']
+        if (acceptsHtml && !excluded.some((prefix) => request.url.startsWith(prefix))) {
+          try {
+            return reply.sendFile(this.options.static.index ?? 'index.html')
+          } catch {
+            /* fall through */
+          }
+        }
+      }
+      if (!isApi) {
+        reply.status(404).type('text/plain').send('Not Found')
+        return
+      }
+      reply.status(result.status).send(result.body)
+    })
+    this.app.setErrorHandler((error, request, reply) => {
+      const state = request.comlino
+      const requestId = state?.requestId ?? randomUUID()
+      const locale = state?.context?.locale
+      const mapped = toHttpError(error, requestId, this.options.i18n, locale)
+      const durationMs = state ? Math.round((performance.now() - state.startedAt) * 100) / 100 : undefined
+      this.options.logging.get('http.error').error(
+        {
+          ...mapped.log,
+          requestId,
+          route: state?.route?.path,
+          method: request.method,
+          durationMs,
+          stack: mapped.log.expected ? undefined : (error as Error)?.stack
+        },
+        'request failed'
+      )
+      if (reply.raw.headersSent) {
+        reply.raw.destroy()
+        return
+      }
+      reply.status(mapped.status).send(mapped.body)
+    })
+  }
+
+  private registerRoute(route: RouteDefinition): void {
+    this.declared.add(`${route.method.toUpperCase()} ${route.path}`)
+    this.app.route({
+      method: route.method,
+      url: route.path,
+      bodyLimit: route.bodyLimit ?? this.options.bodyLimit ?? 1024 * 1024,
+      handler: async (request, reply) => this.handle(route, request, reply)
+    })
+  }
+
+  private registerSystemRoutes(): void {
+    this.options.api.registerSystem({
+      id: 'system.health.live',
+      method: 'GET',
+      path: '/health/live',
+      access: { type: 'public' },
+      responseMode: 'native',
+      handler: () => ({ status: 'ok' })
+    })
+    this.options.api.registerSystem({
+      id: 'system.health.ready',
+      method: 'GET',
+      path: '/health/ready',
+      access: { type: 'public' },
+      responseMode: 'native',
+      handler: async () => {
+        const report = await this.options.readiness.report()
+        return { statusCode: report.ready ? 200 : 503, body: report }
+      }
+    })
+    if (this.options.docs?.enabled) {
+      const basePath = this.options.docs.path ?? '/docs'
+      const openapi = () =>
+        buildOpenApi(this.options.api.list(), {
+          title: this.options.docs?.title ?? 'Comlino API',
+          version: this.options.docs?.version ?? '0.1.0'
+        })
+      this.options.api.registerSystem({
+        id: 'system.docs.openapi',
+        method: 'GET',
+        path: `${basePath}/openapi.json`,
+        access: { type: 'public' },
+        responseMode: 'native',
+        handler: () => openapi()
+      })
+      this.options.api.registerSystem({
+        id: 'system.docs.html',
+        method: 'GET',
+        path: basePath,
+        access: { type: 'public' },
+        responseMode: 'native',
+        handler: () => ({
+          statusCode: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+          body: renderDocsHtml(`${basePath}/openapi.json`, this.options.docs?.title ?? 'Comlino API')
+        })
+      })
+    }
+  }
+
+  private async handle(route: RouteDefinition, request: FastifyRequest, reply: FastifyReply): Promise<unknown> {
+    const state = request.comlino!
+    state.route = route
+    const headers = request.headers
+    if (this.isCsrfProtected(request)) {
+      const allowed = await this.options.csrf!.verify(request)
+      if (!allowed) {
+        reply.status(403).send({
+          success: false,
+          code: 'AUTH.FORBIDDEN',
+          message: this.options.i18n.translateStatus(
+            { code: 'AUTH.FORBIDDEN', httpStatus: 403, messageKey: 'auth.forbidden' },
+            undefined
+          ),
+          requestId: state.requestId
+        })
+        return reply
+      }
+    }
+    const authRequest = {
+      headers: headers as Record<string, string | string[] | undefined>,
+      applicationId: this.options.applicationId,
+      realm: this.options.realm,
+      requestId: state.requestId,
+      traceId: state.traceId,
+      ip: request.ip,
+      userAgent: headerValue(request.headers, 'user-agent')
+    }
+    const publicRoute = route.access.type === 'public'
+    let principal: Principal = ANONYMOUS_PRINCIPAL
+    try {
+      principal = (await this.guard.authenticate(authRequest, publicRoute)) ?? ANONYMOUS_PRINCIPAL
+    } catch (error) {
+      await this.recordAuditFailure(route, state, error, undefined)
+      throw error
+    }
+    const query = (request.query ?? {}) as Record<string, unknown>
+    const readOnly = request.method === 'GET' || request.method === 'HEAD'
+    const scope = parseScopeSelector({
+      scopeHeader: headerValue(request.headers, 'x-comlino-scope'),
+      tenantHeader: headerValue(request.headers, 'x-comlino-tenant'),
+      workspaceHeader: headerValue(request.headers, 'x-comlino-workspace'),
+      projectHeader: headerValue(request.headers, 'x-comlino-project'),
+      // Query selectors are a read-only convenience; mutations must use headers.
+      query: readOnly ? query : undefined
+    })
+    const locale = this.options.i18n.resolveLocale({
+      requested: [headerValue(request.headers, 'x-comlino-locale')],
+      acceptLanguage: headerValue(request.headers, 'accept-language')
+    })
+    const context = createRequestContext({
+      applicationId: this.options.applicationId,
+      realm: this.options.realm,
+      principal,
+      scope,
+      locale: locale.locale,
+      timezone: headerValue(request.headers, 'x-comlino-timezone') ?? 'UTC',
+      requestId: state.requestId,
+      traceId: state.traceId,
+      ip: request.ip,
+      userAgent: headerValue(request.headers, 'user-agent')
+    })
+    state.context = context
+    let authorization: AuthorizationContext | undefined
+    try {
+      authorization = await this.guard.guard(route, context)
+      state.authorization = authorization
+    } catch (error) {
+      await this.recordAuditFailure(route, state, error, context)
+      throw error
+    }
+
+    let params: unknown
+    let body: unknown
+    let querystring: unknown
+    let validatedHeaders: unknown = request.headers
+    try {
+      params = assertSchema(route.schema?.params, request.params ?? {}, 'params')
+      querystring = assertSchema(route.schema?.querystring, query, 'query')
+      body = assertSchema(route.schema?.body, request.body ?? {}, 'body')
+      if (route.schema?.headers) validatedHeaders = assertSchema(route.schema.headers, request.headers, 'headers')
+    } catch (error) {
+      await this.recordAuditFailure(route, state, error, context)
+      throw error
+    }
+
+    const controller = new AbortController()
+    const onAborted = () => controller.abort(new Error('Request aborted'))
+    request.raw.on('aborted', onAborted)
+    request.raw.on('close', () => {
+      if (!request.raw.complete) controller.abort(new Error('Request aborted'))
+    })
+    const handlerRequest = {
+      context,
+      authorization,
+      query: querystring,
+      body,
+      params,
+      headers: validatedHeaders as Record<string, string | string[] | undefined>,
+      signal: controller.signal,
+      requestId: state.requestId,
+      raw: request
+    }
+    const started = performance.now()
+    try {
+      const result = await withLogContext(
+        {
+          requestId: state.requestId,
+          traceId: state.traceId,
+          userId: context.principal.kind === 'anonymous' ? undefined : context.principal.id,
+          tenantId: 'tenantId' in context.scope ? context.scope.tenantId : undefined,
+          workspaceId: 'workspaceId' in context.scope ? context.scope.workspaceId : undefined,
+          projectId: 'projectId' in context.scope ? context.scope.projectId : undefined,
+          applicationId: context.applicationId,
+          realm: context.realm,
+          locale: context.locale
+        },
+        () => route.handler(handlerRequest)
+      )
+      const durationMs = Math.round((performance.now() - started) * 100) / 100
+      await this.recordAuditSuccess(route, state, context, authorization, durationMs, { params, body, query })
+      this.options.logging.get('http.access').info(
+        accessLogEntry({
+          method: request.method,
+          path: route.path,
+          status: this.successStatus(route),
+          code: 'OK',
+          durationMs,
+          requestId: state.requestId,
+          principal: context.principal,
+          tenantId: 'tenantId' in context.scope ? context.scope.tenantId : undefined
+        }),
+        'request completed'
+      )
+      return await this.sendResult(route, request, reply, result, context, authorization)
+    } catch (error) {
+      await this.recordAuditFailure(route, state, error, context, { params, body, query })
+      throw error
+    } finally {
+      request.raw.off('aborted', onAborted)
+    }
+  }
+
+  private async sendResult(
+    route: RouteDefinition,
+    request: FastifyRequest,
+    reply: FastifyReply,
+    result: unknown,
+    context: RequestContext,
+    authorization?: AuthorizationContext
+  ): Promise<unknown> {
+    const mode = route.responseMode ?? 'result'
+    if (mode === 'sse') {
+      return this.sendSse(reply, result, request)
+    }
+    if (mode === 'stream') {
+      if (result && typeof result === 'object' && 'body' in (result as Record<string, unknown>)) {
+        const streamResult = result as {
+          body: NodeJS.ReadableStream | AsyncIterable<Uint8Array>
+          contentType?: string
+          fileName?: string
+        }
+        if (streamResult.contentType) reply.type(streamResult.contentType)
+        if (streamResult.fileName) reply.header('content-disposition', `attachment; filename="${streamResult.fileName}"`)
+        return reply.send(streamResult.body)
+      }
+      if (result === undefined || result === null) return reply.status(204).send()
+      return reply.send(result as never)
+    }
+    if (mode === 'native') {
+      if (result && typeof result === 'object' && 'statusCode' in (result as Record<string, unknown>)) {
+        const native = result as { statusCode: number; body: unknown; headers?: Record<string, string> }
+        for (const [name, value] of Object.entries(native.headers ?? {})) reply.header(name, value)
+        return reply.status(native.statusCode).send(native.body)
+      }
+      if (result === undefined || result === null) return reply.status(204).send()
+      return reply.send(result as never)
+    }
+    if (result === undefined) return reply.status(204).send()
+    reply.header('cache-control', 'no-store')
+    // Field policies are enforced in the presentation boundary as well as in
+    // repositories/DTOs; SECRET fields are omitted by default.
+    const data = authorization?.fields && Object.keys(authorization.fields).length > 0
+      ? applyFieldPolicy(result, authorization.fields)
+      : result
+    return reply.status(this.successStatus(route)).send({
+      success: true,
+      code: 'OK',
+      data,
+      requestId: context.requestId
+    })
+  }
+
+  private async sendSse(reply: FastifyReply, result: unknown, request: FastifyRequest): Promise<unknown> {
+    if (!(result instanceof SseChannel) && !(result && typeof (result as AsyncIterable<unknown>)[Symbol.asyncIterator] === 'function')) {
+      throw new Error('SSE route must return an SseChannel or AsyncIterable')
+    }
+    reply.hijack()
+    const channel = result instanceof SseChannel ? result : undefined
+    reply.raw.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+      'x-request-id': request.comlino?.requestId ?? '',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer'
+    })
+    const heartbeat = setInterval(() => {
+      if (!reply.raw.writableEnded) reply.raw.write(': ping\n\n')
+    }, 15_000)
+    heartbeat.unref?.()
+    const close = () => channel?.close()
+    request.raw.on('close', close)
+    try {
+      for await (const event of result as AsyncIterable<{ id?: string; event?: string; data: unknown; retry?: number }>) {
+        if (reply.raw.writableEnded) break
+        reply.raw.write(formatSseEvent(event))
+      }
+    } finally {
+      clearInterval(heartbeat)
+      request.raw.off('close', close)
+      if (!reply.raw.writableEnded) reply.raw.end()
+    }
+    return reply
+  }
+
+  private successStatus(route: RouteDefinition): number {
+    return route.successStatus ?? 200
+  }
+
+  private isCsrfProtected(request: FastifyRequest): boolean {
+    if (!this.options.csrf) return false
+    if (!UNSAFE_METHODS.has(request.method.toUpperCase())) return false
+    return !!headerValue(request.headers, 'cookie')
+  }
+
+  private async recordAuditSuccess(
+    route: RouteDefinition,
+    state: RequestState,
+    context: RequestContext,
+    authorization: AuthorizationContext | undefined,
+    durationMs: number,
+    request: { params?: unknown; body?: unknown; query?: unknown }
+  ): Promise<void> {
+    if (!route.audit) return
+    await this.audit.record({
+      route,
+      declaration: route.audit,
+      context,
+      authorization,
+      success: true,
+      code: 'OK',
+      durationMs,
+      targetId: resolveAuditTarget(route.audit, request),
+      requestId: state.requestId,
+      traceId: state.traceId
+    })
+  }
+
+  private async recordAuditFailure(
+    route: RouteDefinition,
+    state: RequestState,
+    error: unknown,
+    context: RequestContext | undefined,
+    request: { params?: unknown; body?: unknown; query?: unknown } = {}
+  ): Promise<void> {
+    if (!route.audit || !route.audit.recordFailure) return
+    if (!context) return
+    const normalized = normalizeError(error)
+    try {
+      await this.audit.record({
+        route,
+        declaration: route.audit,
+        context,
+        success: false,
+        code: normalized.status.code,
+        durationMs: Math.round((performance.now() - state.startedAt) * 100) / 100,
+        targetId: resolveAuditTarget(route.audit, request),
+        requestId: state.requestId,
+        traceId: state.traceId
+      })
+    } catch (auditError) {
+      if (route.audit.critical) throw auditError
+      this.options.logging.get('http.audit').error({ error: (auditError as Error).message }, 'audit write failed')
+    }
+  }
+
+  private assertDeclared(method: string, url: string): void {
+    const normalized = url.endsWith('/') && url.length > 1 ? url.slice(0, -1) : url
+    // Fastify static registers a framework-owned wildcard route.
+    if (this.options.static && (url === '/*' || url === '/assets/*' || normalized.startsWith('/assets/'))) return
+    const methods = method === 'HEAD' ? ['HEAD', 'GET'] : [method]
+    const declared = methods.some((entry) => {
+      const key = `${entry.toUpperCase()} ${normalized}`
+      if (this.declared.has(key)) return true
+      // CORS preflight and Fastify automatic OPTIONS/HEAD routes.
+      if (entry === 'OPTIONS') return true
+      return false
+    })
+    if (!declared) {
+      throw new Error(`Route was registered outside the declared API registry: ${method} ${url}`)
+    }
+  }
+
+  private assertDeclaredRoutes(): void {
+    // Fastify may add an automatic HEAD for GET routes; those are covered by
+    // the onRoute assertion. The registry itself is frozen and complete.
+    if (this.options.api.list().length !== this.declared.size) {
+      const declared = this.options.api.list().map((route) => `${route.method} ${route.path}`)
+      const missing = declared.filter((key) => !this.declared.has(key))
+      if (missing.length > 0) throw new Error(`Declared routes not mounted: ${missing.join(', ')}`)
+    }
+  }
+}
+
+export { CommonCodes, isAuthorizationContext }

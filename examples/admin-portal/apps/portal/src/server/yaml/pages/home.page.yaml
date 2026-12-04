@@ -1,0 +1,14 @@
+dsl: '1.0'
+page:
+  id: example.portal-home
+  title: Portal Home
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Comlino Portal
+  children:
+    - type: Text
+      props:
+        text: Welcome to the example portal

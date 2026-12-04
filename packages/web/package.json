@@ -1,0 +1,46 @@
+{
+  "name": "@comlino/web",
+  "version": "0.1.0",
+  "description": "Comlino web adapter: Pactor resource loader, bootstrap and page services, static host",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./host": {
+      "types": "./dist/host/index.d.ts",
+      "import": "./dist/host/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite/index.d.ts",
+      "import": "./dist/vite/index.js"
+    },
+    "./pactor": {
+      "types": "./dist/pactor/index.d.ts",
+      "import": "./dist/pactor/index.js"
+    },
+    "./resources": {
+      "types": "./dist/resources/index.d.ts",
+      "import": "./dist/resources/index.js"
+    },
+    "./modules": {
+      "types": "./dist/modules/index.d.ts",
+      "import": "./dist/modules/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@comlino/base": "workspace:*",
+    "@comlino/core": "workspace:*",
+    "@comlino/service": "workspace:*",
+    "ajv": "^8.17.1",
+    "yaml": "^2.8.1",
+    "cordis": "4.0.0-rc.14"
+  }
+}

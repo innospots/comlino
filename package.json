@@ -1,0 +1,33 @@
+{
+  "name": "comlino",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Comlino \u2014 composable full-stack enterprise extension framework",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.11.0"
+  },
+  "packageManager": "pnpm@11.8.0",
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "tsx packages/cli/src/bin.ts dev",
+    "lint:arch": "tsx packages/cli/src/bin.ts check",
+    "clean": "rm -rf packages/*/dist examples/*/dist",
+    "schema:generate": "node scripts/generate-db-schema.mjs",
+    "schema:test": "vitest run tests/database-schema.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/semver": "^7.7.0",
+    "@types/yauzl": "^2.10.3",
+    "pino-pretty": "^13.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4",
+    "yaml": "^2.8.1"
+  }
+}

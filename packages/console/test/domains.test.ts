@@ -1,0 +1,233 @@
+import { Context } from 'cordis'
+import { describe, expect, it, beforeAll, afterAll } from 'vitest'
+import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
+import type { ContributionSnapshot } from '@comlino/core/runtime'
+import { createOrm, DatabaseService } from '@comlino/core/database'
+import {
+  DictionaryService,
+  IamService,
+  NavigationService,
+  OrganizationService,
+  ProjectService,
+  ResourceService,
+  SettingsService,
+  WorkspaceService,
+  consoleEntities,
+  iamEntitiesFor
+} from '@comlino/console'
+
+const snapshot = {
+  entities: [],
+  migrations: [],
+  statusCodes: [],
+  messages: [],
+  resources: [
+    {
+      code: 'console.home:read',
+      labelKey: 'console.resource.home.read',
+      scope: 'tenant',
+      targets: ['portal'],
+      owner: { extensionId: 'comlino.console', componentId: 'console', version: '0.1.0' }
+    },
+    {
+      code: 'iam.role:list',
+      labelKey: 'console.resource.iam.role.list',
+      scope: 'tenant',
+      targets: ['portal'],
+      owner: { extensionId: 'comlino.console', componentId: 'console', version: '0.1.0' }
+    }
+  ],
+  settings: [
+    {
+      namespace: 'console',
+      key: 'pagination.pageSize',
+      type: 'number',
+      defaultValue: 20,
+      scopes: ['application', 'tenant', 'user'],
+      labelKey: 'console.setting.pagination.pageSize',
+      owner: { extensionId: 'comlino.console', componentId: 'console', version: '0.1.0' }
+    },
+    {
+      namespace: 'console',
+      key: 'file.maxBytes',
+      type: 'number',
+      defaultValue: 1024,
+      scopes: ['application'],
+      labelKey: 'console.setting.file.maxBytes',
+      securityFloor: true,
+      owner: { extensionId: 'comlino.console', componentId: 'console', version: '0.1.0' }
+    }
+  ],
+  dictionaries: [
+    {
+      namespace: 'console',
+      code: 'record-status',
+      labelKey: 'console.dictionary.recordStatus',
+      items: [{ value: 'ACTIVE', labelKey: 'console.dictionary.recordStatus.active' }],
+      owner: { extensionId: 'comlino.console', componentId: 'console', version: '0.1.0' }
+    }
+  ],
+  modules: [],
+  navigation: [
+    {
+      code: 'console.home',
+      labelKey: 'console.nav.home',
+      resource: 'console.home:read',
+      sortOrder: 0,
+      owner: { extensionId: 'comlino.console', componentId: 'console', version: '0.1.0' }
+    },
+    {
+      code: 'console.admin-only',
+      labelKey: 'console.nav.admin',
+      resource: 'iam.role:list',
+      sortOrder: 1,
+      owner: { extensionId: 'comlino.console', componentId: 'console', version: '0.1.0' }
+    }
+  ],
+  pages: []
+} as unknown as ContributionSnapshot
+
+let orm: Awaited<ReturnType<typeof createOrm>>
+let db: DatabaseService
+
+beforeAll(async () => {
+  orm = await createOrm({
+    database: { driver: 'sqlite', connection: { filename: ':memory:' }, options: { journalMode: 'DELETE', busyTimeoutMs: 0 } },
+    entities: consoleEntities('portal') as never,
+    memory: true
+  })
+  db = new DatabaseService(new Context(), orm)
+  await db.createSchema()
+})
+
+afterAll(async () => {
+  await orm.close(true)
+})
+
+function context(tenantId = 't1', principalId = 'u1'): AuthorizationContext {
+  return {
+    applicationId: 'app',
+    realm: 'portal',
+    requestId: 'r',
+    traceId: 't',
+    principal: { id: principalId, kind: 'user' },
+    scope: { type: 'tenant', tenantId },
+    locale: 'en-US',
+    timezone: 'UTC',
+    resource: 'console.home:read',
+    policyVersion: '1',
+    rowPredicate: { op: 'and', children: [] },
+    fields: {},
+    [AUTHORIZATION_CONTEXT_BRAND]: true
+  } as AuthorizationContext
+}
+
+describe('console domain services', () => {
+  it('builds an organization tree and scope relationships', async () => {
+    const organizations = new OrganizationService({ db })
+    const root = await organizations.create({ tenantId: 't1', code: 'root', name: 'Root' })
+    const child = await organizations.create({ tenantId: 't1', code: 'child', name: 'Child', parentId: root.id })
+    const tree = await organizations.tree('t1')
+    expect(tree).toHaveLength(1)
+    expect(tree[0]?.children[0]?.value.id).toBe(child.id)
+    await organizations.addMember({ tenantId: 't1', organizationId: root.id, userId: 'u1' })
+    expect(await organizations.members('t1', root.id)).toEqual([{ userId: 'u1', status: 'ACTIVE' }])
+  })
+
+  it('keeps workspace and project codes unique within their parent scope', async () => {
+    const workspaces = new WorkspaceService({ db })
+    const workspace = await workspaces.create({ tenantId: 't1', code: 'w1', name: 'Workspace 1' })
+    await expect(workspaces.create({ tenantId: 't1', code: 'w1', name: 'Duplicate' })).rejects.toThrow(/CONFLICT/)
+    const projects = new ProjectService({ db })
+    await projects.create({ tenantId: 't1', workspaceId: workspace.id, code: 'p1', name: 'Project' })
+    await expect(
+      projects.create({ tenantId: 't1', workspaceId: workspace.id, code: 'p1', name: 'Duplicate' })
+    ).rejects.toThrow(/CONFLICT/)
+  })
+
+  it('resolves settings with user > tenant > application precedence', async () => {
+    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    const actor = context()
+    await settings.set({ key: 'console.pagination.pageSize', scopeKey: 'app', value: 30, actor })
+    await settings.set({
+      key: 'console.pagination.pageSize',
+      scopeKey: 'tenant',
+      tenantId: 't1',
+      value: 40,
+      actor
+    })
+    await settings.set({
+      key: 'console.pagination.pageSize',
+      scopeKey: 'user',
+      tenantId: 't1',
+      userId: 'u1',
+      value: 50,
+      actor
+    })
+    expect(await settings.get('console.pagination.pageSize', { tenantId: 't1', userId: 'u1' })).toBe(50)
+    expect(await settings.get('console.pagination.pageSize', { tenantId: 't1' })).toBe(40)
+    await expect(
+      settings.set({
+        key: 'console.file.maxBytes',
+        scopeKey: 'tenant',
+        tenantId: 't1',
+        value: 999999,
+        actor
+      })
+    ).rejects.toThrow(/security floor/)
+  })
+
+  it('syncs dictionaries and allows tenant-scoped custom dictionaries', async () => {
+    const dictionaries = new DictionaryService({ applicationId: 'app', db, snapshot })
+    await dictionaries.sync()
+    expect((await dictionaries.list()).some((dictionary) => dictionary.code === 'record-status')).toBe(true)
+    await dictionaries.setItems({
+      tenantId: 't1',
+      namespace: 'tenant',
+      code: 'priority',
+      items: [{ value: 'HIGH', labelI18n: { 'en-US': 'High' } }]
+    })
+    expect((await dictionaries.list('t1')).some((dictionary) => dictionary.code === 'priority')).toBe(true)
+    await expect(
+      dictionaries.setItems({ namespace: 'console', code: 'record-status', items: [] })
+    ).rejects.toThrow(/system dictionary/)
+  })
+
+  it('filters navigation by effective resources', async () => {
+    const navigation = new NavigationService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    await navigation.sync()
+    const visible = await navigation.visible(new Set(['console.home:read']))
+    expect(visible.map((node) => node.code)).toEqual(['console.home'])
+    const all = await navigation.visible(new Set(['console.home:read', 'iam.role:list']))
+    expect(all.map((node) => node.code).sort()).toEqual(['console.admin-only', 'console.home'])
+  })
+
+  it('authorizes only active scoped bindings with an ALLOW grant', async () => {
+    const resources = new ResourceService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    await resources.sync()
+    const iam = new IamService({
+      applicationId: 'app',
+      realm: 'portal',
+      db,
+      entities: iamEntitiesFor('portal'),
+      membership: { findActive: async (userId, tenantId) => (userId === 'u1' && tenantId === 't1' ? { id: 'm1' } : undefined) },
+      cacheTtlMs: 0
+    })
+    const role = await iam.createRole({ tenantId: 't1', code: 'owner', name: 'Owner' })
+    await iam.setGrants(role.id, [{ resourceKey: 'console.home:read' }])
+    await iam.createBinding({ roleId: role.id, subjectType: 'membership', subjectId: 'm1', scope: { type: 'tenant', tenantId: 't1' } })
+    const authorization = await iam.authorize({
+      context: context('t1'),
+      resource: 'console.home:read',
+      requiredScope: 'tenant'
+    })
+    expect(authorization.resource).toBe('console.home:read')
+    expect(authorization.scope).toEqual({ type: 'tenant', tenantId: 't1' })
+    await expect(
+      iam.authorize({ context: context('t2'), resource: 'console.home:read', requiredScope: 'tenant' })
+    ).rejects.toThrow(/AUTH.FORBIDDEN/)
+    expect(await iam.effectiveResourceCodes({ id: 'u1', kind: 'user' }, { type: 'tenant', tenantId: 't1' })).toContain(
+      'console.home:read'
+    )
+  })
+})

@@ -1,0 +1,3 @@
+type: resource
+resource: crm.customer:list
+scope: tenant

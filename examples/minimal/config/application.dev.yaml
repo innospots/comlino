@@ -1,0 +1,10 @@
+schemaVersion: '1.0'
+application:
+  id: comlino-minimal
+  realm: standalone
+  profile: dev
+  defaultLocale: en-US
+  timezone: UTC
+logging:
+  level: info
+  format: json

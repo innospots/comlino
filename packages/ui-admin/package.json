@@ -1,0 +1,11 @@
+{
+  "name": "@comlino/ui-admin",
+  "version": "0.1.0",
+  "description": "Comlino admin Pactor module resources",
+  "license": "MIT",
+  "type": "module",
+  "files": ["module", "yaml"],
+  "dependencies": {
+    "@comlino/ui-shared": "workspace:*"
+  }
+}

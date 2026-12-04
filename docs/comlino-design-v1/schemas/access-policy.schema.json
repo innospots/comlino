@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.comlino.example/v1/access-policy.schema.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "public",
+            "authenticated"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "resource"
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$"
+        },
+        "scope": {
+          "enum": [
+            "system",
+            "platform",
+            "tenant",
+            "organization",
+            "workspace",
+            "project"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "resource",
+        "scope"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "service",
+            "internal"
+          ]
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$"
+        }
+      },
+      "required": [
+        "type",
+        "resource"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

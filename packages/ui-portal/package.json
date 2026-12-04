@@ -1,0 +1,11 @@
+{
+  "name": "@comlino/ui-portal",
+  "version": "0.1.0",
+  "description": "Comlino portal Pactor module resources",
+  "license": "MIT",
+  "type": "module",
+  "files": ["module", "yaml"],
+  "dependencies": {
+    "@comlino/ui-shared": "workspace:*"
+  }
+}

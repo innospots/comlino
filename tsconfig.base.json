@@ -1,0 +1,121 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": false,
+    "useUnknownInCatchVariables": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "composite": true,
+    "incremental": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "verbatimModuleSyntax": false,
+    "baseUrl": ".",
+    "paths": {
+      "@comlino/base": [
+        "packages/base/src/index.ts"
+      ],
+      "@comlino/base/*": [
+        "packages/base/src/*.ts"
+      ],
+      "@comlino/core": [
+        "packages/core/src/index.ts"
+      ],
+      "@comlino/core/runtime": [
+        "packages/core/src/runtime/index.ts"
+      ],
+      "@comlino/core/config": [
+        "packages/core/src/config/index.ts"
+      ],
+      "@comlino/core/logging": [
+        "packages/core/src/logging/index.ts"
+      ],
+      "@comlino/core/i18n": [
+        "packages/core/src/i18n/index.ts"
+      ],
+      "@comlino/core/database": [
+        "packages/core/src/database/index.ts"
+      ],
+      "@comlino/core/entity": [
+        "packages/core/src/database/entity.ts"
+      ],
+      "@comlino/core/repository": [
+        "packages/core/src/database/repository.ts"
+      ],
+      "@comlino/core/security": [
+        "packages/core/src/security/index.ts"
+      ],
+      "@comlino/core/storage": [
+        "packages/core/src/storage/index.ts"
+      ],
+      "@comlino/core/cache": [
+        "packages/core/src/cache/index.ts"
+      ],
+      "@comlino/core/scheduler": [
+        "packages/core/src/scheduler/index.ts"
+      ],
+      "@comlino/core/events": [
+        "packages/core/src/events/index.ts"
+      ],
+      "@comlino/core/scope": [
+        "packages/core/src/scope/index.ts"
+      ],
+      "@comlino/service": [
+        "packages/service/src/index.ts"
+      ],
+      "@comlino/service/*": [
+        "packages/service/src/*/index.ts"
+      ],
+      "@comlino/console": [
+        "packages/console/src/index.ts"
+      ],
+      "@comlino/console/*": [
+        "packages/console/src/*/index.ts"
+      ],
+      "@comlino/admin": [
+        "packages/admin/src/index.ts"
+      ],
+      "@comlino/portal": [
+        "packages/portal/src/index.ts"
+      ],
+      "@comlino/web": [
+        "packages/web/src/index.ts"
+      ],
+      "@comlino/web/*": [
+        "packages/web/src/*/index.ts"
+      ],
+      "@comlino/extensions": [
+        "packages/extensions/src/index.ts"
+      ],
+      "@comlino/extensions/*": [
+        "packages/extensions/src/*/index.ts"
+      ],
+      "@comlino/cli": [
+        "packages/cli/src/index.ts"
+      ],
+      "@comlino/core/id": [
+        "packages/core/src/id/index.ts"
+      ]
+    }
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/dist"
+  ]
+}

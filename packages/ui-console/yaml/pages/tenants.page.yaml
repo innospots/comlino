@@ -1,0 +1,12 @@
+dsl: '1.0'
+page:
+  id: comlino.console.tenants
+  title: Tenants
+body:
+  type: Page
+  props:
+    title: Tenants
+  children:
+    - type: Table
+      props:
+        dataSource: /api/tenants

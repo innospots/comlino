@@ -1,0 +1,26 @@
+{
+  "name": "@comlino/admin",
+  "version": "0.1.0",
+  "description": "Comlino Admin operations domain and preset",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@comlino/base": "workspace:*",
+    "@comlino/console": "workspace:*",
+    "@comlino/core": "workspace:*",
+    "@comlino/service": "workspace:*",
+    "cordis": "4.0.0-rc.14",
+    "@comlino/web": "workspace:*"
+  }
+}

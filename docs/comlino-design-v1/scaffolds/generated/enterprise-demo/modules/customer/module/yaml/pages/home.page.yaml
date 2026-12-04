@@ -1,0 +1,18 @@
+dsl: '1.0'
+page:
+  id: crm.customer-home
+  title: Home
+body:
+  type: Page
+  props:
+    title: CRM Customer
+  children:
+    - type: Button
+      props:
+        text: Hello
+      events:
+        onClick:
+          - action: message
+            params:
+              text: Hello from server DSL
+              messageType: success

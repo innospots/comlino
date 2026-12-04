@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "files": [],
+  "references": [
+    { "path": "packages/base" },
+    { "path": "packages/core" },
+    { "path": "packages/service" },
+    { "path": "packages/console" },
+    { "path": "packages/admin" },
+    { "path": "packages/portal" },
+    { "path": "packages/web" },
+    { "path": "packages/extensions" },
+    { "path": "packages/cli" }
+  ]
+}

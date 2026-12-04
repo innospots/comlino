@@ -1,0 +1,12 @@
+dsl: '1.0'
+page:
+  id: comlino.console.audit
+  title: Audit
+body:
+  type: Page
+  props:
+    title: Audit
+  children:
+    - type: Table
+      props:
+        dataSource: /api/audit/operations

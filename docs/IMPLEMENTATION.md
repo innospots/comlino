@@ -1,0 +1,68 @@
+# 实现说明
+
+本文记录工程实现与设计基线的对应关系、自动化测试覆盖，以及依赖上游版本、仍保留为适配边界的部分。
+
+## 当前测试矩阵
+
+| 测试套件 | 覆盖内容 |
+|---|---|
+| `packages/core/test/id.test.ts` | 3 位业务前缀 + 12 位 Base36 Snowflake、长度、序列/时钟回拨、非法前缀和实体前缀校验 |
+| `packages/core/test/length.test.ts` | 2 的幂字段长度规范、非法长度拒绝、ORM 启动校验 |
+| `packages/base/test` | 状态码注册表、异常安全载荷、Result/PageResult、分页/排序白名单、Scope 包含、Predicate 校验/求值/复杂度限制、i18n locale 解析、树环检测 |
+| `packages/core/test` | 配置合并/环境变量/Schema/prod 保护、日志脱敏/ALS、i18n 回退/冲突、AES-GCM envelope/篡改/AAD/轮换、Argon2id、Token 签名、脱敏、Secret purpose/scope、缓存 TTL/版本、本地存储穿越/Range、调度 single-flight/取消、Executor 并发/重试/取消、贡献冲突/target/freeze、应用顺序/释放/失败 readiness、SQLite 实体继承、Scoped Repository、跨租户 404、乐观锁、软删除、回滚、迁移 checksum/不可变 |
+| `packages/service/test` | requestId/Scope selector（query 仅 GET/HEAD）、路由声明/freeze/重复/资源码、401 不执行 handler、默认拒绝、资源授权、400 body/header 校验、OpenAPI result/native/stream/SSE/204、健康检查/404、审计成功/失败、未知异常不泄漏、native/SSE、静态资源/SPA/路径穿越 |
+| `packages/console/test` | 注册/登录/Session、租户创建 + owner 角色、租户隔离、IAM 角色/Grant/Binding、导航过滤、设置优先级/security floor、字典同步/覆盖、组织树、空间/项目唯一性、审计幂等、文件上传/下载/删除 |
+| `packages/extensions/test` | Manifest Schema/语义/路径安全/版本不一致/缺失文件、不可变制品库/幂等/篡改/未签名策略、TGZ 打包/解包/integrity、依赖顺序/可选/环/缺失、plan diff/无副作用、激活状态机/持久化/target 隔离/失败/cascade、desired+lock roundtrip |
+| `packages/web/test` | 页面/sitemap/fragment 加载、重复/非法 DSL、Module 注册、bootstrap 菜单过滤、页级独立授权、404 |
+| `packages/cli/test` | create portal 应用、非空目录拒绝、生成扩展、validate/pack/install/enable/plan |
+| `tests/plugin-integration.test.ts` | 安装后的扩展贡献资源/导航/页面/组件，无需改应用即可注册路由；owner 自动授权；未认证拒绝 |
+| `tests/admin.test.ts` | Admin realm/preset、运营账号 bootstrap、运营租户/用户接口 |
+| `tests/database-schema.test.ts` | 默认 SQLite DDL 实际执行、迁移表、DML 幂等、MySQL/PostgreSQL 表/索引目录一致性 |
+
+全部执行：`pnpm test`；编译：`pnpm build`。
+
+## 运行时强制不变量
+
+- 所有字符串列长度必须为 2 的幂；`createOrm()` 启动校验失败即拒绝。
+- 具体实体必须定义自己的主键字段名并覆写 `static idPrefix()`；主键为 62-bit Snowflake 的 12 位 Base36（总长 16），数据库列固定 32，同一进程同毫秒内 sequence 单调递增。
+- 贡献在组件挂载前冻结。重复的资源/状态码/实体表/Module id 会导致启动失败；
+  页面/导航需要显式 `override`。
+- 数据库服务只有在 ORM 初始化完成后才注册（测试/开发执行 `createSchema` 时在
+  schema update 之后）；依赖组件不会在表初始化过程中查询数据库。
+- 应用启动等待组件异步 `apply` 完成，而不仅是 Cordis fiber 状态；失败时按逆序释放已启动组件。
+- HTTP 只挂载 `ApiRegistry` 中的路由；`onRoute` 拒绝未声明路由。health/docs/static
+  通过受控 system route 登记。
+- `AuthorizationContext` 由 IAM 签发并带内部 brand，Repository 校验。资源不匹配、
+  无 ALLOW grant、显式 DENY、绑定过期/撤销、角色/资源 inactive、租户/membership
+  不匹配、授权 scope 宽于请求 scope 全部 fail closed。
+- 审计使用稳定 eventId；登录与操作审计分表；技术日志默认不记录 request/response body。
+
+## 有意保留的边界 / 后续工作
+
+1. **MySQL/PostgreSQL 集成测试**：SQL 生成、迁移和适配器已实现；CI 必须连接真实
+   数据库验证账号授权、连接池、collation、DDL 非事务性和备份恢复。
+2. **Pactor Module Pack 精确 descriptor**：`packages/web` 加载原生 `*.page.yaml`、
+   `sitemap.yaml`、fragments/layouts 和包内 `yaml/` 根目录。最终 Module Pack 描述符
+   必须从锁定上游 starter 提取并建立 fixtures（设计 ADR-03）。
+3. **Vite dev middleware**：`packages/web/src/vite` 是可选适配器，默认不接入生成运行时；
+   Vite 是可选 peer，生产使用静态托管。需要 G0 fixture 验证同端口 HMR/upgrade。
+4. **在线代码安装**：激活采用 restart 模式（设计 A07）。`apply` 更新 lock 并执行迁移；
+   部署控制器随后重启应用，不通过 HTTP 安装任意代码。
+5. **可选 provider**：S3、Redis、OIDC/MFA、通知、OTel 和外部连接器不内置。
+   `extensions/` 说明契约；只有出现真实消费者时才增加独立扩展。
+6. **Pactor 客户端构建**：服务端 Host 返回原生 bootstrap/pages/sitemap；生产客户端
+   构建必须生成 Module imports 并使用锁定的 Pactor/React 运行时。
+7. **签名信任根**：`ArtifactStore` 支持 Ed25519 签名并拒绝未知 key；部署必须提供外部
+   信任根。CLI 开发安装可显式允许 unsigned。
+8. **MFA/SSO/限流/Idempotency-Key**：认证已支持密码、Session 和 API Key；其他 provider
+   应实现 Auth Port，不得修改 HTTP hook 绕过安全顺序。
+
+## 值得注意的实现选择
+
+- Console 的 Admin/Portal 身份、IAM、导航、审计表使用 `adm_`/`ptl_` 前缀；
+  共享目录/数据表使用 `cm_`。
+- Membership 放在 tenant 域（`MembershipEntity`、`InvitationEntity`），因为创建租户
+  必须与 owner membership、owner role/grant 在同一事务完成。
+- minimal 示例有意关闭技术组件；完整应用必须配置密钥，缺失时 fail closed。
+- CLI 生成应用只在 dev 打开 `createSchema`；生产必须用 migration owner 执行
+  `comlino db migrate`。

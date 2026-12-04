@@ -1,0 +1,12 @@
+dsl: '1.0'
+page:
+  id: comlino.console.iam
+  title: Roles & permissions
+body:
+  type: Page
+  props:
+    title: Roles & permissions
+  children:
+    - type: Table
+      props:
+        dataSource: /api/iam/roles

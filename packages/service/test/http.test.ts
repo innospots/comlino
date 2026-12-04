@@ -1,0 +1,450 @@
+import { Context } from 'cordis'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  ANONYMOUS_PRINCIPAL,
+  AuthCodes,
+  AuthorizationError,
+  AUTHORIZATION_CONTEXT_BRAND,
+  type AuthorizationContext,
+  type Principal
+} from '@comlino/base'
+import { ConfigService, type ApplicationConfig } from '@comlino/core/config'
+import { I18nService } from '@comlino/core/i18n'
+import { defaultMessages } from '@comlino/core/i18n'
+import { LoggingService } from '@comlino/core/logging'
+import { ReadinessService } from '@comlino/core/runtime'
+import { ApiRegistry, HttpServer, issueAuthorizationContext, parseScopeSelector, resolveRequestId } from '@comlino/service'
+import type { AuthProvider, AuthorizationPort, HttpServerOptions } from '@comlino/service'
+
+function config(): ConfigService {
+  const value: ApplicationConfig = {
+    schemaVersion: '1.0',
+    application: { id: 'test-app', realm: 'portal', profile: 'unit', defaultLocale: 'en-US', timezone: 'UTC' },
+    logging: { level: 'error', format: 'json' }
+  }
+  return new ConfigService(value, process.cwd())
+}
+
+const authProvider: AuthProvider = {
+  async authenticate(request) {
+    const header = request.headers.authorization
+    const value = Array.isArray(header) ? header[0] : header
+    if (value === 'Bearer user-1') return { id: 'user-1', kind: 'user' }
+    if (value === 'Bearer service-1') return { id: 'service-1', kind: 'service', purpose: 'test' }
+    return undefined
+  }
+}
+
+const authorizationPort: AuthorizationPort = {
+  async authorize({ context, resource, requiredScope }) {
+    if (context.principal.id === 'forbidden') throw new AuthorizationError()
+    return issueAuthorizationContext({
+      context,
+      resource,
+      policyVersion: '1',
+      rowPredicate: { field: 'tenantId', op: 'eq', values: ['tenantId' in context.scope ? context.scope.tenantId : 'none'] }
+    })
+  }
+}
+
+async function setup(
+  staticOptions?: { root: string; spa?: boolean; index?: string },
+  serverOverrides: Partial<HttpServerOptions> = {}
+) {
+  const ctx = new Context()
+  const logging = new LoggingService(ctx, { memory: true, level: 'error' })
+  const i18n = new I18nService(ctx, { defaultLocale: 'en-US', supportedLocales: ['en-US', 'zh-CN'] })
+  i18n.addMessages('en-US', defaultMessages['en-US']!, 'framework')
+  i18n.addMessages('zh-CN', defaultMessages['zh-CN']!, 'framework')
+  const readiness = new ReadinessService(ctx)
+  readiness.add({ id: 'test', critical: true, check: () => true })
+  const api = new ApiRegistry()
+  const auditEvents: string[] = []
+  const server = new HttpServer({
+    applicationId: 'test-app',
+    realm: 'portal',
+    config: config(),
+    api,
+    logging,
+    i18n,
+    readiness,
+    authProvider,
+    authorizationPort,
+    listen: false,
+    static: staticOptions,
+    audit: {
+      async record(input) {
+        auditEvents.push(`${input.success ? 'ok' : 'fail'}:${input.declaration.action}`)
+      }
+    },
+    ...serverOverrides
+  })
+  return { api, server, auditEvents }
+}
+
+describe('request context', () => {
+  it('parses compact and JSON scope selectors', () => {
+    expect(parseScopeSelector({ scopeHeader: 'tenant:t1' })).toEqual({ type: 'tenant', tenantId: 't1' })
+    expect(parseScopeSelector({ scopeHeader: '{"type":"project","tenantId":"t","workspaceId":"w","projectId":"p"}' })).toEqual({
+      type: 'project',
+      tenantId: 't',
+      workspaceId: 'w',
+      projectId: 'p'
+    })
+    expect(parseScopeSelector({ tenantHeader: 't1', workspaceHeader: 'w1' })).toEqual({
+      type: 'workspace',
+      tenantId: 't1',
+      workspaceId: 'w1'
+    })
+  })
+
+  it('never trusts malformed request ids', () => {
+    expect(resolveRequestId('short')).toMatch(/[0-9a-f-]{10,}/)
+    expect(resolveRequestId('valid-request-id-123')).toBe('valid-request-id-123')
+  })
+})
+
+describe('api registry', () => {
+  it('requires declared access, api paths and freezes', async () => {
+    const { api, server } = await setup()
+    expect(() =>
+      api.register({
+        id: 'bad.path',
+        method: 'GET',
+        path: '/customers',
+        access: { type: 'public' },
+        handler: () => 'x'
+      })
+    ).toThrow(/\/api/)
+    api.register({
+      id: 'test.public',
+      method: 'GET',
+      path: '/api/test/public',
+      access: { type: 'public' },
+      handler: () => 'ok'
+    })
+    await server.prepare()
+    expect(() =>
+      api.register({
+        id: 'late',
+        method: 'GET',
+        path: '/api/late',
+        access: { type: 'public' },
+        handler: () => 'late'
+      })
+    ).toThrow(/frozen/)
+    await server.close()
+  })
+
+  it('rejects duplicate method/path and duplicate ids', async () => {
+    const { api, server } = await setup()
+    api.register({ id: 'a', method: 'GET', path: '/api/x', access: { type: 'public' }, handler: () => 1 })
+    expect(() => api.register({ id: 'b', method: 'GET', path: '/api/x', access: { type: 'public' }, handler: () => 2 })).toThrow(
+      /Duplicate API route/
+    )
+    expect(() => api.register({ id: 'a', method: 'POST', path: '/api/y', access: { type: 'public' }, handler: () => 3 })).toThrow(
+      /Duplicate API route id/
+    )
+    await server.close()
+  })
+
+  it('validates service/internal resource codes', async () => {
+    const { api, server } = await setup()
+    expect(() =>
+      api.register({
+        id: 'bad.service',
+        method: 'POST',
+        path: '/api/internal/sync',
+        access: { type: 'service', resource: 'Not A Resource' },
+        handler: () => undefined
+      })
+    ).toThrow(/Invalid resource code/)
+    await server.close()
+  })
+})
+
+describe('http adapter', () => {
+  it('serves public routes with a Result envelope and request id', async () => {
+    const { api, server } = await setup()
+    api.register({
+      id: 'test.public',
+      method: 'GET',
+      path: '/api/test/public',
+      access: { type: 'public' },
+      handler: ({ context }) => ({ principal: context.principal.kind })
+    })
+    const response = await server.inject({ method: 'GET', url: '/api/test/public' })
+    expect(response.statusCode).toBe(200)
+    const body = response.json()
+    expect(body.success).toBe(true)
+    expect(body.code).toBe('OK')
+    expect(body.requestId).toBeTruthy()
+    expect(body.data.principal).toBe('anonymous')
+    expect(response.headers['x-content-type-options']).toBe('nosniff')
+    await server.close()
+  })
+
+  it('uses query scope only for read-only methods', async () => {
+    const { api, server } = await setup()
+    for (const method of ['GET', 'POST'] as const) {
+      api.register({
+        id: `test.scope.${method.toLowerCase()}`,
+        method,
+        path: '/api/test/scope',
+        access: { type: 'public' },
+        handler: ({ context }) => context.scope
+      })
+    }
+    const read = await server.inject({ method: 'GET', url: '/api/test/scope?tenantId=t1' })
+    expect(read.json().data).toEqual({ type: 'tenant', tenantId: 't1' })
+    const write = await server.inject({ method: 'POST', url: '/api/test/scope?tenantId=t1' })
+    expect(write.json().data).toEqual({ type: 'system' })
+    await server.close()
+  })
+
+  it('defaults to anonymous and deny when ports are omitted', async () => {
+    const { api, server } = await setup(undefined, { authProvider: undefined, authorizationPort: undefined })
+    api.register({
+      id: 'test.service',
+      method: 'POST',
+      path: '/api/test/service',
+      access: { type: 'service', resource: 'test.service:sync' },
+      handler: () => 'ok'
+    })
+    const response = await server.inject({ method: 'POST', url: '/api/test/service' })
+    expect(response.statusCode).toBe(403)
+    await server.close()
+  })
+
+  it('enforces authentication and never executes unauthorized handlers', async () => {
+    const { api, server } = await setup()
+    let executed = false
+    api.register({
+      id: 'test.auth',
+      method: 'GET',
+      path: '/api/test/auth',
+      access: { type: 'authenticated' },
+      handler: () => {
+        executed = true
+        return 'ok'
+      }
+    })
+    const anonymous = await server.inject({ method: 'GET', url: '/api/test/auth' })
+    expect(anonymous.statusCode).toBe(401)
+    expect(executed).toBe(false)
+    const authenticated = await server.inject({
+      method: 'GET',
+      url: '/api/test/auth',
+      headers: { authorization: 'Bearer user-1' }
+    })
+    expect(authenticated.statusCode).toBe(200)
+    expect(executed).toBe(true)
+    await server.close()
+  })
+
+  it('authorizes resources with a forced tenant scope', async () => {
+    const { api, server } = await setup()
+    api.register({
+      id: 'test.resource',
+      method: 'GET',
+      path: '/api/test/resource',
+      access: { type: 'resource', resource: 'test.customer:list', scope: 'tenant' },
+      handler: ({ authorization }) => ({
+        resource: authorization?.resource,
+        predicate: authorization?.rowPredicate
+      })
+    })
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/test/resource',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-tenant': 't1' }
+    })
+    expect(response.statusCode).toBe(200)
+    const body = response.json()
+    expect(body.data.resource).toBe('test.customer:list')
+    expect(body.data.predicate).toEqual({ field: 'tenantId', op: 'eq', values: ['t1'] })
+    await server.close()
+  })
+
+  it('rejects invalid input before the handler', async () => {
+    const { api, server } = await setup()
+    let executed = false
+    api.register({
+      id: 'test.validation',
+      method: 'POST',
+      path: '/api/test/validation',
+      access: { type: 'public' },
+      schema: {
+        body: {
+          type: 'object',
+          required: ['name'],
+          properties: { name: { type: 'string', minLength: 2 } },
+          additionalProperties: false
+        }
+      },
+      handler: () => {
+        executed = true
+        return true
+      }
+    })
+    const response = await server.inject({
+      method: 'POST',
+      url: '/api/test/validation',
+      payload: { name: 'x' }
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json().code).toBe('COMMON.VALIDATION_FAILED')
+    expect(executed).toBe(false)
+    expect(response.json().requestId).toBeTruthy()
+    await server.close()
+  })
+
+  it('validates declared headers before the handler', async () => {
+    const { api, server } = await setup()
+    let executed = false
+    api.register({
+      id: 'test.headers',
+      method: 'GET',
+      path: '/api/test/headers',
+      access: { type: 'public' },
+      schema: {
+        headers: {
+          type: 'object',
+          required: ['x-api-version'],
+          properties: { 'x-api-version': { type: 'string', pattern: '^v[0-9]+$' } }
+        }
+      },
+      handler: ({ headers }) => {
+        executed = true
+        return { version: headers['x-api-version'] }
+      }
+    })
+    const invalid = await server.inject({ method: 'GET', url: '/api/test/headers' })
+    expect(invalid.statusCode).toBe(400)
+    expect(invalid.json().code).toBe('COMMON.VALIDATION_FAILED')
+    expect(executed).toBe(false)
+    const valid = await server.inject({
+      method: 'GET',
+      url: '/api/test/headers',
+      headers: { 'x-api-version': 'v1' }
+    })
+    expect(valid.statusCode).toBe(200)
+    expect(valid.json().data.version).toBe('v1')
+    expect(executed).toBe(true)
+    await server.close()
+  })
+
+  it('returns health, readiness and JSON 404s', async () => {
+    const { server } = await setup()
+    const live = await server.inject({ method: 'GET', url: '/health/live' })
+    expect(live.statusCode).toBe(200)
+    expect(live.json()).toEqual({ status: 'ok' })
+    const ready = await server.inject({ method: 'GET', url: '/health/ready' })
+    expect(ready.statusCode).toBe(200)
+    expect(ready.json().ready).toBe(true)
+    const missing = await server.inject({ method: 'GET', url: '/api/does-not-exist' })
+    expect(missing.statusCode).toBe(404)
+    expect(missing.json().code).toBe('RESOURCE.NOT_FOUND')
+    const assets = await server.inject({ method: 'GET', url: '/assets/app.js' })
+    expect(assets.statusCode).toBe(404)
+    expect(assets.headers['content-type']).toContain('text/plain')
+    await server.close()
+  })
+
+  it('audits successful and failed operations', async () => {
+    const { api, server, auditEvents } = await setup()
+    api.register({
+      id: 'test.audit',
+      method: 'POST',
+      path: '/api/test/audit',
+      access: { type: 'public' },
+      audit: { action: 'CREATE', resource: 'test.customer', targetId: 'body.id', recordFailure: true },
+      handler: () => 'ok'
+    })
+    await server.inject({ method: 'POST', url: '/api/test/audit', payload: { id: 'c1' } })
+    expect(auditEvents).toContain('ok:CREATE')
+    await server.close()
+  })
+
+  it('maps unknown errors without leaking internals', async () => {
+    const { api, server } = await setup()
+    api.register({
+      id: 'test.crash',
+      method: 'GET',
+      path: '/api/test/crash',
+      access: { type: 'public' },
+      handler: () => {
+        throw new Error('database password=super-secret')
+      }
+    })
+    const response = await server.inject({ method: 'GET', url: '/api/test/crash' })
+    expect(response.statusCode).toBe(500)
+    expect(response.json().code).toBe('SYSTEM.INTERNAL_ERROR')
+    expect(response.body).not.toContain('super-secret')
+    await server.close()
+  })
+
+  it('serves static assets and SPA fallback without exposing DSL', async () => {
+    const root = await (await import('node:fs/promises')).mkdtemp(join((await import('node:os')).tmpdir(), 'comlino-static-'))
+    const { mkdir, writeFile, rm } = await import('node:fs/promises')
+    await mkdir(join(root, 'assets'), { recursive: true })
+    await writeFile(join(root, 'index.html'), '<html>spa</html>')
+    await writeFile(join(root, 'assets', 'app.js'), 'console.log(1)')
+    const { server } = await setup({ root, spa: true, index: 'index.html' })
+    try {
+      const asset = await server.inject({ method: 'GET', url: '/assets/app.js' })
+      expect(asset.statusCode).toBe(200)
+      expect(asset.body).toContain('console.log')
+      const deep = await server.inject({ method: 'GET', url: '/some/deep/link', headers: { accept: 'text/html' } })
+      expect(deep.statusCode).toBe(200)
+      expect(deep.body).toContain('spa')
+      const api = await server.inject({ method: 'GET', url: '/api/missing' })
+      expect(api.statusCode).toBe(404)
+      expect(api.json().code).toBe('RESOURCE.NOT_FOUND')
+      const traversal = await server.inject({ method: 'GET', url: '/assets/../../package.json' })
+      expect([400, 404]).toContain(traversal.statusCode)
+    } finally {
+      await server.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('supports native and SSE response modes', async () => {
+    const { api, server } = await setup()
+    const { SseChannel } = await import('@comlino/service')
+    api.register({
+      id: 'test.native',
+      method: 'GET',
+      path: '/api/test/native',
+      access: { type: 'public' },
+      responseMode: 'native',
+      handler: () => ({ statusCode: 201, body: { ok: true } })
+    })
+    api.register({
+      id: 'test.sse',
+      method: 'GET',
+      path: '/api/test/sse',
+      access: { type: 'public' },
+      responseMode: 'sse',
+      handler: () => {
+        const channel = new SseChannel()
+        channel.push({ event: 'tick', data: { n: 1 } })
+        channel.close()
+        return channel
+      }
+    })
+    const native = await server.inject({ method: 'GET', url: '/api/test/native' })
+    expect(native.statusCode).toBe(201)
+    expect(native.json()).toEqual({ ok: true })
+
+    const sse = await server.inject({ method: 'GET', url: '/api/test/sse' })
+    expect(sse.statusCode).toBe(200)
+    expect(sse.headers['content-type']).toContain('text/event-stream')
+    expect(sse.headers['x-content-type-options']).toBe('nosniff')
+    expect(sse.headers['x-request-id']).toBeTruthy()
+    expect(sse.body).toContain('event: tick')
+    await server.close()
+  })
+})

@@ -1,0 +1,101 @@
+import {
+  AuthorizationError,
+  NotFoundError,
+  type Principal,
+  type RequestContext
+} from '@comlino/base'
+import { PactorResourceLoader, type PactorPage, type SitemapEntry } from '../pactor/loader.js'
+
+export interface NavigationPort {
+  visible(allowed: ReadonlySet<string>): Promise<unknown>
+}
+
+export interface PermissionPort {
+  effectiveResourceCodes(principal: Principal, scope: RequestContext['scope']): Promise<ReadonlySet<string>>
+}
+
+export interface WebHostOptions {
+  applicationId: string
+  loader: PactorResourceLoader
+  /** pageId -> resource code from extension contributions. */
+  pageResources?: ReadonlyMap<string, string>
+  navigation?: NavigationPort
+  permissions?: PermissionPort
+}
+
+export interface BootstrapResult {
+  app: { id: string; name?: string }
+  user: {
+    id: string
+    kind: string
+    displayName?: string
+    anonymous: boolean
+  }
+  permissions: string[]
+  menus: unknown
+  layout: { id: string }
+  locale: string
+  timezone: string
+  modules: Array<{ id: string; pages: number }>
+}
+
+/**
+ * Pactor-compatible web host. It serves native bootstrap/pages/sitemap data;
+ * page authorization is independent from menu visibility and business APIs.
+ */
+export class WebHostService {
+  constructor(private readonly options: WebHostOptions) {}
+
+  async permissions(context: RequestContext): Promise<Set<string>> {
+    if (!this.options.permissions) return new Set()
+    return new Set(await this.options.permissions.effectiveResourceCodes(context.principal, context.scope))
+  }
+
+  async bootstrap(context: RequestContext): Promise<BootstrapResult> {
+    const permissions = await this.permissions(context)
+    const menus = this.options.navigation ? await this.options.navigation.visible(permissions) : []
+    return {
+      app: { id: this.options.applicationId },
+      user: {
+        id: context.principal.id,
+        kind: context.principal.kind,
+        displayName: context.principal.displayName,
+        anonymous: context.principal.kind === 'anonymous'
+      },
+      permissions: [...permissions].sort(),
+      menus,
+      layout: { id: 'default' },
+      locale: context.locale,
+      timezone: context.timezone,
+      modules: this.options.loader.listModules()
+    }
+  }
+
+  async page(id: string, context: RequestContext): Promise<PactorPage> {
+    const page = this.options.loader.page(id)
+    if (!page) throw new NotFoundError()
+    const resource = page.access?.type === 'resource'
+      ? page.access.resource
+      : this.options.pageResources?.get(id)
+    if (resource) {
+      if (context.principal.kind === 'anonymous') throw new AuthorizationError()
+      const permissions = await this.permissions(context)
+      if (!permissions.has(resource)) throw new AuthorizationError()
+    } else if (page.access?.type !== 'public' && context.principal.kind === 'anonymous') {
+      // Pages without an explicit public declaration are private by default.
+      throw new AuthorizationError()
+    }
+    return this.options.loader.resolveFragments(page)
+  }
+
+  async sitemap(context: RequestContext): Promise<SitemapEntry[]> {
+    const permissions = await this.permissions(context)
+    return this.options.loader
+      .sitemapEntries()
+      .filter((entry) => !entry.resource || permissions.has(entry.resource))
+  }
+
+  modules(): Array<{ id: string; pages: number }> {
+    return this.options.loader.listModules()
+  }
+}

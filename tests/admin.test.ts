@@ -1,0 +1,98 @@
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { ApplicationConfig } from '@comlino/core/config'
+import { ConfigService } from '@comlino/core/config'
+import { ComlinoApplication } from '@comlino/core/runtime'
+import { createAdminPreset, seedAdminSuperRole } from '@comlino/admin'
+
+const dirs: string[] = []
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+const KEY = Buffer.alloc(32, 1).toString('base64')
+const AUTH_KEY = Buffer.alloc(32, 2).toString('base64')
+
+describe('admin preset', () => {
+  it('bootstraps an operator role and exposes controlled operations APIs', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'comlino-admin-'))
+    dirs.push(root)
+    const yamlRoot = join(root, 'yaml')
+    await mkdir(join(yamlRoot, 'pages'), { recursive: true })
+    await writeFile(join(yamlRoot, 'pages', 'home.page.yaml'), `dsl: '1.0'\npage:\n  id: admin.home\nbody:\n  type: Page\n`)
+    await writeFile(join(yamlRoot, 'sitemap.yaml'), `pages:\n  - id: admin.home\n    path: /\n`)
+    const config: ApplicationConfig = {
+      schemaVersion: '1.0',
+      application: { id: 'admin-app', realm: 'admin', profile: 'unit', defaultLocale: 'en-US', timezone: 'UTC' },
+      database: {
+        driver: 'sqlite',
+        connection: { filename: ':memory:' },
+        options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
+      },
+      web: { enabled: true, mode: 'development', resourceRoot: yamlRoot, publicRoot: join(root, 'public'), hmr: false, modules: [] },
+      logging: { level: 'error', format: 'json' },
+      security: {
+        defaultPolicy: 'deny',
+        requireAccessDeclaration: true,
+        csrf: false,
+        cookie: { secure: false, httpOnly: true, sameSite: 'lax' },
+        keyProvider: { type: 'environment', reference: 'COMLINO_MASTER_KEY' },
+        authKeyRef: 'AUTH_KEY',
+        masking: true
+      }
+    }
+    const preset = createAdminPreset({ applicationId: 'admin-app', listen: false })
+    const app = new ComlinoApplication({
+      applicationId: 'admin-app',
+      realm: 'admin',
+      target: 'admin',
+      config: new ConfigService(config, root),
+      sources: [preset.source],
+      components: preset.components,
+      core: {
+        security: { staticKey: { keyId: 'test', version: 1, key: KEY }, authKeyRef: 'AUTH_KEY', env: { AUTH_KEY } },
+        database: { memory: true, createSchema: true, entities: preset.entities }
+      }
+    })
+    await app.start()
+    try {
+      const server = app.ctx.get('http') as { inject(input: unknown): Promise<{ statusCode: number; json(): any }> }
+      const register = await server.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username: 'operator', password: 'correct horse battery' }
+      })
+      expect(register.statusCode).toBe(201)
+      const userId = register.json().data.id
+      const seeded = await seedAdminSuperRole(app.ctx, { userId })
+      expect(seeded.roleId).toBeTruthy()
+      const login = await server.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'operator', password: 'correct horse battery' }
+      })
+      expect(login.statusCode).toBe(200)
+      const token = login.json().data.token
+      const unauthorized = await server.inject({ method: 'GET', url: '/api/operations/tenants' })
+      expect(unauthorized.statusCode).toBe(401)
+      const tenants = await server.inject({
+        method: 'GET',
+        url: '/api/operations/tenants',
+        headers: { authorization: `Bearer ${token}` }
+      })
+      expect(tenants.statusCode).toBe(200)
+      expect(tenants.json().data).toEqual({ items: [], total: 0, page: 1, pageSize: 20 })
+      const users = await server.inject({
+        method: 'GET',
+        url: '/api/operations/users',
+        headers: { authorization: `Bearer ${token}` }
+      })
+      expect(users.statusCode).toBe(200)
+      expect(users.json().data.total).toBe(0)
+    } finally {
+      await app.stop()
+    }
+  })
+})

@@ -1,0 +1,8 @@
+{
+  "name": "@comlino/ui-shared",
+  "version": "0.1.0",
+  "description": "Comlino shared Pactor module resources",
+  "license": "MIT",
+  "type": "module",
+  "files": ["module", "yaml"]
+}

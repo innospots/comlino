@@ -1,0 +1,93 @@
+{
+  "name": "@comlino/core",
+  "version": "0.1.0",
+  "description": "Comlino technical core: runtime, config, logging, i18n, database, security, storage, cache, scheduler",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime/index.d.ts",
+      "import": "./dist/runtime/index.js"
+    },
+    "./config": {
+      "types": "./dist/config/index.d.ts",
+      "import": "./dist/config/index.js"
+    },
+    "./logging": {
+      "types": "./dist/logging/index.d.ts",
+      "import": "./dist/logging/index.js"
+    },
+    "./i18n": {
+      "types": "./dist/i18n/index.d.ts",
+      "import": "./dist/i18n/index.js"
+    },
+    "./database": {
+      "types": "./dist/database/index.d.ts",
+      "import": "./dist/database/index.js"
+    },
+    "./entity": {
+      "types": "./dist/database/entity.d.ts",
+      "import": "./dist/database/entity.js"
+    },
+    "./repository": {
+      "types": "./dist/database/repository.d.ts",
+      "import": "./dist/database/repository.js"
+    },
+    "./scope": {
+      "types": "./dist/scope/index.d.ts",
+      "import": "./dist/scope/index.js"
+    },
+    "./security": {
+      "types": "./dist/security/index.d.ts",
+      "import": "./dist/security/index.js"
+    },
+    "./storage": {
+      "types": "./dist/storage/index.d.ts",
+      "import": "./dist/storage/index.js"
+    },
+    "./cache": {
+      "types": "./dist/cache/index.d.ts",
+      "import": "./dist/cache/index.js"
+    },
+    "./scheduler": {
+      "types": "./dist/scheduler/index.d.ts",
+      "import": "./dist/scheduler/index.js"
+    },
+    "./events": {
+      "types": "./dist/events/index.d.ts",
+      "import": "./dist/events/index.js"
+    },
+    "./id": {
+      "types": "./dist/id/index.d.ts",
+      "import": "./dist/id/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@comlino/base": "workspace:*",
+    "@mikro-orm/core": "^7.2.13",
+    "@mikro-orm/decorators": "^7.2.13",
+    "@mikro-orm/migrations": "^7.2.13",
+    "@mikro-orm/mysql": "^7.2.13",
+    "@mikro-orm/postgresql": "^7.2.13",
+    "@mikro-orm/sqlite": "^7.2.13",
+    "@node-rs/argon2": "^2.0.2",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "cordis": "4.0.0-rc.14",
+    "croner": "^9.1.0",
+    "mysql2": "^3.15.3",
+    "pg": "^8.16.3",
+    "pino": "^9.13.1",
+    "reflect-metadata": "^0.2.2",
+    "yaml": "^2.8.1"
+  }
+}

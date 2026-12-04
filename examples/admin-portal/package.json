@@ -1,0 +1,26 @@
+{
+  "name": "@comlino/example-admin-portal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx scripts/dev.ts",
+    "check": "tsx ../../packages/cli/src/bin.ts check --root ."
+  },
+  "dependencies": {
+    "@comlino/admin": "workspace:*",
+    "@comlino/console": "workspace:*",
+    "@comlino/core": "workspace:*",
+    "@comlino/extensions": "workspace:*",
+    "@comlino/portal": "workspace:*",
+    "@comlino/service": "workspace:*",
+    "@comlino/web": "workspace:*",
+    "@comlino/ui-console": "workspace:*",
+    "@comlino/ui-admin": "workspace:*",
+    "@comlino/ui-portal": "workspace:*"
+  },
+  "devDependencies": {
+    "@comlino/cli": "workspace:*",
+    "tsx": "^4.20.0"
+  }
+}

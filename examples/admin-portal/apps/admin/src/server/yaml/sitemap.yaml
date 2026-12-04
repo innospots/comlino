@@ -1,0 +1,4 @@
+pages:
+  - id: example.admin-home
+    path: /
+    title: Admin Home

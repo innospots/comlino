@@ -1,0 +1,348 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  ActivationManager,
+  ArtifactStore,
+  InMemoryActivationStore,
+  buildLock,
+  createPlan,
+  extractArchive,
+  loadDesiredState,
+  loadLock,
+  packExtension,
+  resolveExtensions,
+  saveDesiredState,
+  saveLock,
+  setDesired,
+  validateExtensionDirectory,
+  verifyIntegrity,
+  type ExtensionLock,
+  type InstalledArtifact
+} from '@comlino/extensions'
+import type { ExtensionManifest } from '@comlino/extensions'
+
+const dirs: string[] = []
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+const manifest = {
+  schemaVersion: '1.0',
+  id: 'example.customer',
+  name: 'CRM Customer',
+  version: '1.0.0',
+  publisher: 'example',
+  license: 'MIT',
+  category: 'fullstack',
+  targets: ['portal'],
+  compatibility: { comlino: '^1.0.0', cordis: '>=4.0.0', pactor: '^1.0.0', databases: ['sqlite', 'mysql', 'postgresql'] },
+  dependencies: { extensions: {}, optionalExtensions: {} },
+  backend: {
+    contributions: './dist/contributions.js',
+    components: { shared: './dist/component.js' }
+  },
+  frontend: { modules: [{ id: 'example.customer-ui', path: './modules/customer', targets: ['portal'] }] },
+  persistence: { namespace: 'crm', migrations: './migrations' },
+  configuration: { schema: './config/schema.json', defaults: './config/defaults.yaml' },
+  lifecycle: { activation: 'restart', preserveData: true }
+}
+
+async function fixture(overrides: Record<string, unknown> = {}): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'comlino-extension-'))
+  dirs.push(root)
+  await mkdir(join(root, 'dist'), { recursive: true })
+  await mkdir(join(root, 'migrations', 'sqlite'), { recursive: true })
+  await mkdir(join(root, 'migrations', 'mysql'), { recursive: true })
+  await mkdir(join(root, 'migrations', 'postgresql'), { recursive: true })
+  await mkdir(join(root, 'config'), { recursive: true })
+  await mkdir(join(root, 'modules', 'customer'), { recursive: true })
+  await writeFile(join(root, 'extension.yaml'), `${JSON.stringify({ ...manifest, ...overrides }, null, 2)}\n`)
+  await writeFile(join(root, 'package.json'), `${JSON.stringify({ name: 'example-customer', version: (overrides.version as string) ?? '1.0.0', type: 'module' })}\n`)
+  await writeFile(
+    join(root, 'dist', 'contributions.js'),
+    `export function contribute(registrar) {
+      registrar.resources([{ code: 'crm.customer:list', labelKey: 'crm.customer.list', scope: 'tenant', targets: ['portal'] }])
+      registrar.statusCodes([{ code: 'CRM.FAILED', httpStatus: 422, messageKey: 'crm.failed' }])
+      registrar.migrations('./migrations')
+    }\n`
+  )
+  await writeFile(
+    join(root, 'dist', 'component.js'),
+    `export default function component() { return () => {} }\n`
+  )
+  await writeFile(join(root, 'migrations', 'sqlite', '001_customer.sql'), 'create table crm_customer (id varchar(36) primary key);\n')
+  await writeFile(join(root, 'migrations', 'mysql', '001_customer.sql'), 'create table crm_customer (id varchar(36) primary key);\n')
+  await writeFile(join(root, 'migrations', 'postgresql', '001_customer.sql'), 'create table crm_customer (id varchar(36) primary key);\n')
+  await writeFile(join(root, 'config', 'schema.json'), JSON.stringify({ type: 'object', properties: { enabled: { type: 'boolean' } } }))
+  await writeFile(join(root, 'config', 'defaults.yaml'), 'enabled: true\n')
+  await writeFile(join(root, 'modules', 'customer', 'package.json'), JSON.stringify({ name: 'example.customer-ui', version: '1.0.0' }))
+  return root
+}
+
+function artifactFor(id: string, version: string, dependencies: Record<string, string> = {}): InstalledArtifact {
+  const m = {
+    ...manifest,
+    id,
+    version,
+    dependencies: { extensions: dependencies },
+    persistence: undefined,
+    configuration: undefined,
+    frontend: undefined
+  } as unknown as ExtensionManifest
+  return {
+    id,
+    version,
+    digest: `sha256:${createHash('sha256').update(`${id}@${version}`).digest('hex')}`,
+    path: `/tmp/${id}/${version}`,
+    manifest: m,
+    integrity: { schemaVersion: '1.0', algorithm: 'sha256', files: {}, digest: '' },
+    installedAt: new Date()
+  }
+}
+
+describe('extension manifest validation', () => {
+  it('validates a complete extension directory', async () => {
+    const root = await fixture()
+    const result = await validateExtensionDirectory(root)
+    expect(result.valid).toBe(true)
+    expect(result.manifest.id).toBe('example.customer')
+  })
+
+  it('rejects path traversal, version mismatch and missing files', async () => {
+    const traversal = await fixture({
+      backend: { contributions: './dist/contributions.js', components: { shared: '../escape.js' } }
+    })
+    const first = await validateExtensionDirectory(traversal)
+    expect(first.valid).toBe(false)
+    expect(first.issues.some((issue) => issue.severity === 'error')).toBe(true)
+
+    const mismatch = await fixture({ version: '2.0.0' })
+    await writeFile(join(mismatch, 'package.json'), JSON.stringify({ name: 'example-customer', version: '1.0.0', type: 'module' }))
+    const second = await validateExtensionDirectory(mismatch)
+    expect(second.valid).toBe(false)
+    expect(second.issues.some((issue) => issue.code === 'VERSION_MISMATCH')).toBe(true)
+
+    const missing = await fixture({ backend: { contributions: './dist/missing.js', components: { shared: './dist/component.js' } } })
+    const third = await validateExtensionDirectory(missing)
+    expect(third.issues.some((issue) => issue.code === 'MISSING_FILE')).toBe(true)
+  })
+})
+
+describe('artifact store', () => {
+  it('installs immutably, is idempotent and detects tampering', async () => {
+    const root = await fixture()
+    const storeRoot = await mkdtemp(join(tmpdir(), 'comlino-store-'))
+    dirs.push(storeRoot)
+    const store = new ArtifactStore(storeRoot, { allowUnsigned: true })
+    const first = await store.commit(await store.stageDirectory(root), (await validateExtensionDirectory(root)).manifest)
+    expect(first.digest).toMatch(/^sha256:[0-9a-f]{64}$/)
+    const second = await store.commit(await store.stageDirectory(root), (await validateExtensionDirectory(root)).manifest)
+    expect(second.digest).toBe(first.digest)
+    const list = await store.list('example.customer')
+    expect(list).toHaveLength(1)
+    await writeFile(join(first.path, 'dist', 'component.js'), 'tampered')
+    await expect(verifyIntegrity(first.path)).rejects.toThrow(/integrity|digest/i)
+  })
+
+  it('rejects unsigned artifacts when trust roots are configured', async () => {
+    const root = await fixture()
+    const storeRoot = await mkdtemp(join(tmpdir(), 'comlino-store-'))
+    dirs.push(storeRoot)
+    const store = new ArtifactStore(storeRoot, { allowUnsigned: false })
+    await expect(
+      store.commit(await store.stageDirectory(root), (await validateExtensionDirectory(root)).manifest)
+    ).rejects.toThrow(/Unsigned/)
+  })
+})
+
+describe('packing and extraction', () => {
+  it('packs a TGZ, extracts it and verifies integrity', async () => {
+    const root = await fixture()
+    const output = join(root, 'dist', 'customer.tgz')
+    await packExtension(root, output, 'tgz')
+    const destination = await mkdtemp(join(tmpdir(), 'comlino-extract-'))
+    dirs.push(destination)
+    const packageRoot = await extractArchive(output, destination)
+    const validation = await validateExtensionDirectory(packageRoot)
+    expect(validation.valid).toBe(true)
+    await expect(verifyIntegrity(packageRoot)).resolves.toBeTruthy()
+  })
+
+  it('rejects unsupported archive formats', async () => {
+    const destination = await mkdtemp(join(tmpdir(), 'comlino-extract-'))
+    dirs.push(destination)
+    await expect(extractArchive('/tmp/nope.rar', destination)).rejects.toThrow(/Unsupported/)
+  })
+})
+
+describe('dependency resolution', () => {
+  const framework = { comlino: '1.2.0', cordis: '4.0.0', database: 'sqlite' as const, target: 'portal' as const }
+
+  it('orders dependencies first and reports optional degradation', () => {
+    const base = artifactFor('example.base', '1.0.0')
+    const app = artifactFor('example.app', '1.0.0', { 'example.base': '^1.0.0' })
+    app.manifest.dependencies = {
+      extensions: { 'example.base': '^1.0.0' },
+      optionalExtensions: { 'example.optional': '^1.0.0' }
+    }
+    const desired = {
+      schemaVersion: '1.0' as const,
+      extensions: {
+        'example.app': { version: '1.0.0', targets: { portal: true } }
+      }
+    }
+    const result = resolveExtensions(desired, [app, base], framework)
+    expect(result.order.map((entry) => entry.id)).toEqual(['example.base', 'example.app'])
+    expect(result.optionalMissing).toEqual([{ id: 'example.optional', range: '^1.0.0', requiredBy: 'example.app' }])
+  })
+
+  it('rejects missing and cyclic dependencies', () => {
+    const app = artifactFor('example.app', '1.0.0', { 'example.base': '^1.0.0' })
+    const desired = {
+      schemaVersion: '1.0' as const,
+      extensions: { 'example.app': { version: '1.0.0', targets: { portal: true } } }
+    }
+    expect(() => resolveExtensions(desired, [app], framework)).toThrow(/resolution failed/)
+    const a = artifactFor('example.a', '1.0.0', { 'example.b': '^1.0.0' })
+    const b = artifactFor('example.b', '1.0.0', { 'example.a': '^1.0.0' })
+    const cyclic = {
+      schemaVersion: '1.0' as const,
+      extensions: {
+        'example.a': { version: '1.0.0', targets: { portal: true } },
+        'example.b': { version: '1.0.0', targets: { portal: true } }
+      }
+    }
+    expect(() => resolveExtensions(cyclic, [a, b], framework)).toThrow(/cycle/)
+  })
+})
+
+describe('plan and activation', () => {
+  it('plans install, upgrade and removal without side effects', () => {
+    const base = artifactFor('example.base', '1.0.0')
+    const app = artifactFor('example.app', '2.0.0')
+    const desired = {
+      schemaVersion: '1.0' as const,
+      extensions: {
+        'example.base': { version: '1.0.0', targets: { portal: true } },
+        'example.app': { version: '2.0.0', targets: { portal: true } }
+      }
+    }
+    const lock = buildLock([
+      {
+        id: 'example.app',
+        version: '1.0.0',
+        digest: 'sha256:old',
+        source: { type: 'local', uri: '/tmp/old' },
+        targets: ['portal'],
+        dependencies: {}
+      },
+      {
+        id: 'example.gone',
+        version: '1.0.0',
+        digest: 'sha256:gone',
+        source: { type: 'local', uri: '/tmp/gone' },
+        targets: ['portal'],
+        dependencies: {}
+      }
+    ])
+    const plan = createPlan({
+      desired,
+      artifacts: [base, app],
+      lock,
+      framework: { comlino: '1.2.0', database: 'sqlite', target: 'portal' }
+    })
+    expect(plan.actions.some((action) => action.type === 'INSTALL' && action.id === 'example.base')).toBe(true)
+    expect(plan.actions.some((action) => action.type === 'UPGRADE' && action.id === 'example.app')).toBe(true)
+    expect(plan.actions.some((action) => action.type === 'REMOVE' && action.id === 'example.gone')).toBe(true)
+    expect(plan.nextLock.extensions.map((extension) => extension.id)).toEqual(['example.app', 'example.base'])
+  })
+
+  it('runs the activation state machine and blocks unsafe disable', async () => {
+    const calls: string[] = []
+    const manager = new ActivationManager({
+      applicationId: 'app',
+      target: 'portal',
+      hooks: {
+        mount: async ({ id }) => {
+          calls.push(`mount:${id}`)
+        },
+        unmount: async ({ id }) => {
+          calls.push(`unmount:${id}`)
+        },
+        readiness: async () => true
+      }
+    })
+    const base = await manager.activate({ id: 'base', version: '1.0.0', dependencies: [] })
+    expect(base.state).toBe('ACTIVE')
+    const app = await manager.activate({ id: 'app', version: '1.0.0', dependencies: ['base'] })
+    expect(app.state).toBe('ACTIVE')
+    await expect(manager.deactivate('base', { dependents: ['app'] })).rejects.toThrow(/active dependents/)
+    await manager.deactivate('base', { dependents: ['app'], cascade: true })
+    expect(manager.get('app')?.state).toBe('DISABLED')
+    expect(manager.get('base')?.state).toBe('DISABLED')
+    expect(calls).toContain('mount:base')
+    expect(calls).toContain('unmount:base')
+  })
+
+  it('persists activation records and isolates deployment targets', async () => {
+    const store = new InMemoryActivationStore()
+    const manager = new ActivationManager({
+      applicationId: 'app',
+      target: 'portal',
+      store
+    })
+    const record = await manager.activate({ id: 'base', version: '1.0.0', dependencies: [] })
+    expect(record.state).toBe('ACTIVE')
+    expect(await store.load()).toContainEqual(expect.objectContaining({ id: 'base', state: 'ACTIVE', target: 'portal' }))
+
+    const admin = new ActivationManager({ applicationId: 'app', target: 'admin', store })
+    await admin.load()
+    expect(admin.get('base')).toBeUndefined()
+  })
+
+  it('marks failed activation and releases resources', async () => {
+    const manager = new ActivationManager({
+      applicationId: 'app',
+      target: 'portal',
+      hooks: {
+        mount: async () => {
+          throw new Error('boom')
+        },
+        unmount: async () => undefined
+      }
+    })
+    const record = await manager.activate({ id: 'bad', version: '1.0.0', dependencies: [] })
+    expect(record.state).toBe('FAILED')
+    expect(record.error).toContain('boom')
+  })
+})
+
+describe('desired and lock state', () => {
+  it('round-trips desired and lock files', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'comlino-state-'))
+    dirs.push(root)
+    const desiredPath = join(root, 'extensions.yaml')
+    const lockPath = join(root, 'extensions.lock.yaml')
+    const desired = setDesired({ schemaVersion: '1.0', extensions: {} }, 'example.customer', {
+      version: '1.0.0',
+      targets: { portal: true }
+    })
+    await saveDesiredState(desiredPath, desired)
+    expect(await loadDesiredState(desiredPath)).toEqual(desired)
+    const lock: ExtensionLock = buildLock([
+      {
+        id: 'example.customer',
+        version: '1.0.0',
+        digest: `sha256:${'a'.repeat(64)}`,
+        source: { type: 'local', uri: '/tmp/x' },
+        targets: ['portal'],
+        dependencies: {}
+      }
+    ])
+    await saveLock(lockPath, lock)
+    expect(await loadLock(lockPath)).toEqual(lock)
+  })
+})

@@ -1,0 +1,12 @@
+dsl: '1.0'
+page:
+  id: comlino.admin.operations
+  title: Operations
+body:
+  type: Page
+  props:
+    title: Operations
+  children:
+    - type: Table
+      props:
+        dataSource: /api/operations/tenants
