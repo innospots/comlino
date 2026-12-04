@@ -1,8 +1,12 @@
+/**
+ * Resource catalog persistence.
+ */
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import type { Realm, ScopeType } from '@comlino/base'
 import { BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
+/** Resource catalog status. */
 export type ResourceStatus = 'ACTIVE' | 'INACTIVE'
 
 /**
@@ -12,6 +16,7 @@ export type ResourceStatus = 'ACTIVE' | 'INACTIVE'
  */
 @Entity({ tableName: 'cm_resource' })
 @Unique({ properties: ['applicationId', 'realm', 'code'] })
+/** Resource catalog row used by authorization and navigation. */
 export class ResourceEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   resourceId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -51,4 +56,5 @@ export class ResourceEntity extends BaseEntity {
   revision = 'initial'
 }
 
+/** All resource persistence entities. */
 export const RESOURCE_ENTITIES = [ResourceEntity]

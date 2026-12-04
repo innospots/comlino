@@ -1,3 +1,9 @@
+/**
+ * Pactor-compatible web host.
+ *
+ * Builds bootstrap payloads, authorizes pages independently from menu visibility,
+ * filters sitemap entries by resource permission, and lists registered modules.
+ */
 import {
   AuthorizationError,
   NotFoundError,
@@ -6,23 +12,30 @@ import {
 } from '@comlino/base'
 import { PactorResourceLoader, type PactorPage, type SitemapEntry } from '../pactor/loader.js'
 
+/** Optional menu provider; it must filter by allowed resource codes. */
 export interface NavigationPort {
   visible(allowed: ReadonlySet<string>): Promise<unknown>
 }
 
+/** Optional permission provider; returns resource codes for the current principal/scope. */
 export interface PermissionPort {
+  /** Return effective resource codes for the current principal and scope. */
   effectiveResourceCodes(principal: Principal, scope: RequestContext['scope']): Promise<ReadonlySet<string>>
 }
 
+/** Dependencies for one Pactor web host. */
 export interface WebHostOptions {
   applicationId: string
   loader: PactorResourceLoader
   /** pageId -> resource code from extension contributions. */
   pageResources?: ReadonlyMap<string, string>
+  /** Optional menu provider; missing means empty menus. */
   navigation?: NavigationPort
+  /** Optional IAM permission provider; missing means no resources. */
   permissions?: PermissionPort
 }
 
+/** Pactor bootstrap payload returned to the client. */
 export interface BootstrapResult {
   app: { id: string; name?: string }
   user: {
@@ -46,11 +59,13 @@ export interface BootstrapResult {
 export class WebHostService {
   constructor(private readonly options: WebHostOptions) {}
 
+  /** Resolve effective resource codes; no port means an empty set. */
   async permissions(context: RequestContext): Promise<Set<string>> {
     if (!this.options.permissions) return new Set()
     return new Set(await this.options.permissions.effectiveResourceCodes(context.principal, context.scope))
   }
 
+  /** Build the Pactor bootstrap payload for one request. */
   async bootstrap(context: RequestContext): Promise<BootstrapResult> {
     const permissions = await this.permissions(context)
     const menus = this.options.navigation ? await this.options.navigation.visible(permissions) : []
@@ -71,6 +86,7 @@ export class WebHostService {
     }
   }
 
+  /** Load one page and enforce page-level access independently of menus. */
   async page(id: string, context: RequestContext): Promise<PactorPage> {
     const page = this.options.loader.page(id)
     if (!page) throw new NotFoundError()
@@ -88,6 +104,7 @@ export class WebHostService {
     return this.options.loader.resolveFragments(page)
   }
 
+  /** Filter sitemap entries by resource permission. */
   async sitemap(context: RequestContext): Promise<SitemapEntry[]> {
     const permissions = await this.permissions(context)
     return this.options.loader
@@ -95,6 +112,7 @@ export class WebHostService {
       .filter((entry) => !entry.resource || permissions.has(entry.resource))
   }
 
+  /** Return registered modules for the bootstrap/modules endpoint. */
   modules(): Array<{ id: string; pages: number }> {
     return this.options.loader.listModules()
   }

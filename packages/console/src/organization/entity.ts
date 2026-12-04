@@ -1,9 +1,13 @@
+/**
+ * Organization tree persistence entities.
+ */
 import { Entity, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import { BaseEntity, TenantEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
 @Entity({ tableName: 'ptl_organization' })
 @Unique({ properties: ['tenantId', 'parentId', 'code'] })
+/** Tenant-scoped organization tree node. */
 export class OrganizationEntity extends TenantEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   organizationId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -27,6 +31,7 @@ export class OrganizationEntity extends TenantEntity {
 
 @Entity({ tableName: 'ptl_org_member' })
 @Unique({ properties: ['organizationId', 'userId'] })
+/** Organization membership row. */
 export class OrganizationMemberEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   organizationMemberId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -48,4 +53,5 @@ export class OrganizationMemberEntity extends BaseEntity {
   status: 'ACTIVE' | 'REMOVED' = 'ACTIVE'
 }
 
+/** All organization persistence entities. */
 export const ORGANIZATION_ENTITIES = [OrganizationEntity, OrganizationMemberEntity]

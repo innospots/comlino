@@ -1,3 +1,9 @@
+/**
+ * Audit persistence and AuditPort adapter.
+ *
+ * Operation/login/security events are idempotent by stable event id; HTTP outcome
+ * auditing is separate from business audit. Details are sanitized before storage.
+ */
 import { randomUUID } from 'node:crypto'
 import { sanitizeForLog } from '@comlino/core/logging'
 import { normalizePageQuery, type PageQuery, type PageResult } from '@comlino/base'
@@ -11,12 +17,14 @@ import {
   SecurityEventEntity
 } from './entity.js'
 
+/** Dependencies and realm for audit persistence. */
 export interface AuditServiceOptions {
   applicationId: string
   realm: 'admin' | 'portal'
   db: DatabaseService
 }
 
+/** Safe operation-audit view returned by queries. */
 export interface OperationAuditView {
   id: string
   eventId: string
@@ -57,6 +65,7 @@ export class AuditService {
     }
   }
 
+  /** Persist an idempotent operation audit event. */
   async record(input: {
     eventId?: string
     actorId: string
@@ -110,6 +119,7 @@ export class AuditService {
     }
   }
 
+  /** Persist an idempotent login audit event. */
   async recordLogin(input: {
     eventId?: string
     userId?: string
@@ -142,6 +152,7 @@ export class AuditService {
     })
   }
 
+  /** Persist a sanitized security event. */
   async recordSecurity(input: {
     eventId?: string
     type: string
@@ -166,6 +177,7 @@ export class AuditService {
     })
   }
 
+  /** Query operation audit events. */
   async listOperations(filter: {
     tenantId?: string
     actorId?: string
@@ -223,6 +235,7 @@ export class AuditService {
     }
   }
 
+  /** Query login audit events. */
   async listLogins(filter: { userId?: string; success?: boolean; query?: Partial<PageQuery> } = {}): Promise<PageResult<Record<string, unknown>>> {
     const query = normalizePageQuery(filter.query ?? {}, {
       allowedSorts: ['occurredAt', 'loginLogId'],

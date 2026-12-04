@@ -22,14 +22,6 @@
     "./pactor": {
       "types": "./dist/pactor/index.d.ts",
       "import": "./dist/pactor/index.js"
-    },
-    "./resources": {
-      "types": "./dist/resources/index.d.ts",
-      "import": "./dist/resources/index.js"
-    },
-    "./modules": {
-      "types": "./dist/modules/index.d.ts",
-      "import": "./dist/modules/index.js"
     }
   },
   "files": [

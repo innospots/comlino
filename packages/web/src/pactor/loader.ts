@@ -1,15 +1,28 @@
-import { readFile, readdir, stat } from 'node:fs/promises'
+/**
+ * Pactor YAML resource loading and validation.
+ *
+ * Reads only server-side YAML from configured roots, validates DSL/page/node
+ * structure with path/symlink/depth limits, registers native modules, and resolves
+ * fragment references. Client JavaScript is never fetched remotely.
+ */
+import { readFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 
+/** One Pactor UI node; props/events are passed through unchanged. */
 export interface PactorNode {
+  /** Pactor component type, e.g. Page/Table/FragmentRef. */
   type: string
+  /** Component props passed through to the client. */
   props?: Record<string, unknown>
+  /** Nested child nodes. */
   children?: PactorNode[]
+  /** Event bindings passed through to the client. */
   events?: Record<string, unknown>
 }
 
+/** Validated Pactor page document. */
 export interface PactorPage {
   dsl: '1.0'
   page: {
@@ -18,26 +31,36 @@ export interface PactorPage {
     [key: string]: unknown
   }
   body: PactorNode
-  /** Optional server-side page access declaration. */
+  /** Missing access means private (authenticated) by default. */
   access?: { type: 'public' } | { type: 'resource'; resource: string }
+  /** Optional page metadata such as path/title. */
   meta?: Record<string, unknown>
 }
 
+/** One sitemap entry; resource is optional and used for filtering. */
 export interface SitemapEntry {
   id: string
   path: string
   title?: string
+  /** If present, the entry is visible only when this resource is allowed. */
   resource?: string
 }
 
+/** Resources collected by a loader. */
 export interface LoadedResources {
+  /** Loaded pages by page id. */
   pages: Map<string, PactorPage>
+  /** Filtered/native sitemap entries. */
   sitemap: SitemapEntry[]
+  /** Layout definitions by id. */
   layouts: Map<string, unknown>
+  /** Fragment definitions by id. */
   fragments: Map<string, unknown>
+  /** Source file paths visited by the loader. */
   files: string[]
 }
 
+/** Invalid or unsafe Pactor resource. */
 export class ResourceValidationError extends Error {
   constructor(message: string, readonly path?: string) {
     super(message)
@@ -138,6 +161,7 @@ export class PactorResourceLoader {
 
   constructor(private readonly options: { allowPagesWithoutSitemap?: boolean } = {}) {}
 
+  /** Load pages, sitemap, layouts and fragments from one server resource root. */
   async load(root: string): Promise<void> {
     const absoluteRoot = safeRoot(root)
     this.roots.push(absoluteRoot)
@@ -213,6 +237,7 @@ export class PactorResourceLoader {
   }
 
   /** Register a native Pactor module directory; resources are role-scoped by the app. */
+  /** Register a Pactor module root and collect its `.page.yaml` files. */
   async registerModule(input: { id: string; root: string }): Promise<void> {
     if (this.modules.has(input.id)) throw new ResourceValidationError(`Duplicate module id: ${input.id}`)
     const root = safeRoot(input.root)
@@ -231,31 +256,38 @@ export class PactorResourceLoader {
     this.modules.set(input.id, { id: input.id, root, pages: pageFiles })
   }
 
+  /** Find a loaded page by id. */
   page(id: string): PactorPage | undefined {
     return this.pages.get(id)
   }
 
+  /** List all loaded pages. */
   listPages(): PactorPage[] {
     return [...this.pages.values()]
   }
 
+  /** Return a copy of loaded sitemap entries. */
   sitemapEntries(): SitemapEntry[] {
     return [...this.sitemap]
   }
 
+  /** Find a layout by id. */
   layout(id: string): unknown {
     return this.layouts.get(id)
   }
 
+  /** Find a fragment by id. */
   fragment(id: string): unknown {
     return this.fragments.get(id)
   }
 
+  /** List registered modules and page counts. */
   listModules(): Array<{ id: string; pages: number }> {
     return [...this.modules.values()].map((module) => ({ id: module.id, pages: module.pages.length }))
   }
 
   /** Resolve fragment references (`{type:'Fragment', props:{id}}`) in a page. */
+  /** Replace Fragment/FragmentRef nodes for one page response. */
   resolveFragments(page: PactorPage): PactorPage {
     const resolveNode = (node: PactorNode, depth: number): PactorNode => {
       if (depth > 32) throw new ResourceValidationError('Fragment recursion limit reached', page.page.id)
@@ -287,5 +319,3 @@ export async function validateResourceRoot(root: string): Promise<{ valid: boole
     return { valid: false, pages: 0, errors: [(error as Error).message] }
   }
 }
-
-export { stat }

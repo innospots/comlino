@@ -1,31 +1,84 @@
 # @comlino/web
 
-## 功能
+`@comlino/web` 是 **Pactor 的服务端适配层**。
 
-Pactor 全栈 Web 适配层，负责服务端资源与原生协议，不引入第二套前端 DSL。
+它做三件事：
 
-- `PactorResourceLoader`：加载 `pages/`、`yaml/pages/`、`src/server/yaml/pages/`、
-  `sitemap.yaml`、layouts、fragments；校验 DSL 版本、page.id、body/children；检测重复
-  page id 和路径穿越。
-- `WebHostService`：返回 Pactor 原生 bootstrap：
-  `app/user/permissions/menus/layout/locale/timezone/modules`；页面按独立资源授权。
-- `webComponent`：挂载 `/api/runtime/bootstrap`、`/api/runtime/pages/:id`、
-  `/api/runtime/sitemap`、`/api/runtime/modules`。
-- `createViteDevMiddleware`：可选 Vite middleware 适配器，不启动第二个端口。
-- Module 注册：支持包名 `@comlino/ui-*` 的 `yaml/pages` 资源。
+1. 读取服务端的 Pactor YAML 页面、菜单、布局和片段；
+2. 根据当前用户和权限，返回 Pactor 需要的 bootstrap、page、sitemap、modules 数据；
+3. 把这些能力包装成一个 Cordis 组件，挂到 Comlino 应用里。
 
-## 使用
+它不包含浏览器里的 Pactor 运行时，也不自己发明一套前端 DSL。
 
-### 页面 YAML
+---
+
+## 1. 先理解几个词
+
+| 词 | 可以理解为 | 在本包里的含义 |
+|---|---|---|
+| **Pactor** | 前端页面运行时 | 读取 JSON DSL 渲染页面 |
+| **Page** | 一个页面 | 一个 YAML 文件，包含 id、标题、组件树和访问规则 |
+| **Sitemap** | 页面目录 | 哪些路径存在、对应哪个页面、需要什么权限 |
+| **Layout** | 页面外壳 | 导航、侧边栏、页头等公共布局 |
+| **Fragment** | 可复用片段 | 页面里通过 `FragmentRef` 引用的公共组件树 |
+| **Module** | 前端功能模块 | 一个包含 Pactor 页面资源的包 |
+| **Bootstrap** | 首屏初始化数据 | 用户、权限、菜单、语言、时区、模块列表 |
+| **Runtime API** | 前端读取数据的接口 | `/api/runtime/bootstrap`、`pages/:id` 等 |
+| **Resource** | 权限资源码 | 例如 `crm.customer:list`，决定页面/菜单是否可见 |
+
+一句话：
+
+> **Pactor 负责怎么渲染；`@comlino/web` 负责“给前端什么页面、什么菜单、有没有权限”。**
+
+---
+
+## 2. 它不做什么
+
+为了避免误解，先说明边界：
+
+- **不做浏览器端渲染**：浏览器端由 Pactor 客户端负责。
+- **不做静态文件服务器**：生产静态文件由 `@comlino/service` 的 `httpComponent.static` 托管。
+- **不定义第二套页面 DSL**：页面格式沿用 Pactor 原生 YAML/JSON。
+- **不替代 IAM**：页面授权、菜单过滤依赖 Console IAM 或自定义权限端口。
+- **不是安全沙箱**：YAML 只做结构和路径校验，不代表业务内容安全。
+
+---
+
+## 3. 模块划分
+
+```text
+packages/web/src/
+  pactor/loader.ts    读取和校验 YAML 资源
+  host/service.ts     组装 bootstrap、页面授权、sitemap
+  component.ts        Cordis 组件，注册 /api/runtime/* 路由
+  vite/index.ts       可选的 Vite middleware 适配器
+  index.ts            公共入口
+```
+
+| 模块 | 负责什么 | 不负责什么 |
+|---|---|---|
+| `PactorResourceLoader` | 文件发现、YAML 解析、DSL 校验、重复 id 检查、路径安全、片段解析 | 用户身份、权限判断 |
+| `WebHostService` | bootstrap、页面授权、sitemap 过滤、module 列表 | 读文件、注册 HTTP 路由 |
+| `webComponent` | 装配 loader/host，注册运行时 API，接入可选的 Console 端口 | Pactor 客户端渲染 |
+| `createViteDevMiddleware` | 开发期把 Vite 挂到现有 HTTP 服务 | 生产构建、第二个端口 |
+
+---
+
+## 4. 页面 YAML 怎么写
+
+最简页面：
 
 ```yaml
 dsl: '1.0'
+
 page:
   id: crm.customer.list
   title: 客户列表
+
 access:
   type: resource
   resource: crm.customer:list
+
 body:
   type: Page
   props:
@@ -36,72 +89,536 @@ body:
         dataSource: /api/crm/customers
 ```
 
-`access.type: public` 允许匿名；`resource` 必须由当前用户的有效资源集合覆盖；
-没有 access 声明的页面默认要求登录。
+### 4.1 页面结构
 
-### 加载资源
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `dsl` | 是 | 当前只支持 `'1.0'` |
+| `page.id` | 是 | 页面唯一 id，只允许字母、数字、`_`、`.`、`-` |
+| `page.title` | 否 | 页面标题 |
+| `body` | 是 | 一个 Pactor 节点，必须有 `type` |
+| `body.props` | 否 | 传给组件的属性 |
+| `body.children` | 否 | 子节点数组 |
+| `body.events` | 否 | 事件绑定，原样传给客户端 |
+| `access` | 否 | 页面访问规则 |
+| `meta` | 否 | 页面元数据，例如 `path` |
+
+### 4.2 页面访问规则
+
+```yaml
+# 任何人可访问
+access:
+  type: public
+```
+
+```yaml
+# 必须登录，并且拥有 crm.customer:list 资源
+access:
+  type: resource
+  resource: crm.customer:list
+```
+
+```yaml
+# 不写 access：默认要求登录
+```
+
+规则：
+
+- `public`：匿名用户可访问；
+- `resource`：必须登录，并且当前用户拥有该资源；
+- 不写 `access`：默认要求登录，不要求具体资源；
+- 如果扩展贡献了 `pageResources` 映射，页面即使写了 `public` 或没写 `access`，也会再检查映射中的资源；页面自己的 `access.type: resource` 优先；
+- 页面的授权独立于菜单显示，菜单隐藏不等于页面不能访问。
+
+### 4.3 为什么页面授权不放在 HTTP 路由上？
+
+运行时页面路由是公共路由：
+
+```text
+GET /api/runtime/pages/:id   access: public
+```
+
+原因是不同页面的访问规则不一样，必须进入页面后再判断。`WebHostService.page()`
+会检查：
+
+1. 页面是否存在；
+2. 页面是否要求资源；
+3. 当前用户是否是匿名；
+4. 当前用户是否有对应资源。
+
+未通过时抛 `AuthorizationError`，由 Service 层映射为 403；页面不存在则抛 `NotFoundError`，映射为 404。
+
+---
+
+## 5. 资源加载：文件从哪里来
+
+### 5.1 页面目录
+
+`PactorResourceLoader.load(root)` 会按顺序查找这些目录：
+
+```text
+<root>/pages/
+<root>/yaml/pages/
+<root>/src/server/yaml/pages/
+<root>/module/yaml/pages/
+```
+
+支持 `.yaml` 和 `.yml`。重复的 `page.id` 会直接报错。
+
+### 5.2 Sitemap
+
+查找顺序：
+
+```text
+<root>/sitemap.yaml
+<root>/yaml/sitemap.yaml
+<root>/src/server/yaml/sitemap.yaml
+```
+
+格式：
+
+```yaml
+pages:
+  - id: console.home
+    path: /
+    title: Home
+
+  - id: crm.customer.list
+    path: /customers
+    resource: crm.customer:list
+```
+
+如果存在 sitemap，就使用它；如果没有 sitemap 但有页面，则自动生成简单目录：
+
+```text
+id     = page.id
+path   = page.meta.path 或 /<page.id>
+title  = page.title
+```
+
+`webComponent` 使用 `allowPagesWithoutSitemap: true`，所以空目录不会阻止启动。
+独立调用 `new PactorResourceLoader()` 时默认要求有页面或 sitemap。
+
+### 5.3 Layout 和 Fragment
+
+查找目录：
+
+```text
+<root>/layouts/
+<root>/yaml/layouts/
+<root>/src/server/yaml/layouts/
+
+<root>/fragments/
+<root>/yaml/fragments/
+<root>/src/server/yaml/fragments/
+```
+
+id 优先取文件里的 `id`；没有 `id` 就用相对路径去掉 `.yaml/.yml`。
+
+### 5.4 前端模块
+
+```ts
+await loader.registerModule({
+  id: 'example.customer-ui',
+  root: './modules/customer'
+})
+```
+
+会扫描模块下的：
+
+```text
+<module>/yaml/
+<module>/module/yaml/
+```
+
+只加载 `.page.yaml` / `.page.yml` 页面文件。重复 module id 或 page id 会报错。
+
+---
+
+## 6. WebHostService：bootstrap 和授权
+
+### 6.1 创建 host
 
 ```ts
 import { PactorResourceLoader, WebHostService } from '@comlino/web'
 
 const loader = new PactorResourceLoader()
 await loader.load('apps/portal/src/server/yaml')
+
 const host = new WebHostService({
   applicationId: 'my-app',
   loader,
-  pageResources: new Map([['crm.customer.list', 'crm.customer:list']])
+  pageResources: new Map([
+    ['crm.customer.list', 'crm.customer:list']
+  ])
 })
+```
+
+### 6.2 Bootstrap 返回什么
+
+```ts
+const data = await host.bootstrap(requestContext)
+```
+
+大致结构：
+
+```json
+{
+  "app": { "id": "my-app" },
+  "user": {
+    "id": "u1",
+    "kind": "user",
+    "displayName": "Alice",
+    "anonymous": false
+  },
+  "permissions": ["crm.customer:list"],
+  "menus": [],
+  "layout": { "id": "default" },
+  "locale": "zh-CN",
+  "timezone": "Asia/Shanghai",
+  "modules": [
+    { "id": "example.customer-ui", "pages": 3 }
+  ]
+}
+```
+
+说明：
+
+- `permissions` 来自 `PermissionPort`；没有端口时为空；
+- `menus` 来自 `NavigationPort`；没有端口时为空；
+- `layout` 当前固定 `default`，布局资源可由 loader 读取；
+- `modules` 是已注册模块的 id 和页面数量。
+
+### 6.3 页面授权
+
+```ts
 const page = await host.page('crm.customer.list', requestContext)
 ```
 
-## 如何挂载
+授权顺序：
+
+1. 页面不存在 → 404；
+2. `page.access.type === 'resource'` → 使用页面声明的资源；
+3. 否则看 `pageResources` 是否有该页面映射；映射可以给 `public`/未声明页面增加资源保护；
+4. 如果最终得到资源：
+   - 匿名用户直接拒绝；
+   - 当前权限集合必须包含该资源；
+5. 如果没有资源：
+   - `public` 页面允许匿名；
+   - 其他页面要求登录。
+
+页面返回前会解析 `FragmentRef`。
+
+### 6.4 Sitemap 过滤
 
 ```ts
-import { webComponent } from '@comlino/web'
+const sitemap = await host.sitemap(requestContext)
+```
+
+只返回：
+
+- 没有 `resource` 的条目；
+- 或者当前权限集合包含该资源的条目。
+
+注意：sitemap 没写 `resource` 的条目会被所有访问者看到，包括匿名用户。
+如果某个页面本身是私有的，请在 sitemap 条目上补 `resource`，或者不要放进公共 sitemap。
+
+---
+
+## 7. 运行时 API
+
+`webComponent` 注册以下原生路由：
+
+| 路径 | 访问策略 | 说明 |
+|---|---|---|
+| `GET /api/runtime/bootstrap` | public | 用户、权限、菜单、布局、语言、时区、模块 |
+| `GET /api/runtime/pages/:id` | public（页内授权） | 返回单页 DSL |
+| `GET /api/runtime/sitemap` | public（按权限过滤） | 按资源过滤的页面目录 |
+| `GET /api/runtime/modules` | authenticated | 已注册模块列表 |
+
+这些路由使用 `responseMode: 'native'`，不套 `Result` 信封，符合 Pactor 原生协议。
+
+### 7.1 Bootstrap 示例
+
+```http
+GET /api/runtime/bootstrap
+Authorization: Bearer <token>
+x-comlino-tenant: t1
+```
+
+```json
+{
+  "app": { "id": "portal" },
+  "user": { "id": "u1", "kind": "user", "anonymous": false },
+  "permissions": ["crm.customer:list"],
+  "menus": [],
+  "layout": { "id": "default" },
+  "locale": "zh-CN",
+  "timezone": "Asia/Shanghai",
+  "modules": []
+}
+```
+
+### 7.2 页面示例
+
+```http
+GET /api/runtime/pages/crm.customer.list
+```
+
+```json
+{
+  "dsl": "1.0",
+  "page": { "id": "crm.customer.list", "title": "客户列表" },
+  "access": { "type": "resource", "resource": "crm.customer:list" },
+  "body": {
+    "type": "Page",
+    "props": { "title": "客户列表" },
+    "children": []
+  }
+}
+```
+
+---
+
+## 8. 如何挂载
+
+```ts
+import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent } from '@comlino/service'
+import { webComponent } from '@comlino/web'
 
 const app = new ComlinoApplication({
   // ...
   components: [
     apiComponent(),
+
     webComponent({
       root: 'apps/portal/src/server/yaml',
-      modules: [{ id: '@comlino/ui-console', root: 'packages/ui-console' }]
+      modules: [
+        { id: 'example.customer-ui', root: 'modules/customer' }
+      ]
     }),
-    httpComponent({ listen: true, after: ['web'] })
+
+    httpComponent({
+      listen: true,
+      after: ['web']
+    })
   ]
 })
 ```
 
 要点：
 
-- `webComponent` 依赖 `config`、`i18n`、`api`；可选依赖 Console 的 `navigation`/`iam`
-  做菜单与权限过滤，缺失时返回空菜单/空权限。
-- 必须位于 `httpComponent` 之前，并在 HTTP 的 `after` 中加入 `web`，否则 API 会先 freeze。
-- 页面资源映射默认来自 contribution snapshot 的 `pages`；扩展贡献 `registrar.pages(...)` 即可。
-- `config.web.modules` 中的包名会从应用根解析 `package.json` 并加载其 `yaml/pages`。
-- 服务端 YAML 不走静态目录；只通过授权 API 返回。
-- 生产静态文件由 `httpComponent.static` 托管，SPA fallback 只处理 GET/HEAD HTML 导航。
+- `webComponent` 依赖 `config`、`i18n`、`api`；
+- 必须放在 `httpComponent` 之前；
+- `httpComponent.after` 要包含 `web`，否则 HTTP 可能先 freeze 路由；
+- `root` 不传时使用 `config.web.resourceRoot`；
+- `config.web.modules` 也可以配置模块包名，组件会从应用根目录解析 `package.json`；
+- 缺失的可选 UI 包不会让服务端启动失败，但构建工具应报告缺失模块。
 
-## 协议
+### 8.1 配置示例
 
-| 路径 | 说明 |
-|---|---|
-| `/api/runtime/bootstrap` | 用户、权限、菜单、layout、locale、modules |
-| `/api/runtime/pages/:id` | 单页 DSL（独立授权） |
-| `/api/runtime/sitemap` | 按权限过滤的 sitemap |
-| `/api/runtime/modules` | 已注册 Module 列表 |
+```yaml
+web:
+  enabled: true
+  mode: production
+  resourceRoot: ./apps/portal/src/server/yaml
+  publicRoot: ./apps/portal/public
+  hmr: false
+  modules:
+    - example.customer-ui
+```
 
-## 测试
+---
+
+## 9. 如何扩展
+
+### 9.1 增加页面
+
+方式一：在资源根目录创建 YAML：
+
+```text
+apps/portal/src/server/yaml/pages/customer.page.yaml
+```
+
+方式二：扩展在 contribution 中声明页面：
+
+```ts
+registrar.pages([
+  {
+    id: 'crm.customer.list',
+    moduleId: 'example.customer-ui',
+    resource: 'crm.customer:list',
+    path: '/customers',
+    targets: ['portal']
+  }
+])
+```
+
+实际页面 DSL 由模块的 YAML 资源提供，contribution 负责声明页面 id 和所需资源。
+
+### 9.2 增加前端模块
+
+在扩展 manifest 中声明：
+
+```yaml
+frontend:
+  modules:
+    - id: example.customer-ui
+      path: ./modules/customer
+      targets: [portal]
+```
+
+或者应用配置：
+
+```yaml
+web:
+  modules:
+    - example.customer-ui
+```
+
+模块目录内放置：
+
+```text
+modules/customer/
+  yaml/
+    pages/
+      customer.page.yaml
+```
+
+### 9.3 增加布局和片段
+
+```text
+yaml/
+  layouts/
+    admin.layout.yaml
+  fragments/
+    header.fragment.yaml
+```
+
+页面里引用 Fragment：
+
+```yaml
+body:
+  type: FragmentRef
+  props:
+    id: header
+```
+
+`WebHostService.page()` 会把引用替换成片段内容；循环引用超过深度限制会报错。
+
+### 9.4 自定义权限和菜单
+
+`WebHostService` 不直接依赖 Console，而是通过两个端口：
+
+```ts
+interface PermissionPort {
+  effectiveResourceCodes(principal, scope): Promise<ReadonlySet<string>>
+}
+
+interface NavigationPort {
+  visible(allowedResources: ReadonlySet<string>): Promise<unknown>
+}
+```
+
+默认：
+
+- 没有 `PermissionPort` → 权限集合为空；
+- 没有 `NavigationPort` → 菜单为空。
+
+`webComponent` 会自动从 `ctx.get('iam')` / `ctx.get('navigation')` 解析；没有就降级。
+
+---
+
+## 10. Vite 开发适配
+
+开发期可以复用现有 HTTP 端口，不启动第二个监听：
+
+```ts
+import { createViteDevMiddleware } from '@comlino/web/vite'
+
+const vite = await createViteDevMiddleware({
+  root: 'apps/portal',
+  publicDir: 'public',
+  host: '127.0.0.1'
+})
+
+// 把 vite.middleware 挂到现有 HTTP 服务
+// 关闭时：
+await vite.close()
+```
+
+注意事项：
+
+- `vite` 是可选依赖，需要应用自己安装；
+- 只支持 middleware 模式；
+- 当前适配器不负责完整的同端口 HMR upgrade 细节，生产构建仍由 Vite 构建流程完成；
+- 不要把开发服务器暴露到公网。
+
+---
+
+## 11. 安全规则
+
+- 服务端 YAML 不放进静态目录，只能通过授权 API 读取；
+- 资源路径必须位于配置根目录内，拒绝路径逃逸；
+- 拒绝符号链接；
+- 页面 DSL 校验版本、id、body、children 深度（最多 128 层）和 node 结构；片段递归最多 32 层；
+- 重复 page id、layout id、fragment id、module id 都会报错；
+- 没有 `access` 的页面默认要求登录；
+- `resource` 页面必须同时通过身份和资源校验，匿名或无资源时返回 403；
+- 菜单隐藏不是授权，页面和 API 仍要独立校验；
+- sitemap 条目可以单独声明 `resource`，否则默认公开可见；
+- 前端模块只注册本地包/相对路径，不加载远程 JS。
+
+---
+
+## 12. 测试
 
 ```bash
 pnpm vitest run packages/web/test
 ```
 
-覆盖页面/fragment/sitemap 加载、重复 page id、非法 DSL、Module 注册、菜单权限过滤、
-页级授权和未知页面 404。
+覆盖：
 
-## 边界
+- 页面、sitemap、fragment 加载；
+- 重复 page id 和非法 DSL；
+- Module 注册；
+- 菜单和权限过滤；
+- 页面授权；
+- 未知页面 404；
+- CLI 的资源根校验。
 
-精确 Pactor Module Pack descriptor、Next starter fixtures、同端口 Vite HMR upgrade
-需要在 G0 从锁定上游源码提取；当前实现不伪造未核对字段。
+---
+
+## 13. 当前边界
+
+1. 本包不包含 Pactor 浏览器运行时，也不包含 Pactor 客户端组件实现。
+2. 精确的 Pactor Module Pack descriptor 需要从锁定的上游 starter 源码提取；当前实现只读取 `yaml/` 和 `module/yaml/` 下的页面资源。
+3. 同端口 Vite HMR 的完整 upgrade 处理仍属于适配边界；当前提供 middleware 适配器。
+4. bootstrap 的 `layout` 当前固定为 `default`，布局资源加载能力已提供，但布局选择策略未内建。
+5. sitemap 条目不会自动校验对应 page id 是否存在；需要构建/测试阶段额外检查。
+6. 页面授权依赖传入的 `PermissionPort`；没有 IAM 时资源页面会拒绝访问。
+
+---
+
+## 14. API 速查
+
+| 导出 | 用途 |
+|---|---|
+| `PactorResourceLoader` | 加载页面、sitemap、布局、片段和模块 |
+| `WebHostService` | bootstrap、页面授权、sitemap、modules |
+| `webComponent` | 注册运行时 API 的 Cordis 组件 |
+| `createViteDevMiddleware` | 同端口 Vite middleware |
+| `validateResourceRoot` | CLI/测试用资源根校验 |
+| `PactorPage` / `PactorNode` | 页面 DSL 类型 |
+| `SitemapEntry` | sitemap 类型 |
+| `AuthorizationError` / `NotFoundError` | 页面授权/不存在错误（来自 base） |
+
+### 公共子路径
+
+| 子路径 | 用途 |
+|---|---|
+| `@comlino/web` | 全部公共导出 |
+| `@comlino/web/pactor` | 资源加载器 |
+| `@comlino/web/host` | WebHostService 和端口 |
+| `@comlino/web/vite` | Vite middleware 适配器 |

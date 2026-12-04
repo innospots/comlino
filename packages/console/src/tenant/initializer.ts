@@ -1,3 +1,9 @@
+/**
+ * Tenant owner IAM initializer.
+ *
+ * Creates the per-tenant owner role, grants all portal resources except operations,
+ * and binds the owner membership inside the tenant creation transaction.
+ */
 import type { EntityManager } from '@mikro-orm/core'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import {

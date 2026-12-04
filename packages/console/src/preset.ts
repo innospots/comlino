@@ -1,3 +1,10 @@
+/**
+ * Console preset assembly.
+ *
+ * combines domain components, persistence entities and contribution declarations
+ * for one realm. The lower-level component export is available for applications
+ * that need custom HTTP/web composition.
+ */
 import type { Context } from 'cordis'
 import type { Realm } from '@comlino/base'
 import type { ContributionSnapshot, ContributionSource } from '@comlino/core/runtime'
@@ -89,12 +96,14 @@ export function consoleEntities(realm: 'admin' | 'portal'): Function[] {
   ]
 }
 
+/** Components, entities and contributions for one Console realm. */
 export interface ConsolePreset {
   components: ReturnType<typeof createConsoleComponents>
   entities: Function[]
   source: ContributionSource
 }
 
+/** Build the Console preset for Admin or Portal. */
 export function createConsolePreset(
   realm: 'admin' | 'portal',
   options: Omit<ConsoleComponentOptions, 'realm' | 'snapshot'> & {

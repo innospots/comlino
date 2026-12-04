@@ -1,3 +1,10 @@
+/**
+ * Comlino Console public entry.
+ *
+ * Shared enterprise domains used by Admin and Portal: identity, IAM, resources,
+ * navigation, dictionary, settings, tenancy, organization/workspace/project
+ * audit and files.
+ */
 export * from './contracts.js'
 export * from './component.js'
 export * from './preset.js'

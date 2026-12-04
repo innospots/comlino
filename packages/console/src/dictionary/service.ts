@@ -1,8 +1,12 @@
+/**
+ * Dictionary definitions and tenant overrides.
+ */
 import { ConflictError, NotFoundError } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { DictionaryEntity, DictionaryItemEntity } from './entity.js'
 
+/** Safe dictionary view with active items. */
 export interface DictionaryView {
   id: string
   namespace: string
@@ -27,6 +31,7 @@ export class DictionaryService {
   ) {
   }
 
+  /** Synchronize system dictionary definitions and items. */
   async sync(): Promise<{ inserted: number; updated: number }> {
     return this.options.db.withEntityManager(async (em) => {
       let inserted = 0
@@ -82,6 +87,7 @@ export class DictionaryService {
     })
   }
 
+  /** List application and optional tenant dictionaries. */
   async list(tenantId?: string): Promise<DictionaryView[]> {
     const scopeKey = tenantId ? `tenant:${tenantId}` : 'app'
     const dictionaries = await this.options.db.withEntityManager((em) =>
@@ -120,6 +126,7 @@ export class DictionaryService {
     return result
   }
 
+  /** Replace items for a non-system dictionary. */
   async setItems(input: {
     tenantId?: string
     namespace: string
@@ -170,6 +177,7 @@ export class DictionaryService {
     })
   }
 
+  /** Reserved operation; currently validates that the tenant override exists. */
   async moveTenantOverride(input: { tenantId: string; namespace: string; code: string }): Promise<void> {
     const source = await this.options.db.withEntityManager((em) =>
       em.findOne(DictionaryEntity, {

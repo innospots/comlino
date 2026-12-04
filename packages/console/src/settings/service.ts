@@ -1,9 +1,17 @@
+/**
+ * Settings resolution and validation.
+ *
+ * Values resolve user > tenant > application > definition default. Security-floor
+ * definitions cannot be weakened by lower scopes; secret values require the secret
+ * service rather than plaintext settings.
+ */
 import { CommonCodes, ConflictError, ValidationError, type AuthorizationContext } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot, SettingDefinition } from '@comlino/core/runtime'
 import { validateSchema } from '@comlino/service/validation'
 import { SettingEntity } from './entity.js'
 
+/** Resolved setting with source and secret metadata. */
 export interface SettingView {
   key: string
   type: string
@@ -29,10 +37,12 @@ export class SettingsService {
   ) {
   }
 
+  /** List declared settings definitions. */
   definitions(): ReadonlyArray<SettingDefinition> {
     return this.options.snapshot.settings
   }
 
+  /** Resolve settings across user/tenant/application/default scopes. */
   async list(input: { tenantId?: string; userId?: string; locale?: string } = {}): Promise<SettingView[]> {
     const definitions = this.definitions()
     const scopes = ['app', input.tenantId ? `tenant:${input.tenantId}` : undefined, input.userId ? `user:${input.userId}` : undefined].filter(
@@ -65,11 +75,13 @@ export class SettingsService {
     })
   }
 
+  /** Read one resolved setting value. */
   async get(key: string, input: { tenantId?: string; userId?: string } = {}): Promise<unknown> {
     const view = (await this.list(input)).find((entry) => entry.key === key)
     return view?.value
   }
 
+  /** Validate and persist a setting at one scope. */
   async set(input: {
     key: string
     scopeKey: 'app' | 'tenant' | 'user'

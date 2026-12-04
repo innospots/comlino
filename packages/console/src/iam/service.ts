@@ -1,3 +1,9 @@
+/**
+ * IAM authorization engine.
+ *
+ * Roles, grants, scoped/time-boxed bindings and data/field policies. Implements the
+ * Service AuthorizationPort with default deny and explicit DENY precedence.
+ */
 import { randomUUID } from 'node:crypto'
 import {
   AuthCodes,
@@ -27,10 +33,12 @@ import { issueAuthorizationContext, type AuthorizationPort, type AuthorizationRe
 import { ResourceEntity } from '../resource/entity.js'
 import type { DataPolicyEntity, GrantEffect, IamEntitySet, PermissionGrantEntity } from './entities.js'
 
+/** Minimal tenant membership lookup used by authorization. */
 export interface MembershipPort {
   findActive(userId: string, tenantId: string): Promise<{ id: string } | undefined>
 }
 
+/** Dependencies and entity set for the IAM engine. */
 export interface IamServiceOptions {
   applicationId: string
   realm: 'admin' | 'portal'
@@ -42,6 +50,7 @@ export interface IamServiceOptions {
   onAudit?: (event: { action: string; actorId: string; targetId?: string; success: boolean }) => void | Promise<void>
 }
 
+/** Input for creating a role. */
 export interface RoleInput {
   tenantId?: string
   code: string
@@ -50,6 +59,7 @@ export interface RoleInput {
   system?: boolean
 }
 
+/** Input for one resource grant. */
 export interface GrantInput {
   resourceKey: string
   effect?: GrantEffect
@@ -57,6 +67,7 @@ export interface GrantInput {
   fieldPolicy?: Record<string, FieldAccess>
 }
 
+/** Input for a scoped/time-boxed role binding. */
 export interface BindingInput {
   roleId: string
   subjectType: SubjectType
@@ -191,6 +202,7 @@ export class IamService implements AuthorizationPort {
     this.db = options.db
   }
 
+  /** Create a realm/tenant role. */
   async createRole(input: RoleInput): Promise<{ id: string }> {
     if (!ROLE_CODE.test(input.code)) {
       throw new ValidationError([{ field: 'code', code: 'INVALID_ROLE_CODE', message: 'invalid role code' }], CommonCodes.INVALID_ARGUMENT)
@@ -229,6 +241,7 @@ export class IamService implements AuthorizationPort {
     }
   }
 
+  /** List roles, optionally filtered by tenant. */
   async listRoles(tenantId?: string): Promise<Array<{ id: string; code: string; name: string; tenantId: string; status: string; system: boolean }>> {
     const rows = await this.db.withEntityManager((em) =>
       em.find(
@@ -250,6 +263,7 @@ export class IamService implements AuthorizationPort {
     }))
   }
 
+  /** Update role metadata/status and invalidate cached decisions. */
   async updateRole(roleId: string, input: { name?: string; description?: string; status?: 'ACTIVE' | 'DISABLED' }): Promise<void> {
     await this.db.withEntityManager(async (em) => {
       const role = await em.findOne(this.options.entities.role, { roleId: roleId, applicationId: this.options.applicationId } as never)
@@ -262,6 +276,7 @@ export class IamService implements AuthorizationPort {
     this.invalidate()
   }
 
+  /** Delete a non-system role with no bindings. */
   async deleteRole(roleId: string): Promise<void> {
     await this.db.withEntityManager(async (em) => {
       const role = await em.findOne(this.options.entities.role, { roleId: roleId, applicationId: this.options.applicationId } as never)
@@ -277,6 +292,7 @@ export class IamService implements AuthorizationPort {
     this.invalidate()
   }
 
+  /** Replace role grants; duplicates and unknown resources fail. */
   async setGrants(roleId: string, grants: ReadonlyArray<GrantInput>): Promise<void> {
     await this.db.transaction(this.systemContext(), async (em) => {
       const role = await em.findOne(this.options.entities.role, { roleId: roleId, applicationId: this.options.applicationId } as never)
@@ -317,6 +333,7 @@ export class IamService implements AuthorizationPort {
     this.invalidate()
   }
 
+  /** List grants for a role. */
   async listGrants(roleId: string): Promise<Array<{ id: string; resourceKey: string; effect: GrantEffect; dataPolicyId?: string }>> {
     const rows = await this.db.withEntityManager((em) =>
       em.find(this.options.entities.grant, { roleId, applicationId: this.options.applicationId } as never, {
@@ -331,6 +348,7 @@ export class IamService implements AuthorizationPort {
     }))
   }
 
+  /** Bind a role to a subject with a scope and optional validity window. */
   async createBinding(input: BindingInput): Promise<{ id: string }> {
     const role = await this.db.withEntityManager((em) =>
       em.findOne(this.options.entities.role, { roleId: input.roleId, applicationId: this.options.applicationId } as never)
@@ -365,6 +383,7 @@ export class IamService implements AuthorizationPort {
     return { id: binding.roleBindingId }
   }
 
+  /** Revoke a role binding. */
   async revokeBinding(bindingId: string): Promise<void> {
     await this.db.withEntityManager(async (em) => {
       const binding = await em.findOne(this.options.entities.roleBinding, { roleBindingId: bindingId, applicationId: this.options.applicationId } as never)
@@ -375,6 +394,7 @@ export class IamService implements AuthorizationPort {
     this.invalidate()
   }
 
+  /** List bindings, optionally filtered by role. */
   async listBindings(roleId?: string): Promise<Array<{ id: string; roleId: string; subjectType: string; subjectId: string; scopeType: string; status: string }>> {
     const rows = await this.db.withEntityManager((em) =>
       em.find(
@@ -393,6 +413,7 @@ export class IamService implements AuthorizationPort {
     }))
   }
 
+  /** Create a row/field data policy. */
   async createDataPolicy(input: {
     resourceKey: string
     tenantId?: string
@@ -649,4 +670,5 @@ export class IamService implements AuthorizationPort {
   }
 }
 
+/** Re-export for adapters that need the grant entity type. */
 export type { PermissionGrantEntity }

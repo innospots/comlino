@@ -1,13 +1,18 @@
+/**
+ * Project service scoped by tenant + workspace.
+ */
 import { ConflictError, NotFoundError } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import { ProjectEntity } from './entity.js'
 
+/** Tenant- and workspace-scoped project CRUD. */
 export class ProjectService {
   constructor(
     private readonly options: { db: DatabaseService }
   ) {
   }
 
+  /** Create a project under a workspace. */
   async create(input: { tenantId: string; workspaceId: string; code: string; name: string; actorId?: string }): Promise<{ id: string; code: string; name: string }> {
     return this.options.db.withEntityManager(async (em) => {
       const existing = await em.findOne(ProjectEntity, {
@@ -31,6 +36,7 @@ export class ProjectService {
     })
   }
 
+  /** List projects in a workspace. */
   async list(tenantId: string, workspaceId: string): Promise<Array<{ id: string; code: string; name: string; status: string }>> {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(ProjectEntity, { tenantId, workspaceId } as never, { orderBy: { code: 'asc' } as never })
@@ -38,6 +44,7 @@ export class ProjectService {
     return rows.map((row) => ({ id: row.projectId, code: row.code, name: row.name, status: row.status }))
   }
 
+  /** Require an active project in the workspace. */
   async require(tenantId: string, workspaceId: string, projectId: string): Promise<{ id: string; code: string; name: string }> {
     const row = await this.options.db.withEntityManager((em) =>
       em.findOne(ProjectEntity, { projectId: projectId, tenantId, workspaceId, status: 'ACTIVE' } as never)

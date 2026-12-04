@@ -1,3 +1,10 @@
+/**
+ * Identity service.
+ *
+ * Registration, password login, sessions, password changes and API keys. Passwords
+ * and tokens are stored only as hashes/digests; the AuthProvider adapter is exposed
+ * for the Service HTTP layer.
+ */
 import { randomUUID } from 'node:crypto'
 import {
   AuthCodes,
@@ -16,6 +23,7 @@ import type { TokenService } from '@comlino/core/security'
 import type { AuthProvider, AuthenticationRequest } from '@comlino/service'
 import type { IdentityEntitySet } from './entities.js'
 
+/** Audit event emitted by identity operations. */
 export interface IdentityAuditEvent {
   action: 'REGISTER' | 'LOGIN' | 'LOGIN_FAILED' | 'LOGOUT' | 'PASSWORD_CHANGED' | 'API_KEY_CREATED' | 'API_KEY_REVOKED'
   success: boolean
@@ -26,6 +34,7 @@ export interface IdentityAuditEvent {
   userAgent?: string
 }
 
+/** Dependencies and token/password policy for identity. */
 export interface IdentityServiceOptions {
   applicationId: string
   realm: 'admin' | 'portal'
@@ -37,6 +46,7 @@ export interface IdentityServiceOptions {
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
 }
 
+/** User shape safe to return over HTTP. */
 export interface SafeUser {
   id: string
   applicationId: string
@@ -49,6 +59,7 @@ export interface SafeUser {
   lastLoginAt?: Date
 }
 
+/** Session login result; token is returned only once. */
 export interface LoginResult {
   user: SafeUser
   token: string
@@ -56,6 +67,7 @@ export interface LoginResult {
   expiresAt: Date
 }
 
+/** API key creation result; token is returned only once. */
 export interface ApiKeyResult {
   id: string
   name: string
@@ -104,6 +116,7 @@ export class IdentityService {
     }
   }
 
+  /** Register a new user and password credential. */
   async register(input: {
     username: string
     password: string
@@ -155,6 +168,7 @@ export class IdentityService {
     }
   }
 
+  /** Verify credentials, create a session and return the plaintext token once. */
   async login(input: { username: string; password: string; ip?: string; userAgent?: string }): Promise<LoginResult> {
     const usernameNormalized = normalizeUsername(input.username)
     const user = await this.db.withEntityManager((em) =>
@@ -217,6 +231,7 @@ export class IdentityService {
     }
   }
 
+  /** Revoke a session by its plaintext token. */
   async logout(sessionToken: string): Promise<void> {
     const digest = this.options.tokens.digestToken(sessionToken)
     await this.db.withEntityManager(async (em) => {
@@ -228,6 +243,7 @@ export class IdentityService {
     })
   }
 
+  /** Load the safe profile for the authenticated principal. */
   async me(principal: Principal): Promise<SafeUser> {
     const user = await this.db.withEntityManager((em) =>
       em.findOne(this.options.entities.user, { userId: principal.id, applicationId: this.options.applicationId } as never)
@@ -236,6 +252,7 @@ export class IdentityService {
     return this.toSafeUser(user)
   }
 
+  /** List sessions for the current user. */
   async listSessions(principal: Principal): Promise<Array<{ id: string; issuedAt: Date; expiresAt: Date; revokedAt?: Date; ip?: string; userAgent?: string }>> {
     const sessions = await this.db.withEntityManager((em) =>
       em.find(this.options.entities.session, { userId: principal.id } as never, { orderBy: { issuedAt: 'desc' } as never })
@@ -250,6 +267,7 @@ export class IdentityService {
     }))
   }
 
+  /** Revoke one session owned by the current user. */
   async revokeSession(principal: Principal, sessionId: string): Promise<boolean> {
     return this.db.withEntityManager(async (em) => {
       const session = await em.findOne(this.options.entities.session, { sessionId, userId: principal.id } as never)
@@ -262,6 +280,7 @@ export class IdentityService {
     })
   }
 
+  /** Change the password and revoke all existing sessions. */
   async changePassword(principal: Principal, currentPassword: string, newPassword: string): Promise<void> {
     if (!newPassword || newPassword.length < 8) throw invalid('newPassword', 'password must be at least 8 characters')
     const user = await this.db.withEntityManager((em) =>
@@ -290,6 +309,7 @@ export class IdentityService {
     })
   }
 
+  /** Create an API key; the plaintext key is returned once. */
   async createApiKey(
     principal: Principal,
     input: { name: string; scopes?: string[]; ttlMs?: number }
@@ -315,6 +335,7 @@ export class IdentityService {
     return { id: key.apiKeyId, name: key.name, token, prefix: key.prefix, expiresAt }
   }
 
+  /** Revoke one API key owned by the current user. */
   async revokeApiKey(principal: Principal, id: string): Promise<boolean> {
     return this.db.withEntityManager(async (em) => {
       const key = await em.findOne(this.options.entities.apiKey, { apiKeyId: id, userId: principal.id } as never)
@@ -328,6 +349,7 @@ export class IdentityService {
     })
   }
 
+  /** Disable a user and revoke active sessions. */
   async disableUser(principal: Principal, userId: string): Promise<void> {
     await this.db.transaction(this.serviceContext(), async (em) => {
       const user = await em.findOne(this.options.entities.user, { userId, applicationId: this.options.applicationId } as never)

@@ -1,8 +1,12 @@
+/**
+ * Audit and login-log persistence entities.
+ */
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
 @Entity({ abstract: true })
+/** Shared operation-audit columns for Admin/Portal tables. */
 export abstract class OperationLogBase extends AdminEntity {
   @Property({ type: 'string', length: 256 })
   eventId!: string
@@ -54,6 +58,7 @@ export abstract class OperationLogBase extends AdminEntity {
 
 @Entity({ tableName: 'adm_operation_log' })
 @Unique({ properties: ['eventId'] })
+/** Admin operation audit table. */
 export class AdminOperationLogEntity extends OperationLogBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   operationLogId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -66,6 +71,7 @@ export class AdminOperationLogEntity extends OperationLogBase {
 
 @Entity({ tableName: 'ptl_operation_log' })
 @Unique({ properties: ['eventId'] })
+/** Portal operation audit table. */
 export class PortalOperationLogEntity extends OperationLogBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   operationLogId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -77,6 +83,7 @@ export class PortalOperationLogEntity extends OperationLogBase {
 }
 
 @Entity({ abstract: true })
+/** Shared login-audit columns for Admin/Portal tables. */
 export abstract class LoginLogBase extends AdminEntity {
   @Property({ type: 'string', length: 256 })
   eventId!: string
@@ -106,6 +113,7 @@ export abstract class LoginLogBase extends AdminEntity {
 
 @Entity({ tableName: 'adm_login_log' })
 @Unique({ properties: ['eventId'] })
+/** Admin login audit table. */
 export class AdminLoginLogEntity extends LoginLogBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   loginLogId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -118,6 +126,7 @@ export class AdminLoginLogEntity extends LoginLogBase {
 
 @Entity({ tableName: 'ptl_login_log' })
 @Unique({ properties: ['eventId'] })
+/** Portal login audit table. */
 export class PortalLoginLogEntity extends LoginLogBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   loginLogId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -130,6 +139,7 @@ export class PortalLoginLogEntity extends LoginLogBase {
 
 @Entity({ tableName: 'cm_security_event' })
 @Unique({ properties: ['eventId'] })
+/** Security event log shared by both realms. */
 export class SecurityEventEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   securityEventId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -163,6 +173,7 @@ export class SecurityEventEntity extends BaseEntity {
   occurredAt: Date = new Date()
 }
 
+/** All audit entities registered in both realms. */
 export const ALL_AUDIT_ENTITIES = [
   AdminOperationLogEntity,
   PortalOperationLogEntity,

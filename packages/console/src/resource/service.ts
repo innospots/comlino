@@ -1,9 +1,16 @@
+/**
+ * Resource catalog synchronization.
+ *
+ * Resources come from frozen contributions; missing resources become INACTIVE while
+ * historic grants remain recorded but stop taking effect.
+ */
 import { randomUUID } from 'node:crypto'
 import type { Realm } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { ResourceEntity } from './entity.js'
 
+/** Safe resource catalog view. */
 export interface ResourceView {
   id: string
   code: string
@@ -30,6 +37,7 @@ export class ResourceService {
   ) {
   }
 
+  /** Synchronize resources from the frozen contribution snapshot. */
   async sync(revision = `rev-${Date.now()}`): Promise<{ inserted: number; updated: number; deactivated: number }> {
     return this.options.db.transaction(this.systemContext(), async (em) => {
       let inserted = 0
@@ -82,6 +90,7 @@ export class ResourceService {
     })
   }
 
+  /** List the resource catalog for this application/realm. */
   async list(): Promise<ResourceView[]> {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(ResourceEntity, { applicationId: this.options.applicationId, realm: this.options.realm } as never, {
@@ -91,6 +100,7 @@ export class ResourceService {
     return rows.map((row) => this.toView(row))
   }
 
+  /** Find one resource by code. */
   async find(code: string): Promise<ResourceView | undefined> {
     const row = await this.options.db.withEntityManager((em) =>
       em.findOne(ResourceEntity, { applicationId: this.options.applicationId, realm: this.options.realm, code } as never)
@@ -98,6 +108,7 @@ export class ResourceService {
     return row ? this.toView(row) : undefined
   }
 
+  /** Check whether a resource is active. */
   async isActive(code: string): Promise<boolean> {
     const row = await this.options.db.withEntityManager((em) =>
       em.findOne(ResourceEntity, { applicationId: this.options.applicationId, realm: this.options.realm, code } as never)
@@ -105,6 +116,7 @@ export class ResourceService {
     return row?.status === 'ACTIVE'
   }
 
+  /** List active resource codes. */
   async resourceCodes(): Promise<string[]> {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(ResourceEntity, {

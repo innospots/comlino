@@ -1,8 +1,15 @@
+/**
+ * Navigation synchronization and filtering.
+ *
+ * Default entries come from contributions; label/order/enabled overrides survive
+ * sync. Visibility is filtered by IAM effective resource codes.
+ */
 import { NotFoundError, buildTree, type TreeNode } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { AdminNavigationEntity, PortalNavigationEntity, type NavigationBase } from './entity.js'
 
+/** Navigation tree node returned to callers. */
 export interface NavigationNode {
   id: string
   code: string
@@ -79,6 +86,7 @@ export class NavigationService {
     })
   }
 
+  /** List navigation rows. */
   async list(): Promise<NavigationNode[]> {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(this.entity, { applicationId: this.options.applicationId } as never, {
@@ -100,6 +108,7 @@ export class NavigationService {
     return tree.map((node) => this.withChildren(node.value as unknown as NavigationNode, byId))
   }
 
+  /** Update presentation/override fields for one navigation entry. */
   async update(code: string, input: { labelOverride?: string; sortOrder?: number; enabled?: boolean; parentCode?: string }): Promise<void> {
     await this.options.db.withEntityManager(async (em) => {
       const row = await em.findOne(this.entity, { applicationId: this.options.applicationId, code } as never)

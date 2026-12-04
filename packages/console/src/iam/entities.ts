@@ -1,13 +1,23 @@
+/**
+ * IAM persistence entities.
+ *
+ * Realm-specific roles and bindings plus shared grants and data policies. Grants
+ * are explicit ALLOW/DENY records; bindings carry scope and validity.
+ */
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import type { FieldAccess, Predicate, ScopeType, SubjectType } from '@comlino/base'
 import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
+/** Role lifecycle status. */
 export type RoleStatus = 'ACTIVE' | 'DISABLED'
+/** Role binding lifecycle status. */
 export type BindingStatus = 'ACTIVE' | 'REVOKED'
+/** Grant effect; explicit DENY wins. */
 export type GrantEffect = 'ALLOW' | 'DENY'
 
 @Entity({ abstract: true })
+/** Shared role columns for realm-specific role tables. */
 export abstract class RoleBase extends AdminEntity {
   /** Empty string for Admin roles; required tenant id for Portal roles. */
   @Property({ type: 'string', length: 32 })
@@ -32,6 +42,7 @@ export abstract class RoleBase extends AdminEntity {
 
 @Entity({ tableName: 'adm_role' })
 @Unique({ properties: ['applicationId', 'tenantId', 'code'] })
+/** Admin role table. */
 export class AdminRoleEntity extends RoleBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   roleId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -44,6 +55,7 @@ export class AdminRoleEntity extends RoleBase {
 
 @Entity({ tableName: 'ptl_role' })
 @Unique({ properties: ['applicationId', 'tenantId', 'code'] })
+/** Portal role table. */
 export class PortalRoleEntity extends RoleBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   roleId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -55,6 +67,7 @@ export class PortalRoleEntity extends RoleBase {
 }
 
 @Entity({ abstract: true })
+/** Shared role-binding columns for realm-specific tables. */
 export abstract class RoleBindingBase extends AdminEntity {
   @Property({ type: 'string', length: 32 })
   @Index()
@@ -93,6 +106,7 @@ export abstract class RoleBindingBase extends AdminEntity {
 }
 
 @Entity({ tableName: 'adm_role_binding' })
+/** Admin role binding table. */
 export class AdminRoleBindingEntity extends RoleBindingBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   roleBindingId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -104,6 +118,7 @@ export class AdminRoleBindingEntity extends RoleBindingBase {
 }
 
 @Entity({ tableName: 'ptl_role_binding' })
+/** Portal role binding table. */
 export class PortalRoleBindingEntity extends RoleBindingBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   roleBindingId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -116,6 +131,7 @@ export class PortalRoleBindingEntity extends RoleBindingBase {
 
 @Entity({ tableName: 'cm_permission_grant' })
 @Unique({ properties: ['applicationId', 'realm', 'roleId', 'resourceKey'] })
+/** Resource grant attached to a role. */
 export class PermissionGrantEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   grantId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -153,6 +169,7 @@ export class PermissionGrantEntity extends BaseEntity {
 
 @Entity({ tableName: 'cm_data_policy' })
 @Unique({ properties: ['applicationId', 'realm', 'resourceKey', 'kind', 'tenantId'] })
+/** Row/field data policy attached to a grant. */
 export class DataPolicyEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   dataPolicyId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -190,6 +207,7 @@ export class DataPolicyEntity extends BaseEntity {
   status: 'ACTIVE' | 'DISABLED' = 'ACTIVE'
 }
 
+/** Realm-specific IAM role and binding entities. */
 export interface IamEntitySet {
   role: typeof AdminRoleEntity | typeof PortalRoleEntity
   roleBinding: typeof AdminRoleBindingEntity | typeof PortalRoleBindingEntity
@@ -197,6 +215,7 @@ export interface IamEntitySet {
   dataPolicy: typeof DataPolicyEntity
 }
 
+/** Select the IAM entities for one realm. */
 export function iamEntitiesFor(realm: 'admin' | 'portal'): IamEntitySet {
   return realm === 'admin'
     ? {
@@ -213,6 +232,7 @@ export function iamEntitiesFor(realm: 'admin' | 'portal'): IamEntitySet {
       }
 }
 
+/** All IAM entities for schema registration. */
 export const ALL_IAM_ENTITIES = [
   AdminRoleEntity,
   PortalRoleEntity,

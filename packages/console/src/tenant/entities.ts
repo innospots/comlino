@@ -1,12 +1,18 @@
+/**
+ * Tenant, membership and invitation persistence entities.
+ */
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
+/** Tenant lifecycle status. */
 export type TenantStatus = 'ACTIVE' | 'DISABLED' | 'ARCHIVED'
+/** Tenant type classification. */
 export type TenantType = 'PERSONAL' | 'TEAM' | 'ENTERPRISE'
 
 @Entity({ tableName: 'ptl_tenant' })
 @Unique({ properties: ['applicationId', 'code'] })
+/** Tenant metadata and owner membership pointer. */
 export class TenantRecord extends AdminEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   tenantId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -37,6 +43,7 @@ export class TenantRecord extends AdminEntity {
 
 @Entity({ tableName: 'ptl_membership' })
 @Unique({ properties: ['tenantId', 'userId'] })
+/** User membership in a tenant. */
 export class MembershipEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   membershipId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -65,6 +72,7 @@ export class MembershipEntity extends BaseEntity {
 
 @Entity({ tableName: 'ptl_invitation' })
 @Unique({ properties: ['tokenHash'] })
+/** Tenant invitation with hashed token. */
 export class InvitationEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   invitationId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -99,4 +107,5 @@ export class InvitationEntity extends BaseEntity {
   status: 'PENDING' | 'CONSUMED' | 'REVOKED' = 'PENDING'
 }
 
+/** All tenant persistence entities. */
 export const TENANT_ENTITIES = [TenantRecord, MembershipEntity, InvitationEntity]

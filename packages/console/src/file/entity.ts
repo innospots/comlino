@@ -1,9 +1,13 @@
+/**
+ * File metadata persistence entity.
+ */
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import { AuditableEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
 @Entity({ tableName: 'cm_file' })
 @Unique({ properties: ['objectKey'] })
+/** File metadata row; object bytes live in StorageService. */
 export class FileRecord extends AuditableEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   fileId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -48,4 +52,5 @@ export class FileRecord extends AuditableEntity {
   status: 'ACTIVE' | 'DELETED' = 'ACTIVE'
 }
 
+/** All file persistence entities. */
 export const FILE_ENTITIES = [FileRecord]

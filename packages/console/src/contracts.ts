@@ -1,3 +1,10 @@
+/**
+ * Console-owned contribution contracts.
+ *
+ * Stable status codes, resources, settings, dictionaries, navigation and messages
+ * shared by Admin and Portal. These declarations are frozen before application
+ * startup and consumed by the contribution registry.
+ */
 import { defineCodes, type Realm } from '@comlino/base'
 import type { ResourceDefinition, SettingDefinition, DictionaryDefinition, NavigationContribution } from '@comlino/core/runtime'
 
@@ -10,6 +17,7 @@ export const ConsoleCodes = defineCodes('CONSOLE', {
   FILE_TOO_LARGE: { httpStatus: 413, messageKey: 'console.fileTooLarge' }
 })
 
+/** Stable Console resource catalog, filtered by target at contribution time. */
 export const CONSOLE_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'> & { targets: Realm[] }> = [
   { code: 'console.home:read', labelKey: 'console.resource.home.read', scope: 'tenant', targets: ['admin', 'portal'] },
   { code: 'iam.user:list', labelKey: 'console.resource.iam.user.list', scope: 'tenant', targets: ['admin', 'portal'] },
@@ -62,6 +70,7 @@ export const CONSOLE_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'
   { code: 'operations.audit:list', labelKey: 'console.resource.operations.audit.list', scope: 'system', targets: ['admin'] }
 ]
 
+/** Console setting definitions and defaults. */
 export const CONSOLE_SETTINGS: ReadonlyArray<SettingDefinition> = [
   {
     namespace: 'console',
@@ -92,6 +101,7 @@ export const CONSOLE_SETTINGS: ReadonlyArray<SettingDefinition> = [
   }
 ]
 
+/** Console dictionary definitions. */
 export const CONSOLE_DICTIONARIES: ReadonlyArray<DictionaryDefinition> = [
   {
     namespace: 'console',
@@ -115,6 +125,7 @@ export const CONSOLE_DICTIONARIES: ReadonlyArray<DictionaryDefinition> = [
   }
 ]
 
+/** Default Console navigation entries. */
 export const CONSOLE_NAVIGATION: ReadonlyArray<NavigationContribution> = [
   { code: 'console.home', labelKey: 'console.nav.home', path: '/', pageId: 'console.home', resource: 'console.home:read', sortOrder: 0 },
   { code: 'console.iam', labelKey: 'console.nav.iam', path: '/iam', resource: 'iam.role:list', sortOrder: 10 },
@@ -125,6 +136,7 @@ export const CONSOLE_NAVIGATION: ReadonlyArray<NavigationContribution> = [
   { code: 'console.dictionaries', labelKey: 'console.nav.dictionaries', path: '/dictionaries', resource: 'system.dictionary:list', sortOrder: 60 }
 ]
 
+/** Console-owned status/navigation message catalogs. */
 export const CONSOLE_MESSAGES: Record<string, Record<string, string>> = {
   'zh-CN': {
     'console.roleInUse': '角色仍被使用，无法删除',

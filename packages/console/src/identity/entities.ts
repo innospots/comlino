@@ -1,11 +1,19 @@
+/**
+ * Identity persistence entities.
+ *
+ * Separate Admin and Portal user/credential/session/API-key tables keep realms
+ * isolated while sharing the same service logic.
+ */
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
+/** User lifecycle status. */
 export type UserStatus = 'ACTIVE' | 'DISABLED' | 'LOCKED'
 
 /** Shared user fields; concrete tables are prefixed per identity realm. */
 @Entity({ abstract: true })
+/** Shared user columns for realm-specific user tables. */
 export abstract class UserBase extends AdminEntity {
   @Property({ type: 'string', length: 128 })
   usernameNormalized!: string
@@ -31,6 +39,7 @@ export abstract class UserBase extends AdminEntity {
 
 @Entity({ tableName: 'adm_user' })
 @Unique({ properties: ['applicationId', 'usernameNormalized'] })
+/** Admin user table. */
 export class AdminUserEntity extends UserBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   userId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -43,6 +52,7 @@ export class AdminUserEntity extends UserBase {
 
 @Entity({ tableName: 'ptl_user' })
 @Unique({ properties: ['applicationId', 'usernameNormalized'] })
+/** Portal user table. */
 export class PortalUserEntity extends UserBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   userId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -54,6 +64,7 @@ export class PortalUserEntity extends UserBase {
 }
 
 @Entity({ abstract: true })
+/** Shared password credential columns. */
 export abstract class CredentialBase extends BaseEntity {
   @Property({ type: 'string', length: 32 })
   @Index()
@@ -80,6 +91,7 @@ export abstract class CredentialBase extends BaseEntity {
 
 @Entity({ tableName: 'adm_credential' })
 @Unique({ properties: ['type', 'identifier'] })
+/** Admin password credential table. */
 export class AdminCredentialEntity extends CredentialBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   credentialId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -92,6 +104,7 @@ export class AdminCredentialEntity extends CredentialBase {
 
 @Entity({ tableName: 'ptl_credential' })
 @Unique({ properties: ['type', 'identifier'] })
+/** Portal password credential table. */
 export class PortalCredentialEntity extends CredentialBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   credentialId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -103,6 +116,7 @@ export class PortalCredentialEntity extends CredentialBase {
 }
 
 @Entity({ abstract: true })
+/** Shared session columns. */
 export abstract class SessionBase extends BaseEntity {
   @Property({ type: 'string', length: 32 })
   @Index()
@@ -135,6 +149,7 @@ export abstract class SessionBase extends BaseEntity {
 
 @Entity({ tableName: 'adm_session' })
 @Unique({ properties: ['sessionHash'] })
+/** Admin session table. */
 export class AdminSessionEntity extends SessionBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   sessionId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -147,6 +162,7 @@ export class AdminSessionEntity extends SessionBase {
 
 @Entity({ tableName: 'ptl_session' })
 @Unique({ properties: ['sessionHash'] })
+/** Portal session table. */
 export class PortalSessionEntity extends SessionBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   sessionId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -158,6 +174,7 @@ export class PortalSessionEntity extends SessionBase {
 }
 
 @Entity({ abstract: true })
+/** Shared API key columns. */
 export abstract class ApiKeyBase extends BaseEntity {
   @Property({ type: 'string', length: 32 })
   @Index()
@@ -187,6 +204,7 @@ export abstract class ApiKeyBase extends BaseEntity {
 
 @Entity({ tableName: 'adm_api_key' })
 @Unique({ properties: ['keyHash'] })
+/** Admin API key table. */
 export class AdminApiKeyEntity extends ApiKeyBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   apiKeyId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -199,6 +217,7 @@ export class AdminApiKeyEntity extends ApiKeyBase {
 
 @Entity({ tableName: 'ptl_api_key' })
 @Unique({ properties: ['keyHash'] })
+/** Portal API key table. */
 export class PortalApiKeyEntity extends ApiKeyBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   apiKeyId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -209,6 +228,7 @@ export class PortalApiKeyEntity extends ApiKeyBase {
 
 }
 
+/** Realm-specific identity entities. */
 export interface IdentityEntitySet {
   user: typeof AdminUserEntity | typeof PortalUserEntity
   credential: typeof AdminCredentialEntity | typeof PortalCredentialEntity
@@ -216,6 +236,7 @@ export interface IdentityEntitySet {
   apiKey: typeof AdminApiKeyEntity | typeof PortalApiKeyEntity
 }
 
+/** Select identity entities for one realm. */
 export function identityEntitiesFor(realm: 'admin' | 'portal'): IdentityEntitySet {
   return realm === 'admin'
     ? {
@@ -232,6 +253,7 @@ export function identityEntitiesFor(realm: 'admin' | 'portal'): IdentityEntitySe
       }
 }
 
+/** All identity entities for schema registration. */
 export const ALL_IDENTITY_ENTITIES = [
   AdminUserEntity,
   PortalUserEntity,

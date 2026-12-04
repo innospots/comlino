@@ -1,7 +1,11 @@
+/**
+ * Organization tree and membership service.
+ */
 import { ConflictError, NotFoundError, buildTree, type TreeNode } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import { OrganizationEntity, OrganizationMemberEntity } from './entity.js'
 
+/** Safe organization view. */
 export interface OrganizationView {
   id: string
   tenantId: string
@@ -18,6 +22,7 @@ export class OrganizationService {
   ) {
   }
 
+  /** Create an organization in the tenant tree. */
   async create(input: { tenantId: string; code: string; name: string; parentId?: string; actorId?: string }): Promise<OrganizationView> {
     return this.options.db.withEntityManager(async (em) => {
       if (input.parentId) {
@@ -45,6 +50,7 @@ export class OrganizationService {
     })
   }
 
+  /** List organizations for a tenant. */
   async list(tenantId: string): Promise<OrganizationView[]> {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(OrganizationEntity, { tenantId } as never, { orderBy: { code: 'asc' } as never })
@@ -52,10 +58,12 @@ export class OrganizationService {
     return rows.map((row) => this.toView(row))
   }
 
+  /** Build the organization tree. */
   async tree(tenantId: string): Promise<TreeNode<OrganizationView>[]> {
     return buildTree(await this.list(tenantId))
   }
 
+  /** Add or reactivate an organization member. */
   async addMember(input: { tenantId: string; organizationId: string; userId: string }): Promise<void> {
     await this.options.db.withEntityManager(async (em) => {
       const organization = await em.findOne(OrganizationEntity, {
@@ -83,6 +91,7 @@ export class OrganizationService {
     })
   }
 
+  /** Mark an organization member removed. */
   async removeMember(input: { tenantId: string; organizationId: string; userId: string }): Promise<void> {
     await this.options.db.withEntityManager(async (em) => {
       const member = await em.findOne(OrganizationMemberEntity, {
@@ -95,6 +104,7 @@ export class OrganizationService {
     })
   }
 
+  /** List organization members. */
   async members(tenantId: string, organizationId: string): Promise<Array<{ userId: string; status: string }>> {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(OrganizationMemberEntity, { tenantId, organizationId } as never)

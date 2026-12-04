@@ -1,13 +1,23 @@
+/**
+ * Optional Vite middleware adapter.
+ *
+ * Runs Vite in middleware mode on the existing HTTP server instead of opening a
+ * second port. Vite is an optional peer dependency and is imported lazily.
+ */
 export interface ViteDevOptions {
+  /** Vite project root. */
   root: string
+  /** Static public directory; defaults to public. */
   publicDir?: string
-  /** Restrict dev host; never expose the dev server publicly by default. */
+  /** Dev host hint; never expose HMR publicly by default. */
   host?: string
 }
 
+/** Connect-style middleware plus a close hook. */
 export interface ViteDevAdapter {
   /** Connect-style middleware for the same Fastify HTTP server. */
   middleware: (request: unknown, response: unknown, next: (error?: unknown) => void) => void
+  /** Stop the Vite dev server and release watchers. */
   close(): Promise<void>
 }
 

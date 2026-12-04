@@ -1,3 +1,10 @@
+/**
+ * Cordis web component.
+ *
+ * Loads server YAML and configured Pactor modules, then registers the native
+ * runtime routes. Console navigation/IAM are optional ports; missing ports degrade
+ * to empty menus/permissions rather than bypassing page authorization.
+ */
 import type { Context } from 'cordis'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -14,6 +21,7 @@ declare module 'cordis' {
   }
 }
 
+/** Options for the Cordis web component. */
 export interface WebComponentOptions {
   /** Server resource roots; defaults to config.web.resourceRoot. */
   root?: string

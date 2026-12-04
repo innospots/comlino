@@ -1,3 +1,10 @@
+/**
+ * Cordis components for the shared Console domains.
+ *
+ * Each component owns one service and registers its declared HTTP endpoints through
+ * ApiRegistry. Components are composed by Admin/Portal presets; services never
+ * import Fastify or the HTTP adapter directly.
+ */
 import type { Context } from 'cordis'
 import type { ComlinoComponentDefinition, ContributionSnapshot } from '@comlino/core/runtime'
 import type { DatabaseService } from '@comlino/core/database'
@@ -51,6 +58,7 @@ declare module 'cordis' {
   }
 }
 
+/** Options used to assemble Console domain components. */
 export interface ConsoleComponentOptions {
   applicationId: string
   realm: 'admin' | 'portal'

@@ -1,9 +1,13 @@
+/**
+ * Dictionary persistence entities.
+ */
 import { Entity, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import { BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
 @Entity({ tableName: 'cm_dictionary' })
 @Unique({ properties: ['applicationId', 'scopeKey', 'namespace', 'code'] })
+/** Application- or tenant-scoped dictionary header. */
 export class DictionaryEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   dictionaryId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -36,6 +40,7 @@ export class DictionaryEntity extends BaseEntity {
 
 @Entity({ tableName: 'cm_dictionary_item' })
 @Unique({ properties: ['dictionaryId', 'value'] })
+/** Dictionary item with localized labels. */
 export class DictionaryItemEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   dictionaryItemId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -63,4 +68,5 @@ export class DictionaryItemEntity extends BaseEntity {
   status: 'ACTIVE' | 'INACTIVE' = 'ACTIVE'
 }
 
+/** All dictionary persistence entities. */
 export const DICTIONARY_ENTITIES = [DictionaryEntity, DictionaryItemEntity]

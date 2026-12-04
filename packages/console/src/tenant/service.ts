@@ -1,3 +1,10 @@
+/**
+ * Tenant lifecycle.
+ *
+ * Create tenant + owner membership in one transaction, disable without deleting
+ * data, transfer ownership, manage members and invitations. IAM owner setup is a
+ * required transactional initializer.
+ */
 import { randomUUID } from 'node:crypto'
 import {
   CommonCodes,
@@ -18,6 +25,7 @@ export interface TenantInitializer {
   optional?(input: { tenantId: string; ownerUserId: string; applicationId: string }): Promise<void>
 }
 
+/** Dependencies and hooks for tenant lifecycle. */
 export interface TenantServiceOptions {
   applicationId: string
   db: DatabaseService
@@ -26,6 +34,7 @@ export interface TenantServiceOptions {
   onAudit?: (event: { action: string; tenantId?: string; actorId?: string; success: boolean; code: string }) => void | Promise<void>
 }
 
+/** Safe tenant view. */
 export interface TenantView {
   id: string
   name: string
@@ -47,6 +56,7 @@ export class TenantService {
   ) {
   }
 
+  /** Create a tenant and owner membership in one transaction. */
   async create(input: {
     name: string
     code: string
@@ -115,6 +125,7 @@ export class TenantService {
     }
   }
 
+  /** Read a tenant by id. */
   async get(tenantId: string): Promise<TenantView> {
     const tenant = await this.options.db.withEntityManager((em) =>
       em.findOne(TenantRecord, { tenantId: tenantId, applicationId: this.options.applicationId } as never)
@@ -123,6 +134,7 @@ export class TenantService {
     return this.toView(tenant)
   }
 
+  /** List active tenants for a user. */
   async listForUser(userId: string): Promise<TenantView[]> {
     const memberships = await this.options.db.withEntityManager((em) =>
       em.find(MembershipEntity, { userId, status: 'ACTIVE' } as never)
@@ -137,6 +149,7 @@ export class TenantService {
     return rows.map((row) => this.toView(row))
   }
 
+  /** List tenants for operators. */
   async list(options: { includeDisabled?: boolean } = {}): Promise<TenantView[]> {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(
@@ -151,6 +164,7 @@ export class TenantService {
     return rows.map((row) => this.toView(row))
   }
 
+  /** Disable a tenant without deleting data. */
   async disable(tenantId: string, actorId?: string): Promise<void> {
     await this.options.db.transaction(this.systemContext(), async (em) => {
       const tenant = await em.findOne(TenantRecord, { tenantId: tenantId, applicationId: this.options.applicationId } as never)
@@ -163,6 +177,7 @@ export class TenantService {
     await this.audit({ action: 'TENANT_DISABLED', tenantId, actorId, success: true, code: 'OK' })
   }
 
+  /** Transfer the tenant owner membership. */
   async transferOwner(tenantId: string, newOwnerUserId: string, actorId?: string): Promise<void> {
     await this.options.db.transaction(this.systemContext(), async (em) => {
       const tenant = await em.findOne(TenantRecord, { tenantId: tenantId, applicationId: this.options.applicationId } as never)
@@ -176,6 +191,7 @@ export class TenantService {
     await this.audit({ action: 'TENANT_OWNER_TRANSFERRED', tenantId, actorId, success: true, code: 'OK' })
   }
 
+  /** List memberships for a tenant. */
   async memberships(tenantId: string): Promise<Array<{ id: string; userId: string; status: string; joinedAt: Date }>> {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(MembershipEntity, { tenantId } as never, { orderBy: { joinedAt: 'asc' } as never })
@@ -183,6 +199,7 @@ export class TenantService {
     return rows.map((row) => ({ id: row.membershipId, userId: row.userId, status: row.status, joinedAt: row.joinedAt }))
   }
 
+  /** Find an active membership for authorization. */
   async findActiveMembership(userId: string, tenantId: string): Promise<{ id: string } | undefined> {
     return this.options.db.withEntityManager(async (em) => {
       const tenant = await em.findOne(TenantRecord, {
@@ -196,6 +213,7 @@ export class TenantService {
     })
   }
 
+  /** Remove a non-owner member. */
   async removeMember(tenantId: string, userId: string, actorId?: string): Promise<void> {
     await this.options.db.transaction(this.systemContext(), async (em) => {
       const tenant = await em.findOne(TenantRecord, { tenantId: tenantId } as never)
@@ -211,6 +229,7 @@ export class TenantService {
     await this.audit({ action: 'MEMBER_REMOVED', tenantId, actorId, success: true, code: 'OK' })
   }
 
+  /** Create a tenant invitation. */
   async invite(input: { tenantId: string; identity: string; invitedBy: string; ttlMs?: number; roleTemplateRef?: string }, token: string): Promise<{ id: string; expiresAt: Date }> {
     const tenant = await this.options.db.withEntityManager((em) => em.findOne(TenantRecord, { tenantId: input.tenantId } as never))
     if (!tenant || tenant.status !== 'ACTIVE') throw new NotFoundError()
@@ -232,6 +251,7 @@ export class TenantService {
     return { id: invitation.invitationId, expiresAt }
   }
 
+  /** Consume an invitation and activate membership. */
   async acceptInvitation(input: { tokenHash: string; userId: string }): Promise<{ tenantId: string; membershipId: string }> {
     return this.options.db.transaction(this.systemContext(), async (em) => {
       const invitation = await em.findOne(InvitationEntity, { tokenHash: input.tokenHash, status: 'PENDING' } as never)

@@ -1,3 +1,10 @@
+/**
+ * Declared HTTP endpoints for Console domains.
+ *
+ * Every route is registered through ApiRegistry with an explicit access policy and
+ * audit declaration. Domain rules stay in services; this file only maps
+ * transport requests to service calls.
+ */
 import { randomUUID } from 'node:crypto'
 import {
   AuthorizationError,
@@ -56,6 +63,7 @@ function queryOf(request: RouteRequest): Record<string, unknown> {
   return (request.query ?? {}) as Record<string, unknown>
 }
 
+/** Register `/api/auth/*` routes. */
 export function registerIdentityEndpoints(api: ApiRegistry, identity: IdentityService): void {
   api.register({
     id: 'identity.auth.register',
@@ -163,6 +171,7 @@ export function registerIdentityEndpoints(api: ApiRegistry, identity: IdentitySe
   })
 }
 
+/** Register `/api/iam/*` routes. */
 export function registerIamEndpoints(api: ApiRegistry, iam: IamService): void {
   api.register({
     id: 'iam.roles.list',
@@ -255,6 +264,7 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService): void {
 
 }
 
+/** Register the IAM resource catalog route. */
 export function registerResourceEndpoint(api: ApiRegistry, resources: ResourceService): void {
   api.register({
     id: 'iam.resources.catalog',
@@ -265,6 +275,7 @@ export function registerResourceEndpoint(api: ApiRegistry, resources: ResourceSe
   })
 }
 
+/** Register `/api/system/navigation` routes. */
 export function registerNavigationEndpoints(api: ApiRegistry, navigation: NavigationService, iam: IamService): void {
   api.register({
     id: 'system.navigation.list',
@@ -288,6 +299,7 @@ export function registerNavigationEndpoints(api: ApiRegistry, navigation: Naviga
   })
 }
 
+/** Register `/api/system/dictionaries` routes. */
 export function registerDictionaryEndpoints(api: ApiRegistry, dictionaries: DictionaryService): void {
   api.register({
     id: 'system.dictionaries.list',
@@ -316,6 +328,7 @@ export function registerDictionaryEndpoints(api: ApiRegistry, dictionaries: Dict
   })
 }
 
+/** Register `/api/system/settings` and preference routes. */
 export function registerSettingsEndpoints(api: ApiRegistry, settings: SettingsService): void {
   api.register({
     id: 'system.settings.list',
@@ -367,6 +380,7 @@ export function registerSettingsEndpoints(api: ApiRegistry, settings: SettingsSe
   })
 }
 
+/** Register `/api/tenants/*` and invitation routes. */
 export function registerTenantEndpoints(
   api: ApiRegistry,
   tenants: TenantService,
@@ -496,6 +510,7 @@ export function registerTenantEndpoints(
   })
 }
 
+/** Register `/api/organizations/*` routes. */
 export function registerOrganizationEndpoints(api: ApiRegistry, organizations: OrganizationService): void {
   api.register({
     id: 'organization.organizations.list',
@@ -531,6 +546,7 @@ export function registerOrganizationEndpoints(api: ApiRegistry, organizations: O
   })
 }
 
+/** Register `/api/workspaces` routes. */
 export function registerWorkspaceEndpoints(api: ApiRegistry, workspaces: WorkspaceService): void {
   api.register({
     id: 'workspace.workspaces.list',
@@ -552,6 +568,7 @@ export function registerWorkspaceEndpoints(api: ApiRegistry, workspaces: Workspa
   })
 }
 
+/** Register `/api/workspaces/:id/projects` routes. */
 export function registerProjectEndpoints(api: ApiRegistry, projects: ProjectService): void {
   api.register({
     id: 'project.projects.list',
@@ -579,6 +596,7 @@ export function registerProjectEndpoints(api: ApiRegistry, projects: ProjectServ
   })
 }
 
+/** Register `/api/audit/*` routes. */
 export function registerAuditEndpoints(api: ApiRegistry, audit: AuditService): void {
   api.register({
     id: 'audit.operations.list',
@@ -638,6 +656,7 @@ export function registerAuditEndpoints(api: ApiRegistry, audit: AuditService): v
   })
 }
 
+/** Register `/api/files/*` routes. */
 export function registerFileEndpoints(api: ApiRegistry, files: FileService): void {
   api.register({
     id: 'cm.files.list',
