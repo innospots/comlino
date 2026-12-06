@@ -1,0 +1,40 @@
+schemaVersion: '1.0'
+application:
+  id: example-multi-tenant
+  realm: portal
+  profile: dev
+  defaultLocale: zh-CN
+  timezone: UTC
+server:
+  host: 127.0.0.1
+  port: 8093
+  cors:
+    enabled: false
+    origins: []
+    credentials: false
+  trustedProxies: []
+database:
+  driver: sqlite
+  connection:
+    filename: ./data/application.db
+  options:
+    journalMode: WAL
+    busyTimeoutMs: 5000
+web:
+  enabled: true
+  mode: development
+  resourceRoot: ./src/server/yaml
+  publicRoot: ./public
+  hmr: true
+  modules: ["@comlino/ui-console", "@comlino/ui-portal"]
+logging:
+  level: debug
+  format: json
+security:
+  defaultPolicy: deny
+  requireAccessDeclaration: true
+  csrf: true
+  cookie: {secure: false, httpOnly: true, sameSite: lax}
+  keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
+  authKeyRef: PORTAL_AUTH_KEY
+  masking: true

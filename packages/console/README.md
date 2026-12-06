@@ -497,6 +497,9 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 | `POST /api/tenants/:id/invitations` | 邀请成员 |
 | `POST /api/invitations/accept` | 接受邀请 |
 | `DELETE /api/tenants/:id/members/:userId` | 移除成员 |
+
+`GET /api/tenants` 是登录后的自范围发现接口（`authenticated`），用户只能拿到自己的
+membership；租户详情及后续操作仍需要 tenant scope/resource 授权。
 | `GET/POST /api/organizations` | 组织列表/创建 |
 | `POST /api/organizations/:id/members` | 添加组织成员 |
 | `GET/POST /api/workspaces` | 工作空间列表/创建 |

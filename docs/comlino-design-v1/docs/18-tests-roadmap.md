@@ -8,7 +8,7 @@
 |G2 持久化|driver adapters, mapped entities, repository, scope/transaction/migration|三库 CRUD、事务、并发、双端共享 SQLite；无跨域直接表访问|
 |G3 服务与安全|API registry, hooks, authn/authz ports, CORS/CSRF, crypto/secret/masking|默认拒绝、未声明路由启动失败、协议测试、安全负例|
 |G4 公共领域|Console IAM/tenant/navigation/dictionary/settings/audit、Admin/Portal|角色绑定、数据范围、注册自助、运营受控、审计闭环|
-|G5 Web|Pactor adapter, UI modules, same-port host|完整 admin-portal 前后端运行，页面 DSL 与菜单后端提供|
+|G5 Web|Pactor adapter, UI modules, same-port host|admin/portal 独立示例前后端运行，页面 DSL 与菜单后端提供|
 |G6 扩展交付|manifest、installer、resolver、lock、build/activation、migration lifecycle|ZIP/Git/npm/本地组合安装，无主工程修改；升级、停用、恢复|
 |G7 开发工具与发布|CLI、templates、examples、skills、CI|独立仓库消费发布包；双数据库 CI、可复现 release|
 |G8 常用扩展|storage S3、cache Redis、scheduler/worker、OIDC/MFA、通知、OTel 等|按实际应用消费者逐个通过契约测试|
@@ -22,7 +22,7 @@ G0-G7 是首版完整框架的验收顺序；基础文件、任务、SSE/WS 等�
 |service|HTTP/SSE/WS/文件、异常、日志、CORS|
 |console|公共用户/角色/资源/菜单/字典/设置/审计 UI|
 |portal|自助注册、成员、租户/空间切换|
-|admin-portal|最佳全栈示例，双端独立部署共库|
+|admin + portal|最佳全栈示例；Admin 与 Portal 独立示例、独立部署共库|
 |business-extension|独立 CRM 前后端组件|
 |extension-installation|ZIP/Git/npm、版本冲突、迁移、停用、卸载|
 |extension-composition|多业务平台模拟、可选依赖、公开服务|

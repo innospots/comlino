@@ -33,19 +33,33 @@ pnpm --filter @comlino/example-minimal dev
 Admin + Portal 双端示例：
 
 ```bash
-cd examples/admin-portal
-cp .env.example .env       # 生成 base64 密钥并设置强管理员密码
-pnpm dev                   # admin :8081，portal :8082
+# Admin 示例（独立 Admin realm）
+cd examples/admin
+cp .env.example .env
+pnpm --filter @comlino/example-admin dev
+
+# Portal 示例（另开终端；多租户/个人/workspace/project 任选）
+cd examples/multi-tenant-portal
+cp .env.example .env
+pnpm --filter @comlino/example-multi-tenant-portal dev
 ```
+
+Admin 与 Portal 分别放在独立示例中，不提供合并启动的 admin-portal 示例。
 
 ## 框架技能
 
-`skills/` 只有一个面向 Agent 的技能 `comlino-check`，用于 Comlino 代码审查、
-完整性/安全检查与回归验证。base/core/service/web/extensions 的规范文档和开发指引都放在
-该技能的 `references/` 中，不单独建立技能。
+`skills/` 按阶段/功能组织 Agent 技能，保持 5 个短名称：
+
+- `cml-design`：设计与方案；
+- `cml-dev`：全部后端开发细项（应用装配、API、认证租户、数据、扩展、安全）；
+- `cml-check`：统一规范、测试标准和审查门禁；
+- `cml-scaffold`：脚手架与代码生成；
+- `cml-page`：页面、导航、UI 与页面授权。
+
+其他技能引用 `cml-check` 的规范与约束，不重复定义冲突规则。
 
 入口见 [`skills/README.md`](skills/README.md) 和
-[`skills/comlino-check/SKILL.md`](skills/comlino-check/SKILL.md)。
+[`skills/cml-check/SKILL.md`](skills/cml-check/SKILL.md)。
 
 ## 数据库结构
 
@@ -209,8 +223,13 @@ flowchart TB
 packages/            框架 package
 extensions/          可选官方适配（Redis、S3、OIDC、Vault 等）的预留说明
 examples/
+  README.md          场景索引
   minimal/           仅 Cordis 的可运行示例
-  admin-portal/      双进程 Admin + Portal + customer 插件示例
+  admin/             Admin-only 运营示例
+  personal-portal/   个人 tenant 示例
+  multi-tenant-portal/ 多租户 + workspace + project 示例
+  workspace-portal/  固定 tenant + workspace 示例
+  project-portal/    固定 tenant + workspace + project 示例
 schemas/             JSON Schema + 默认数据库 DDL/DML
 tests/               跨 package 集成测试
 docs/                设计基线 + 实现说明
@@ -340,7 +359,7 @@ export default component
 | 14 Admin/Portal | `packages/{admin,portal}` presets |
 | 15 Pactor Web | `web/{pactor,host,vite}`、服务端 YAML 加载、页级授权 |
 | 16 CLI/脚手架 | `packages/cli` |
-| 17 最佳示例 | `examples/admin-portal` |
+| 17 最佳示例 | `examples/admin` + `examples/{personal,multi-tenant,workspace,project}-portal` |
 | 18 测试/路线图 | Vitest + `tests/plugin-integration.test.ts` |
 | 19 发布部署 | 不可变构建、plan/apply、迁移任务 |
 | 20 参考资料 | 上游 API 隔离在适配层 |

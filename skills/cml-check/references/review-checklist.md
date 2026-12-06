@@ -1,0 +1,135 @@
+# Comlino Review Checklist
+
+Use this with [standards.md](standards.md) and [testing.md](testing.md) as a coverage
+checklist, not a substitute for reading the code.
+
+## Access and authorization
+
+- API access is explicit (`public` / `authenticated` / `resource` / `service` / `internal`);
+- `authenticated` does not create `AuthorizationContext` or prove tenant membership;
+- resource routes check the branded context, resource and scope;
+- Pactor page access is `public`, `resource`, or omitted (private/authenticated);
+- explicit page `authenticated` is not implemented;
+- `pageResources` precedence is tested; menus never authorize;
+- cross-tenant target IDs are rejected with no side effect.
+
+## Base
+
+- pure contracts: no Cordis/ORM/Node/HTTP/React;
+- status codes via `defineCodes()`, stable code/message keys;
+- errors normalize safely and do not expose internals;
+- Result/PageResult envelopes unchanged;
+- pagination rejects unknown sorts and handles stable tie-breakers;
+- Scope containment and tenant boundary documented correctly;
+- Predicate input bounded and parameterized, never raw SQL;
+- identity/authorization context cannot be forged;
+- public exports deliberate;
+- tests cover edge and failure cases.
+
+## Core
+
+### Runtime
+
+- unique component ids, truthful `provides`, complete `inject`;
+- async `apply` awaited; cleanup functions return;
+- target filtering and contribution freeze;
+- duplicate providers/cycles fail startup;
+- drain hooks, reverse disposal and log flush;
+- context phase is live, not cached;
+- frozen registry path works.
+
+### Config
+
+- profile merge and env expansion;
+- unknown keys and plaintext secrets rejected;
+- test/prod SQLite guard;
+- production cookie/HMR/CORS guards;
+- `dataDir` and config paths resolved consistently;
+- unsupported security providers fail with a clear message.
+
+### Database
+
+- tenant scope filter on every tenant query;
+- row predicate and caller filter ANDed, never ORed around;
+- create/update field whitelists and protected fields;
+- optimistic locking and soft delete;
+- entity base/idPrefix/power-of-two lengths;
+- no silent class-name dedupe;
+- migration lock acquired before history;
+- checksums immutable; MySQL DIRTY not retried;
+- PostgreSQL dollar-quoted SQL;
+- dialect tests.
+
+### Security
+
+- AES-GCM AAD fields correct;
+- key rotation decrypts old and writes new;
+- digest/token verification accepts previous keys for bounded window;
+- Secret store/rotate/use/describe/delete scope/purpose/field/recordId;
+- no plaintext secret in logs/errors/metadata;
+- auth keys fail closed when malformed;
+- password hashing/rehash behavior;
+- masking/redaction not mistaken for authorization.
+
+### Capabilities
+
+- cache namespace/TTL/invalidation bounded;
+- storage key/path/symlink/range checks;
+- scheduler exact intervals, single-flight, lease, timeout, cancellation, cleanup;
+- executor bounded concurrency/retry/cancel;
+- event bus error propagation and outbox limits.
+
+## Extensions
+
+### Manifest
+
+- id/version/SemVer range;
+- targets, compatibility, databases;
+- path traversal/absolute paths;
+- package metadata/version;
+- frontend module target intersection;
+- remote/file URL rejection;
+- lifecycle constraints.
+
+### Artifact
+
+- immutable content-addressed paths;
+- id/version/digest path validation;
+- integrity and optional signature trust policy;
+- source provenance;
+- atomic staging/commit;
+- fail-closed integrity handling;
+- diagnostic non-strict list path.
+
+### State/plan/apply
+
+- desired/lock schema validation;
+- resolved exact dependency versions;
+- optional dependency degradation reported;
+- cycle/conflict/compatibility errors;
+- no side effects during plan;
+- applied migration ids do not cause unrelated MIGRATE;
+- frontend replacement triggers rebuild;
+- apply recomputes next lock and verifies revision/digest/target;
+- no arbitrary caller-supplied lock entries.
+
+### Activation/load
+
+- dependency active check;
+- version upgrade requires deactivation;
+- lease acquisition/release;
+- timeout stays DRAINING;
+- mount failure unmounts and records FAILED;
+- `loadDeployment({verifyLock:true})` checks version/digest/target/unplanned entries;
+- startup does not migrate/activate/rebuild.
+
+## Cross-cutting
+
+- Admin/Portal isolation: separate realm/auth keys/contexts;
+- tenant boundary not bypassed by `system`/`platform`;
+- no business code in core; no runtime service in base;
+- no extension package imported by core;
+- migrations and schema snapshots consistent;
+- tests assert behavior rather than mocks only;
+- skipped live DB/CI tests clearly reported;
+- worktree changes do not overwrite unrelated UI/Console work.

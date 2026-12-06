@@ -162,6 +162,13 @@ describe('console portal application', () => {
         payload: { name: 'Beta', code: 'beta' }
       })
       const tenantId = tenant.json().data.id
+      const discovery = await server.inject({
+        method: 'GET',
+        url: '/api/tenants',
+        headers: { authorization: `Bearer ${token}` }
+      })
+      expect(discovery.statusCode).toBe(200)
+      expect(discovery.json().data.map((entry: { id: string }) => entry.id)).toContain(tenantId)
       const headers = { authorization: `Bearer ${token}`, 'x-comlino-tenant': tenantId }
 
       const navigation = await server.inject({ method: 'GET', url: '/api/system/navigation', headers })

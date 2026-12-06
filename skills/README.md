@@ -1,34 +1,44 @@
 # Skills
 
-Comlino framework review skill. Skills only describe public contracts, source-level
-rules and commands; they must not embed generated business logic.
+Comlino skills are organized by development phase/function, not by package. Keep the
+skill count small: **design, dev, check, scaffold, page**.
 
-## Skill
+## Skills
 
 | Skill | Use |
 |---|---|
-| [comlino-check](comlino-check/SKILL.md) | Evidence-based code review, completeness/security audit and regression checks for Comlino |
+| [cml-design](cml-design/SKILL.md) | Design features/contracts/access/data/page/extension plans before coding |
+| [cml-dev](cml-dev/SKILL.md) | Backend implementation: app composition, API, auth/tenancy, domain/data, extensions, security |
+| [cml-check](cml-check/SKILL.md) | Review, completeness/security audit, standards and regression gate |
+| [cml-scaffold](cml-scaffold/SKILL.md) | CLI scaffolding/generation and local project workflows |
+| [cml-page](cml-page/SKILL.md) | Pactor pages, navigation, UI modules, page access and static host |
 
-## References
+`cml-dev` intentionally contains all implementation slices. Do not split API, auth,
+data, extensions or security into separate skills. Page work is separate because it has
+its own YAML/UI/access contract.
 
-All module standards and development guidance live inside the skill's `references/`
-directory; they are documents, not separate skills.
+## Canonical check references
 
-- [Module reference index](comlino-check/references/README.md)
-- [base](comlino-check/references/base.md)
-- [core](comlino-check/references/core.md)
-- [service](comlino-check/references/service.md)
-- [console](comlino-check/references/console.md)
-- [web](comlino-check/references/web.md)
-- [extensions](comlino-check/references/extensions.md)
-- [module development guides](comlino-check/references/development.md)
-- [review checklist](comlino-check/references/review-checklist.md)
+Every skill starts with [cml-check](cml-check/SKILL.md) and the relevant
+standards:
 
-## Boundaries
+- [Cross-module standards](cml-check/references/standards.md)
+- [Testing standards](cml-check/references/testing.md)
+- [Review checklist](cml-check/references/review-checklist.md)
+- [Reference index](cml-check/references/README.md)
+- [Development guides](cml-check/references/development.md)
 
-- `@comlino/base` is pure contracts.
-- `@comlino/core` is technical infrastructure.
-- `@comlino/extensions` owns install/plan/apply/activation, not business domains.
-- Admin and Portal are separate application/identity domains.
-- Extension code is trusted in-process code in v1; it is not a sandbox.
-- Migrations are an independent deployment job.
+`cml-check` owns cross-module rules. Design/dev/scaffold/page skills add workflow and
+scope-specific guardrails but must not create conflicting rules.
+
+## Rules
+
+- Source and tests are authoritative; report source/docs conflicts instead of guessing.
+- Every tenant query carries an explicit tenant/scope filter.
+- `authenticated` means login only; resource permission requires `resource`.
+- Missing Pactor page `access` means authenticated/private; explicit page
+  `authenticated` is not implemented.
+- Extension `apply` never migrates, activates or restarts.
+- Admin and Portal are separate identity realms/processes sharing physical storage.
+- Production migration is independent from application startup.
+- Keep code/docs/tests/schema references synchronized; remove dead code and empty dirs.

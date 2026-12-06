@@ -1,1 +1,0 @@
--- MySQL dialect migration placeholder for crm_customer.

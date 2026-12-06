@@ -1,0 +1,57 @@
+# Admin Preset — Check Reference
+
+## Purpose
+
+`@comlino/admin` composes the Admin realm plus controlled operations over Portal data.
+It is not a Portal administrator account and never calls Portal HTTP.
+
+## Boundary
+
+```text
+console <- admin
+service/web <- admin
+portal must never be imported by admin
+```
+
+Admin uses Admin identity/role tables, a separate auth key/process, and shared physical
+Portal tenant/user/audit tables for controlled operations.
+
+## Required behavior
+
+- Operational routes use `scope: 'system'` and explicit `operations.*` resources.
+- `operations.tenant:disable` and other mutations have audit declarations; critical
+  mutations fail closed on audit failure.
+- Admin operations read Portal data through shared entities/services, never Portal HTTP.
+- Production DB accounts need only the required Portal read/control grants.
+- `seedAdminSuperRole` is controlled bootstrap only, idempotent, and never a default
+  admin/admin password.
+- Capabilities must drive Console components/entities/contributions and HTTP dependencies.
+- Admin must not expose Portal self-service tenant creation.
+- Admin/Portal tokens, sessions, auth keys and caches are never shared.
+- Admin capabilities trim optional Console modules consistently; default compatibility
+  remains explicit.
+- Every operations route requires negative tests for unauthenticated and missing-resource
+  access, plus audit persistence tests.
+
+## Workflow
+
+Read [standards.md](standards.md), [testing.md](testing.md),
+[console.md](console.md) and the Admin README before changing routes or capabilities.
+
+```bash
+pnpm vitest run tests/admin.test.ts packages/console/test
+pnpm typecheck
+pnpm build
+pnpm test
+pnpm lint:arch
+```
+
+## Review checklist
+
+- [ ] Admin preset includes correct Console capabilities and conditional HTTP dependencies.
+- [ ] Operations routes use system scope and `operations.*` resources.
+- [ ] Cross-realm tokens/keys are impossible.
+- [ ] Admin never calls Portal HTTP.
+- [ ] Audit declarations and audit failure behavior are tested.
+- [ ] Production DB permission assumptions are documented.
+- [ ] `seedAdminSuperRole` is idempotent and cannot create a default weak account.

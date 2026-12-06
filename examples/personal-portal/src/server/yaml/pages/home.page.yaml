@@ -1,0 +1,14 @@
+dsl: '1.0'
+page:
+  id: example-personal-home
+  title: Personal Portal
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Personal Portal
+  children:
+    - type: Text
+      props:
+        text: Welcome to your personal portal

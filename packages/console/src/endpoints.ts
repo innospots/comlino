@@ -613,7 +613,9 @@ export function registerTenantEndpoints(
     id: 'tenant.tenants.list',
     method: 'GET',
     path: '/api/tenants',
-    access: { type: 'resource', resource: 'tenant.tenant:list', scope: 'tenant' },
+    // Self-scoped discovery: users only receive their own memberships, so a
+    // tenant selector cannot be required before the first tenant is known.
+    access: { type: 'authenticated' },
     handler: (request) =>
       request.context.principal.kind === 'user'
         ? tenants.listForUser(request.context.principal.id)

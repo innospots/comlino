@@ -1,0 +1,14 @@
+dsl: '1.0'
+page:
+  id: example-multi-tenant-home
+  title: Multi-tenant Portal
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Multi-tenant Portal
+  children:
+    - type: Text
+      props:
+        text: Create or join a tenant

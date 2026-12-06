@@ -1,0 +1,4 @@
+pages:
+  - id: example-workspace-home
+    path: /
+    title: Workspace Portal

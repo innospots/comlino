@@ -4,6 +4,7 @@
  * This file only parses flags and maps them to runCommand(); command behavior
  * lives in commands.ts. Global options are resolved into CommandContext.
  */
+import { pathToFileURL } from 'node:url'
 import { Command } from 'commander'
 import { CliError, runCommand, type CommandContext } from './commands.js'
 
@@ -156,4 +157,11 @@ export async function runCli(argv = process.argv): Promise<void> {
   })
 
   await program.parseAsync(argv)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runCli().catch((error) => {
+    console.error(error instanceof Error ? error.message : error)
+    process.exitCode = error instanceof CliError ? error.exitCode : 1
+  })
 }

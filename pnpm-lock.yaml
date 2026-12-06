@@ -33,7 +33,7 @@ importers:
         specifier: ^2.8.1
         version: 2.9.1
 
-  examples/admin-portal:
+  examples/admin:
     dependencies:
       '@comlino/admin':
         specifier: workspace:*
@@ -44,27 +44,12 @@ importers:
       '@comlino/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@comlino/extensions':
-        specifier: workspace:*
-        version: link:../../packages/extensions
-      '@comlino/portal':
-        specifier: workspace:*
-        version: link:../../packages/portal
-      '@comlino/service':
-        specifier: workspace:*
-        version: link:../../packages/service
       '@comlino/ui-admin':
         specifier: workspace:*
         version: link:../../packages/ui-admin
       '@comlino/ui-console':
         specifier: workspace:*
         version: link:../../packages/ui-console
-      '@comlino/ui-portal':
-        specifier: workspace:*
-        version: link:../../packages/ui-portal
-      '@comlino/web':
-        specifier: workspace:*
-        version: link:../../packages/web
     devDependencies:
       '@comlino/cli':
         specifier: workspace:*
@@ -79,6 +64,94 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
     devDependencies:
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+
+  examples/multi-tenant-portal:
+    dependencies:
+      '@comlino/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@comlino/portal':
+        specifier: workspace:*
+        version: link:../../packages/portal
+      '@comlino/ui-console':
+        specifier: workspace:*
+        version: link:../../packages/ui-console
+      '@comlino/ui-portal':
+        specifier: workspace:*
+        version: link:../../packages/ui-portal
+    devDependencies:
+      '@comlino/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+
+  examples/personal-portal:
+    dependencies:
+      '@comlino/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@comlino/portal':
+        specifier: workspace:*
+        version: link:../../packages/portal
+      '@comlino/ui-console':
+        specifier: workspace:*
+        version: link:../../packages/ui-console
+      '@comlino/ui-portal':
+        specifier: workspace:*
+        version: link:../../packages/ui-portal
+    devDependencies:
+      '@comlino/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+
+  examples/project-portal:
+    dependencies:
+      '@comlino/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@comlino/portal':
+        specifier: workspace:*
+        version: link:../../packages/portal
+      '@comlino/ui-console':
+        specifier: workspace:*
+        version: link:../../packages/ui-console
+      '@comlino/ui-portal':
+        specifier: workspace:*
+        version: link:../../packages/ui-portal
+    devDependencies:
+      '@comlino/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+
+  examples/workspace-portal:
+    dependencies:
+      '@comlino/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@comlino/portal':
+        specifier: workspace:*
+        version: link:../../packages/portal
+      '@comlino/ui-console':
+        specifier: workspace:*
+        version: link:../../packages/ui-console
+      '@comlino/ui-portal':
+        specifier: workspace:*
+        version: link:../../packages/ui-portal
+    devDependencies:
+      '@comlino/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       tsx:
         specifier: ^4.20.0
         version: 4.23.15

@@ -1,0 +1,4 @@
+pages:
+  - id: example-personal-home
+    path: /
+    title: Personal Portal

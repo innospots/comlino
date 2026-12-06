@@ -1,0 +1,182 @@
+---
+name: cml-check
+description: Use when checking or reviewing Comlino design/dev/scaffold/page work. Owns canonical standards and produces evidence-based findings with file/line references.
+---
+
+# Comlino Check
+
+Use this skill for a framework audit, code review or pre-merge verification.
+The goal is an evidence-based answer to: **what is correct, what is missing, what can fail,
+and what should be fixed next?**
+
+Do not start from generic best practices. Start from Comlino's contracts and the actual
+current code.
+
+## Inputs to establish
+
+Before reviewing, identify:
+
+- functional scope: API, auth/tenancy, domain/data, web pages, extensions, security, app bootstrap, scaffolding or integration;
+- change intent: new feature, bugfix, refactor, security fix or release check;
+- target and runtime context: admin/portal/standalone, database dialect, extension target;
+- whether the user wants **review only** or **review + fix**.
+
+If the scope is broad, split it by module and record a checklist per package.
+
+## Workflow
+
+### 1. Load the relevant standards
+
+Always read [standards](references/standards.md), [testing](references/testing.md) and the
+[review checklist](references/review-checklist.md). Then load the references used by the
+functional skill under review:
+
+- API: [service](references/service.md), [console](references/console.md)
+- auth/tenancy: [console](references/console.md), [service](references/service.md)
+- domain/data: [base](references/base.md), [core](references/core.md), [console](references/console.md)
+- web/pages: [web](references/web.md)
+- extensions: [extensions](references/extensions.md)
+- security: [core](references/core.md), [console](references/console.md)
+- app composition: [admin](references/admin.md), [portal](references/portal.md)
+- scaffolding/CLI: [cli](references/cli.md)
+- indexes: [module reference index](references/README.md), [development guides](references/development.md)
+
+Other functional skills live beside this skill and link back here; do not duplicate
+conflicting standards in them.
+
+### 2. Establish the baseline
+
+Run the narrowest commands first, then the full gate when appropriate:
+
+```bash
+pnpm typecheck
+pnpm vitest run packages/<module>/test
+pnpm test
+pnpm build
+pnpm schema:test
+pnpm lint:arch
+```
+
+For extension integration also consider:
+
+```bash
+pnpm vitest run tests/plugin-integration.test.ts
+```
+
+For live DB changes:
+
+```bash
+COMLINO_TEST_MYSQL_URL=... COMLINO_TEST_POSTGRES_URL=... pnpm test
+```
+
+Record exactly what was run and what was skipped. A green happy-path suite is not a
+completeness proof.
+
+### 3. Inspect code and tests
+
+For each changed or suspicious path:
+
+- locate the public entry and every caller;
+- check validation at trust boundaries;
+- check error and failure paths, not just success;
+- check rollback/cleanup and resource disposal;
+- check tenant/scope isolation, authorization and secret handling;
+- check dialect differences and concurrency;
+- compare tests with the claimed behavior.
+
+Useful searches:
+
+```bash
+rg "TODO|FIXME|catch \{|as never|as any|return undefined" packages/<module>/src
+rg "<symbol>" packages/<module>/src packages/<module>/test
+```
+
+### 4. Use the phase/function guidance
+
+- [design](../cml-design/SKILL.md)
+- [dev](../cml-dev/SKILL.md)
+- [scaffold](../cml-scaffold/SKILL.md)
+- [page](../cml-page/SKILL.md)
+
+### 5. Verify suspected defects
+
+Do not report a bug from a surface read when a small reproduction is cheap.
+Prefer a temporary script or a focused test that proves the behavior. If a live service
+is unavailable, say so and distinguish "confirmed by code" from "needs environment".
+
+### 6. Classify findings
+
+Use severity by impact, not by aesthetics:
+
+- **P0**: data loss, authorization bypass, secret exposure, startup/upgrade impossible,
+  migration corruption, or a production deploy chain that cannot complete.
+- **P1**: incorrect lifecycle/state, missing required validation, cross-tenant risk,
+  broken lock/plan semantics, unhandled failure path with operational impact.
+- **P2**: hardening, diagnostics, docs/API mismatch, performance or portability issue.
+- **P3**: style/naming/comment/documentation cleanup.
+
+Separate **confirmed defects** from **design questions** and **verification gaps**.
+
+### 7. Report
+
+Use this exact structure unless the user asks for another format:
+
+```markdown
+## Conclusion
+One short paragraph: production-readiness and highest-risk area.
+
+## Evidence
+Commands run, tests passed/skipped, reproductions performed.
+
+## Findings
+### P0/P1/P2/P3 — short title
+- Location: file:line
+- Behavior:
+- Impact:
+- Suggested fix:
+- Test gap:
+
+## What is already sound
+Brief list of verified positives.
+
+## Recommended next batch
+Ordered 1–3 actions.
+```
+
+Every finding must include a path and line when available. Do not call something a bug
+without stating the trigger and consequence. If a finding is inferred, label it.
+
+## Review invariants
+
+Always check:
+
+- access policy is explicit; `authenticated` has no resource/tenant authorization;
+- missing Pactor page `access` is private; explicit page `authenticated` does not exist;
+- references and tests are updated when a public behavior changes;
+- base remains pure and runtime-free;
+- core is technical-only and has no business-domain imports;
+- tenant-scoped repositories AND scope, row predicate and caller filter;
+- security operations fail closed and never expose plaintext secrets;
+- migrations are separate, immutable and dialect-aware;
+- extension lock dependencies are exact versions and apply recomputes the lock;
+- `loadDeployment` uses `verifyLock: true` in production entry points;
+- extension targets and frontend module targets agree;
+- scheduler/storage/subscriptions clean up and bound their waits;
+- tests cover the failure paths the change introduces.
+
+## If fixing while checking
+
+- Keep review and repair separate in the report.
+- Write a failing regression test first when behavior is testable.
+- Make the smallest fix that preserves public contracts.
+- Re-run the full gate and report the exact commands.
+- Do not hide a pre-existing failure by weakening a test or skipping an assertion.
+- Do not commit unrelated UI/Console worktree changes.
+
+## Do not
+
+- Do not invent API shapes that are not in source.
+- Do not treat docs as more authoritative than current code; report the conflict instead.
+- Do not report hypotheticals as confirmed defects.
+- Do not use "looks good" as a completeness claim.
+- Do not add a live-database finding as verified when the suite was skipped.

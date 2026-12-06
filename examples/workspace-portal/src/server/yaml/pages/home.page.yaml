@@ -1,0 +1,14 @@
+dsl: '1.0'
+page:
+  id: example-workspace-home
+  title: Workspace Portal
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Workspace Portal
+  children:
+    - type: Text
+      props:
+        text: Workspace-scoped collaboration

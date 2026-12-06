@@ -1,0 +1,4 @@
+pages:
+  - id: example-multi-tenant-home
+    path: /
+    title: Multi-tenant Portal

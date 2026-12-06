@@ -1,0 +1,21 @@
+{
+  "name": "@comlino/example-admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx --env-file=.env src/server/main.ts",
+    "check": "tsx ../../packages/cli/src/bin.ts check --root ."
+  },
+  "dependencies": {
+    "@comlino/admin": "workspace:*",
+    "@comlino/console": "workspace:*",
+    "@comlino/core": "workspace:*",
+    "@comlino/ui-admin": "workspace:*",
+    "@comlino/ui-console": "workspace:*"
+  },
+  "devDependencies": {
+    "@comlino/cli": "workspace:*",
+    "tsx": "^4.20.0"
+  }
+}

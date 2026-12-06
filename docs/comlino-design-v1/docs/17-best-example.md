@@ -1,14 +1,14 @@
 # 17 最佳实践示例：企业业务工作台
 
-主验收工程 `examples/admin-portal`，再用独立 CRM 扩展验证安装。示例必须真正实现前后端，不只 API mock；本设计包附工程骨架与最小 DSL/契约供开发，实际端到端运行是后续验收目标。
+主验收工程拆分为 `examples/admin` 与 `examples/multi-tenant-portal`（以及 personal/workspace/project 变体），再用独立 CRM 扩展验证安装。示例必须真正实现前后端，不只 API mock；本设计包附工程骨架与最小 DSL/契约供开发，实际端到端运行是后续验收目标。
 
 ```text
-examples/admin-portal/
-  apps/admin/src/server/{main.ts,yaml/}
-  apps/admin/src/web/{main.tsx,styles/}
-  apps/portal/src/server/{main.ts,yaml/}
-  apps/portal/src/web/{main.tsx,styles/}
-  apps/{admin,portal}/config/application.yaml
+examples/
+  admin/src/server/{main.ts,yaml/}
+  admin/src/web/{main.tsx,styles/}
+  multi-tenant-portal/src/server/{main.ts,yaml/}
+  multi-tenant-portal/src/web/{main.tsx,styles/}
+  {admin,*portal}/config/application.yaml
   modules/customer/{src,module/yaml,migrations,extension.yaml}
   config/{extensions.yaml,extensions.lock.yaml}
   database/seed.ts

@@ -54,7 +54,7 @@ node packages/cli/bin/comlino.js --help
 示例：
 
 ```bash
-comlino --root ./examples/admin-portal --profile dev check
+comlino --root ./examples/admin --profile dev check
 comlino --json extension list
 comlino --help
 ```

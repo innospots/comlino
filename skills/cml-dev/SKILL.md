@@ -1,0 +1,116 @@
+---
+name: cml-dev
+description: Use for Comlino implementation: app composition, API, auth/tenancy, business data, extensions and security. One skill for all backend development details.
+---
+
+# Comlino Dev
+
+Read [cml-check](../cml-check/SKILL.md), then
+[standards](../cml-check/references/standards.md) and
+[testing](../cml-check/references/testing.md). Load only the relevant reference for
+the implementation slice below; do not create or assume separate dev sub-skills.
+
+## 1. Application composition
+
+Reference: [admin](../cml-check/references/admin.md),
+[portal](../cml-check/references/portal.md),
+[console](../cml-check/references/console.md), [core](../cml-check/references/core.md).
+
+Rules:
+
+- `bootstrapApplication` wires config -> application -> contributions -> components.
+- Presets export components/entities/sources; do not duplicate Console/Web/CLI logic.
+- Capability sets must consistently drive components, entities, resources and HTTP deps.
+- Admin and Portal are separate identity realms/processes; no cross-imports/tokens.
+- Portal personal/single provisioning is registration-time, idempotent and profile-safe.
+- Extension deployment is loaded before start with `verifyLock: true`.
+- Production never auto-creates schema, enables HMR or weak cookies.
+
+## 2. API implementation
+
+Reference: [service](../cml-check/references/service.md),
+[console](../cml-check/references/console.md).
+
+- Register through `ApiRegistry`; never raw Fastify.
+- Declare access explicitly:
+  - `public` — anonymous;
+  - `authenticated` — login only, no resource/tenant authorization;
+  - `resource` — login + resource/scope;
+  - `service`/`internal` — service/system identity.
+- Order: auth -> scope -> authorization -> schema -> handler -> field policy/Result -> audit.
+- Validate body/query/params/headers; services still enforce domain rules.
+- Return safe DTOs, stable errors and correct native/stream/SSE/CSV headers.
+- Tenant/resource target IDs must be rechecked; `authenticated` alone is not tenant access.
+- Add 401/403/400/no-side-effect tests.
+
+## 3. Auth and tenancy
+
+Reference: [console](../cml-check/references/console.md),
+[service](../cml-check/references/service.md).
+
+- Tenant is the boundary; no parallel grant-group model.
+- Admin/Portal identities, roles, sessions, API keys and auth keys are separate.
+- Default deny; explicit DENY wins; scope/binding validity is rechecked.
+- Portal role/grant/binding/user operations filter by tenant.
+- Owner transfer updates IAM bindings transactionally; removal/disable invalidates cache.
+- Credentials unique by `(applicationId, type, identifier)`.
+- Sessions/API keys store digests; plaintext returned once.
+- Test cross-tenant read + mutation, system-role protection and revocation.
+
+## 4. Domain and data
+
+Reference: [base](../cml-check/references/base.md),
+[core](../cml-check/references/core.md),
+[console](../cml-check/references/console.md).
+
+- Entity -> repository -> service -> API/DTO; keep transport/ORM out of base.
+- Every tenant query applies tenant/application filters and repository row predicates.
+- Protected/audit fields come from trusted context; create/update use whitelists.
+- Multi-step writes are transactional; soft delete/optimistic lock/rollback explicit.
+- Power-of-two field lengths, entity id field/prefix, tenant/workspace/project bases.
+- Managed migrations are separate, immutable, dialect-aware; regenerate DDL after
+  entity changes and provide existing-DB migration.
+- Do not bypass scoped repositories with raw EntityManager in business code.
+
+## 5. Extensions
+
+Reference: [extensions](../cml-check/references/extensions.md).
+
+- Manifest/targets/dependencies/paths validated; contributions remain side-effect free.
+- Artifacts immutable/content-addressed with integrity/signature rules.
+- `plan` has no side effects; `apply` revalidates lock/digest/target and never migrates,
+  activates or restarts.
+- Activation is lease/drain/timeout based; deployment verifies lock at startup.
+- Extension code is trusted in-process code, not a sandbox.
+
+## 6. Security and secrets
+
+Reference: [core](../cml-check/references/core.md),
+[console](../cml-check/references/console.md).
+
+- Argon2id passwords; HMAC/digest session/API keys; constant-time checks.
+- AES-256-GCM with unique nonce, tag and AAD; rotation decrypts old/writes new.
+- Secrets never appear in logs/errors/URLs/audit/metadata.
+- Secret store operations enforce scope/purpose/ownership; masking is not authorization.
+- Production key/cookie/config guards fail closed.
+
+## Workflow
+
+```bash
+pnpm typecheck
+pnpm vitest run packages/<relevant>/test
+pnpm build
+pnpm schema:test
+pnpm test
+pnpm lint:arch
+```
+
+## Cross-cutting checklist
+
+- [ ] Scope, access and tenant boundary are explicit.
+- [ ] Unauthorized requests execute no handler and leave no side effects.
+- [ ] Data changes are transactional and migration-aware.
+- [ ] Secrets/errors/audit are safe.
+- [ ] Extension/page (via cml-page) and API contracts agree.
+- [ ] Negative/isolation tests added.
+- [ ] Docs and schema/test counts updated.

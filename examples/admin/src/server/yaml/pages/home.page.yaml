@@ -1,0 +1,14 @@
+dsl: '1.0'
+page:
+  id: example-admin-home
+  title: Admin Home
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Admin Home
+  children:
+    - type: Text
+      props:
+        text: Admin-only operations example

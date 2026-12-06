@@ -1,0 +1,4 @@
+pages:
+  - id: example-project-home
+    path: /
+    title: Project Portal
