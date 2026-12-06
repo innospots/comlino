@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -26,7 +26,23 @@ describe('cli scaffolding', () => {
     expect(existsSync(join(root, 'config', 'extensions.yaml'))).toBe(true)
     const main = await readFile(join(root, 'apps', 'portal', 'src', 'server', 'main.ts'), 'utf8')
     expect(main).toContain('createPortalPreset')
+    expect(main).toContain("applicationId: 'demo'")
     expect(main).toContain('bootstrapApplication')
+  })
+
+  it('writes the requested profile and a service-only skeleton', async () => {
+    const cwd = await temp()
+    await runCommand('create', { cwd, json: true, profile: 'staging', name: 'service-demo', preset: 'service' })
+    const root = join(cwd, 'service-demo')
+    const main = await readFile(join(root, 'apps', 'portal', 'src', 'server', 'main.ts'), 'utf8')
+    expect(main).toContain("app.hello")
+    expect(main).not.toContain('createPortalPreset')
+    const config = await readFile(join(root, 'apps', 'portal', 'config', 'application.staging.yaml'), 'utf8')
+    expect(config).toContain('profile: staging')
+    expect(config).not.toContain('web:')
+    const prod = await readFile(join(root, 'apps', 'portal', 'config', 'application.prod.yaml'), 'utf8')
+    expect(prod).toContain('profile: prod')
+    expect(prod).not.toContain('hmr: true')
   })
 
   it('rejects a non-empty target directory', async () => {
@@ -35,6 +51,36 @@ describe('cli scaffolding', () => {
     await expect(
       runCommand('create', { cwd, json: true, profile: 'dev', name: 'demo', preset: 'minimal' })
     ).rejects.toThrow(/not empty/)
+  })
+
+  it('preserves a fully qualified extension id', async () => {
+    const cwd = await temp()
+    await writeFile(join(cwd, 'package.json'), '{}\n')
+    await runCommand('generate-extension', {
+      cwd,
+      root: cwd,
+      json: true,
+      profile: 'dev',
+      name: 'acme.customer',
+      type: 'fullstack'
+    })
+    const manifest = await readFile(join(cwd, 'modules', 'customer', 'extension.yaml'), 'utf8')
+    expect(manifest).toContain('id: acme.customer')
+    await runCommand('generate-domain', {
+      cwd,
+      root: cwd,
+      json: true,
+      profile: 'dev',
+      name: 'audit-log',
+      extension: join(cwd, 'modules', 'customer'),
+      scope: 'system'
+    })
+    const repository = await readFile(
+      join(cwd, 'modules', 'customer', 'src', 'audit_log', 'audit_log.repository.ts'),
+      'utf8'
+    )
+    expect(repository).toContain('BaseRepository')
+    expect(repository).toContain("idField: 'audit_logId'")
   })
 
   it('generates a fullstack extension and validates it', async () => {

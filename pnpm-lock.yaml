@@ -108,12 +108,6 @@ importers:
 
   packages/cli:
     dependencies:
-      '@comlino/admin':
-        specifier: workspace:*
-        version: link:../admin
-      '@comlino/base':
-        specifier: workspace:*
-        version: link:../base
       '@comlino/console':
         specifier: workspace:*
         version: link:../console
@@ -123,12 +117,6 @@ importers:
       '@comlino/extensions':
         specifier: workspace:*
         version: link:../extensions
-      '@comlino/portal':
-        specifier: workspace:*
-        version: link:../portal
-      '@comlino/service':
-        specifier: workspace:*
-        version: link:../service
       '@comlino/web':
         specifier: workspace:*
         version: link:../web
@@ -138,9 +126,6 @@ importers:
       cordis:
         specifier: 4.0.0-rc.14
         version: 4.0.0-rc.14
-      semver:
-        specifier: ^7.7.2
-        version: 7.8.6
       yaml:
         specifier: ^2.8.1
         version: 2.9.1
@@ -259,9 +244,6 @@ importers:
 
   packages/portal:
     dependencies:
-      '@comlino/base':
-        specifier: workspace:*
-        version: link:../base
       '@comlino/console':
         specifier: workspace:*
         version: link:../console
@@ -274,9 +256,6 @@ importers:
       '@comlino/web':
         specifier: workspace:*
         version: link:../web
-      cordis:
-        specifier: 4.0.0-rc.14
-        version: 4.0.0-rc.14
 
   packages/service:
     dependencies:

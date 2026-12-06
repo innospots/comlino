@@ -5,15 +5,21 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["src/**/*.ts"],
+  "include": [
+    "src/**/*.ts"
+  ],
   "references": [
-    { "path": "../base" },
-    { "path": "../core" },
-    { "path": "../service" },
-    { "path": "../console" },
-    { "path": "../admin" },
-    { "path": "../portal" },
-    { "path": "../web" },
-    { "path": "../extensions" }
+    {
+      "path": "../core"
+    },
+    {
+      "path": "../console"
+    },
+    {
+      "path": "../web"
+    },
+    {
+      "path": "../extensions"
+    }
   ]
 }

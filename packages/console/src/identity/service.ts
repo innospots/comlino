@@ -11,7 +11,6 @@ import {
   AuthenticationError,
   ConflictError,
   NotFoundError,
-  ResourceCodes,
   ValidationError,
   CommonCodes,
   type ExecutionContext,
@@ -22,10 +21,11 @@ import type { PasswordHasher } from '@comlino/core/security'
 import type { TokenService } from '@comlino/core/security'
 import type { AuthProvider, AuthenticationRequest } from '@comlino/service'
 import type { IdentityEntitySet } from './entities.js'
+import { MembershipEntity } from '../tenant/entities.js'
 
 /** Audit event emitted by identity operations. */
 export interface IdentityAuditEvent {
-  action: 'REGISTER' | 'LOGIN' | 'LOGIN_FAILED' | 'LOGOUT' | 'PASSWORD_CHANGED' | 'API_KEY_CREATED' | 'API_KEY_REVOKED'
+  action: 'REGISTER' | 'LOGIN' | 'LOGIN_FAILED' | 'LOGOUT' | 'PASSWORD_CHANGED' | 'API_KEY_CREATED' | 'API_KEY_REVOKED' | 'USER_DISABLED'
   success: boolean
   code: string
   userId?: string
@@ -44,6 +44,8 @@ export interface IdentityServiceOptions {
   sessionTtlMs?: number
   apiKeyTtlMs?: number
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
+  /** Called after registration/login; used for personal/single tenant provisioning. */
+  onUserReady?: (user: SafeUser) => void | Promise<void>
 }
 
 /** User shape safe to return over HTTP. */
@@ -131,7 +133,7 @@ export class IdentityService {
     const emailNormalized = normalizeEmail(input.email)
     const passwordHash = await this.options.passwords.hash(input.password)
     try {
-      return await this.db.transaction(this.serviceContext(), async (em) => {
+      const created = await this.db.transaction(this.serviceContext(), async (em) => {
         const existing = await em.findOne(this.options.entities.user, {
           applicationId: this.options.applicationId,
           usernameNormalized
@@ -150,6 +152,7 @@ export class IdentityService {
         } as never)
         em.persist(user)
         const credential = em.create(this.options.entities.credential, {
+          applicationId: this.options.applicationId,
           userId: user.userId,
           type: 'password',
           identifier: usernameNormalized,
@@ -161,6 +164,8 @@ export class IdentityService {
         await this.audit({ action: 'REGISTER', success: true, code: 'OK', userId: user.userId, username: usernameNormalized })
         return this.toSafeUser(user)
       })
+      await this.options.onUserReady?.(created)
+      return created
     } catch (error) {
       if (error instanceof ConflictError) throw error
       if (/unique|duplicate/i.test((error as Error).message)) throw new ConflictError(undefined, { field: 'username' })
@@ -170,34 +175,37 @@ export class IdentityService {
 
   /** Verify credentials, create a session and return the plaintext token once. */
   async login(input: { username: string; password: string; ip?: string; userAgent?: string }): Promise<LoginResult> {
+    if (typeof input.username !== 'string' || typeof input.password !== 'string') {
+      throw new AuthenticationError()
+    }
     const usernameNormalized = normalizeUsername(input.username)
     const user = await this.db.withEntityManager((em) =>
       em.findOne(this.options.entities.user, { applicationId: this.options.applicationId, usernameNormalized } as never)
     )
     if (!user || user.status !== 'ACTIVE') {
-      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, username: usernameNormalized, ip: input.ip })
+      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, username: usernameNormalized, ip: input.ip, userAgent: input.userAgent })
       throw new AuthenticationError()
     }
     const credential = await this.db.withEntityManager((em) =>
-      em.findOne(this.options.entities.credential, { userId: user.userId, type: 'password', identifier: usernameNormalized } as never)
+      em.findOne(this.options.entities.credential, { applicationId: this.options.applicationId, userId: user.userId, type: 'password', identifier: usernameNormalized } as never)
     )
     if (!credential || credential.status !== 'ACTIVE') {
-      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, userId: user.userId, ip: input.ip })
+      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, userId: user.userId, ip: input.ip, userAgent: input.userAgent })
       throw new AuthenticationError()
     }
     if (credential.expiresAt && credential.expiresAt.getTime() <= Date.now()) {
-      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.TOKEN_EXPIRED.code, userId: user.userId, ip: input.ip })
+      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.TOKEN_EXPIRED.code, userId: user.userId, ip: input.ip, userAgent: input.userAgent })
       throw new AuthenticationError(AuthCodes.TOKEN_EXPIRED)
     }
     const valid = await this.options.passwords.verify(credential.secretHash, input.password)
     if (!valid) {
-      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, userId: user.userId, ip: input.ip })
+      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, userId: user.userId, ip: input.ip, userAgent: input.userAgent })
       throw new AuthenticationError()
     }
     const token = this.options.tokens.createToken(this.options.sessionTtlMs ?? 8 * 60 * 60 * 1000)
     const csrfToken = this.options.tokens.randomToken(24)
     try {
-      return await this.db.transaction(this.serviceContext(), async (em) => {
+      const result = await this.db.transaction(this.serviceContext(), async (em) => {
         const session = em.create(this.options.entities.session, {
           userId: user.userId,
           sessionHash: token.digest,
@@ -217,7 +225,7 @@ export class IdentityService {
           currentCredential.secretHash = rehashed.hash
         }
         await em.flush()
-        await this.audit({ action: 'LOGIN', success: true, code: 'OK', userId: user.userId, username: usernameNormalized, ip: input.ip })
+        await this.audit({ action: 'LOGIN', success: true, code: 'OK', userId: user.userId, username: usernameNormalized, ip: input.ip, userAgent: input.userAgent })
         return {
           user: this.toSafeUser((await em.findOne(this.options.entities.user, { userId: user.userId } as never)) ?? user),
           token: token.token,
@@ -225,8 +233,10 @@ export class IdentityService {
           expiresAt: token.expiresAt
         }
       })
+      await this.options.onUserReady?.(result.user)
+      return result
     } catch (error) {
-      await this.audit({ action: 'LOGIN_FAILED', success: false, code: 'SYSTEM.INTERNAL_ERROR', userId: user.userId, ip: input.ip })
+      await this.audit({ action: 'LOGIN_FAILED', success: false, code: 'SYSTEM.INTERNAL_ERROR', userId: user.userId, ip: input.ip, userAgent: input.userAgent })
       throw error
     }
   }
@@ -288,7 +298,7 @@ export class IdentityService {
     )
     if (!user) throw new NotFoundError()
     const credential = await this.db.withEntityManager((em) =>
-      em.findOne(this.options.entities.credential, { userId: principal.id, type: 'password' } as never)
+      em.findOne(this.options.entities.credential, { applicationId: this.options.applicationId, userId: principal.id, type: 'password' } as never)
     )
     if (!credential) throw new NotFoundError()
     if (!(await this.options.passwords.verify(credential.secretHash, currentPassword))) {
@@ -312,9 +322,12 @@ export class IdentityService {
   /** Create an API key; the plaintext key is returned once. */
   async createApiKey(
     principal: Principal,
-    input: { name: string; scopes?: string[]; ttlMs?: number }
+    input: { name: string; ttlMs?: number }
   ): Promise<ApiKeyResult> {
     if (!input.name?.trim()) throw invalid('name', 'name is required')
+    if (input.ttlMs !== undefined && (!Number.isFinite(input.ttlMs) || input.ttlMs < 1000)) {
+      throw invalid('ttlMs', 'ttlMs must be at least 1000 milliseconds')
+    }
     const token = `cmk_${this.options.tokens.randomToken(32)}`
     const digest = this.options.tokens.digestToken(token)
     const expiresAt = input.ttlMs ? new Date(Date.now() + input.ttlMs) : undefined
@@ -324,7 +337,6 @@ export class IdentityService {
         name: input.name.trim(),
         keyHash: digest,
         prefix: token.slice(0, 12),
-        scopes: input.scopes,
         expiresAt
       } as never)
       em.persist(entity)
@@ -349,16 +361,56 @@ export class IdentityService {
     })
   }
 
+  /** List users visible to the caller, optionally limited to one tenant membership. */
+  async listUsers(tenantId?: string): Promise<SafeUser[]> {
+    return this.db.withEntityManager(async (em) => {
+      const userIds = tenantId
+        ? (await em.find(MembershipEntity, { tenantId, status: 'ACTIVE' } as never)).map((membership) => membership.userId)
+        : undefined
+      if (userIds && userIds.length === 0) return []
+      const rows = await em.find(
+        this.options.entities.user,
+        {
+          applicationId: this.options.applicationId,
+          ...(userIds ? { userId: { $in: userIds } } : {})
+        } as never,
+        { orderBy: { usernameNormalized: 'asc' } as never }
+      )
+      return rows.map((user) => this.toSafeUser(user))
+    })
+  }
+
+  /** Read one user; a tenant-bound read requires an active membership. */
+  async getUser(userId: string, tenantId?: string): Promise<SafeUser> {
+    return this.db.withEntityManager(async (em) => {
+      const user = await em.findOne(this.options.entities.user, {
+        userId,
+        applicationId: this.options.applicationId
+      } as never)
+      if (!user) throw new NotFoundError()
+      if (tenantId) {
+        const membership = await em.findOne(MembershipEntity, { tenantId, userId, status: 'ACTIVE' } as never)
+        if (!membership) throw new NotFoundError()
+      }
+      return this.toSafeUser(user)
+    })
+  }
+
   /** Disable a user and revoke active sessions. */
-  async disableUser(principal: Principal, userId: string): Promise<void> {
+  async disableUser(principal: Principal, userId: string, tenantId?: string): Promise<void> {
     await this.db.transaction(this.serviceContext(), async (em) => {
       const user = await em.findOne(this.options.entities.user, { userId, applicationId: this.options.applicationId } as never)
       if (!user) throw new NotFoundError()
       if (user.userId === principal.id) throw new ConflictError(undefined, { reason: 'cannot disable self' })
+      if (tenantId) {
+        const membership = await em.findOne(MembershipEntity, { tenantId, userId, status: 'ACTIVE' } as never)
+        if (!membership) throw new NotFoundError()
+      }
       user.status = 'DISABLED'
       const sessions = await em.find(this.options.entities.session, { userId: userId, revokedAt: null } as never)
       for (const session of sessions) session.revokedAt = new Date()
       await em.flush()
+      await this.audit({ action: 'USER_DISABLED', success: true, code: 'OK', userId })
     })
   }
 
@@ -442,5 +494,3 @@ export class IdentityService {
     if (this.options.onAudit) await this.options.onAudit(event)
   }
 }
-
-export { ResourceCodes }

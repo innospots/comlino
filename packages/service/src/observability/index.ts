@@ -54,6 +54,37 @@ export function resolveAuditTarget(declaration: AuditDeclaration, request: {
   return current === undefined || current === null ? undefined : String(current)
 }
 
+/** Capture only explicitly whitelisted audit fields from request data. */
+export function captureAuditFields(
+  declaration: AuditDeclaration,
+  request: { params?: unknown; body?: unknown; query?: unknown }
+): Record<string, unknown> | undefined {
+  if (!declaration.captureFields || declaration.captureFields.length === 0) return undefined
+  const result: Record<string, unknown> = {}
+  for (const expression of declaration.captureFields) {
+    const [root, ...path] = expression.split('.')
+    let current: unknown
+    if (path.length === 0) {
+      current = readPath(request.body, [root!])
+      if (current === undefined) current = readPath(request.params, [root!])
+      if (current === undefined) current = readPath(request.query, [root!])
+    } else {
+      current = readPath(request[root as 'params' | 'body' | 'query'], path)
+    }
+    if (current !== undefined) result[expression] = current
+  }
+  return Object.keys(result).length > 0 ? result : undefined
+}
+
+function readPath(value: unknown, path: string[]): unknown {
+  let current = value
+  for (const segment of path) {
+    if (!current || typeof current !== 'object') return undefined
+    current = (current as Record<string, unknown>)[segment]
+  }
+  return current
+}
+
 /** Structured access-log fields; route template only. */
 export interface AccessLogInput {
   method: string

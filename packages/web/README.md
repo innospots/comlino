@@ -167,13 +167,23 @@ GET /api/runtime/pages/:id   access: public
 
 ### 5.2 Sitemap
 
-查找顺序：
+应用资源根的查找顺序：
 
 ```text
 <root>/sitemap.yaml
 <root>/yaml/sitemap.yaml
 <root>/src/server/yaml/sitemap.yaml
 ```
+
+通过 `registerModule()` 注册 UI 包时，还会合并包内：
+
+```text
+<package>/sitemap.yaml
+<package>/yaml/sitemap.yaml
+<package>/module/yaml/sitemap.yaml
+```
+
+重复 id 或 path 会直接报错。
 
 格式：
 
@@ -560,8 +570,12 @@ await vite.close()
 ## 11. 安全规则
 
 - 服务端 YAML 不放进静态目录，只能通过授权 API 读取；
+- 资源根必须是真实目录；缺失、文件或 symlink root 会启动失败；
 - 资源路径必须位于配置根目录内，拒绝路径逃逸；
-- 拒绝符号链接；
+- 页面、sitemap、layout、fragment 和模块目录拒绝符号链接；
+- sitemap path 必须以 `/` 开头，拒绝 query/hash 和 `..`，并按去尾部斜杠后的路径检查重复；
+- sitemap/resource/access 使用与 API 一致的资源码格式；
+- page meta.path 必须为绝对路径，不能包含 query、hash 或 `..`；
 - 页面 DSL 校验版本、id、body、children 深度（最多 128 层）和 node 结构；片段递归最多 32 层；
 - 重复 page id、layout id、fragment id、module id 都会报错；
 - 没有 `access` 的页面默认要求登录；
@@ -581,7 +595,8 @@ pnpm vitest run packages/web/test
 覆盖：
 
 - 页面、sitemap、fragment 加载；
-- 重复 page id 和非法 DSL；
+- 重复 page id、非法 DSL、非法 resource、重复 sitemap path；
+- 缺失根目录、symlink root、非法 fragment；
 - Module 注册；
 - 菜单和权限过滤；
 - 页面授权；
@@ -597,6 +612,7 @@ pnpm vitest run packages/web/test
 3. 同端口 Vite HMR 的完整 upgrade 处理仍属于适配边界；当前提供 middleware 适配器。
 4. bootstrap 的 `layout` 当前固定为 `default`，布局资源加载能力已提供，但布局选择策略未内建。
 5. sitemap 条目不会自动校验对应 page id 是否存在；需要构建/测试阶段额外检查。
+6. 已安装模块中的页面资源错误会让启动失败；未安装的 `config.web.modules` 包仍只由构建步骤报告。
 6. 页面授权依赖传入的 `PermissionPort`；没有 IAM 时资源页面会拒绝访问。
 
 ---

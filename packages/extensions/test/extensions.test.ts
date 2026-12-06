@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   ActivationManager,
   ArtifactStore,
+  ExtensionInstaller,
   InMemoryActivationStore,
   buildLock,
   createPlan,
@@ -111,6 +112,20 @@ describe('extension manifest validation', () => {
     expect(result.manifest.id).toBe('example.customer')
   })
 
+  it('accepts semver union ranges and rejects package modules outside the extension targets', async () => {
+    const unionRange = await fixture({
+      dependencies: { extensions: { 'example.base': '^1.0.0 || ^2.0.0' } }
+    })
+    expect((await validateExtensionDirectory(unionRange)).valid).toBe(true)
+
+    const wrongTarget = await fixture({
+      frontend: { modules: [{ id: 'example.customer-ui', package: '@example/customer-ui', targets: ['admin'] }] }
+    })
+    const result = await validateExtensionDirectory(wrongTarget)
+    expect(result.valid).toBe(false)
+    expect(result.issues.some((issue) => issue.code === 'TARGET_MODULE')).toBe(true)
+  })
+
   it('rejects path traversal, version mismatch and missing files', async () => {
     const traversal = await fixture({
       backend: { contributions: './dist/contributions.js', components: { shared: '../escape.js' } }
@@ -145,6 +160,31 @@ describe('artifact store', () => {
     expect(list).toHaveLength(1)
     await writeFile(join(first.path, 'dist', 'component.js'), 'tampered')
     await expect(verifyIntegrity(first.path)).rejects.toThrow(/integrity|digest/i)
+    await expect(store.list()).rejects.toThrow(/integrity|digest/i)
+    expect(await store.list(undefined, { strict: false })).toHaveLength(0)
+  })
+
+  it('persists acquisition provenance in the artifact metadata', async () => {
+    const root = await fixture()
+    const storeRoot = await mkdtemp(join(tmpdir(), 'comlino-store-'))
+    dirs.push(storeRoot)
+    const store = new ArtifactStore(storeRoot, { allowUnsigned: true })
+    const source = { type: 'git' as const, uri: 'https://example.test/repo.git', commit: 'a'.repeat(40) }
+    const artifact = await store.commit(
+      await store.stageDirectory(root),
+      (await validateExtensionDirectory(root)).manifest,
+      { source }
+    )
+    expect(artifact.source).toEqual(source)
+    expect((await store.find(artifact.id, artifact.version, artifact.digest))?.source).toEqual(source)
+  })
+
+  it('rejects artifact coordinates that escape the store root', async () => {
+    const storeRoot = await mkdtemp(join(tmpdir(), 'comlino-store-'))
+    dirs.push(storeRoot)
+    const store = new ArtifactStore(storeRoot, { allowUnsigned: true })
+    await expect(store.read('../../escape', '1.0.0')).rejects.toThrow(/Invalid artifact id/)
+    await expect(store.remove('example.customer', '1.0.0', '../../escape')).rejects.toThrow(/Invalid artifact digest/)
   })
 
   it('rejects unsigned artifacts when trust roots are configured', async () => {
@@ -220,6 +260,85 @@ describe('dependency resolution', () => {
 })
 
 describe('plan and activation', () => {
+  it('writes resolved dependency versions that satisfy the lock schema', async () => {
+    const base = artifactFor('example.base', '1.0.0')
+    const app = artifactFor('example.app', '1.0.0', { 'example.base': '^1.0.0' })
+    const desired = {
+      schemaVersion: '1.0' as const,
+      extensions: { 'example.app': { version: '1.0.0', targets: { portal: true } } }
+    }
+    const plan = createPlan({
+      desired,
+      artifacts: [base, app],
+      lock: buildLock([]),
+      framework: { comlino: '1.2.0', database: 'sqlite', target: 'portal' }
+    })
+    expect(plan.nextLock.extensions.find((entry) => entry.id === 'example.app')?.dependencies).toEqual({
+      'example.base': '1.0.0'
+    })
+    const root = await mkdtemp(join(tmpdir(), 'comlino-plan-lock-'))
+    dirs.push(root)
+    await saveLock(join(root, 'extensions.lock.yaml'), plan.nextLock)
+    await expect(loadLock(join(root, 'extensions.lock.yaml'))).resolves.toEqual(plan.nextLock)
+  })
+
+  it('uses applied migration ids to decide whether an installed extension needs migration', () => {
+    const artifact = artifactFor('example.app', '1.0.0')
+    artifact.manifest.persistence = { namespace: 'app', migrations: './migrations' }
+    const lock = buildLock([
+      {
+        id: 'example.app',
+        version: '1.0.0',
+        digest: artifact.digest,
+        source: { type: 'local', uri: artifact.path },
+        targets: ['portal'],
+        dependencies: {}
+      }
+    ])
+    const input = {
+      desired: {
+        schemaVersion: '1.0' as const,
+        extensions: { 'example.app': { version: '1.0.0', targets: { portal: true } } }
+      },
+      artifacts: [artifact],
+      lock,
+      framework: { comlino: '1.2.0', database: 'sqlite' as const, target: 'portal' as const }
+    }
+    const alreadyApplied = createPlan({
+      ...input,
+      appliedMigrations: new Set(['example.app:001', 'example.other:001'])
+    })
+    expect(alreadyApplied.actions.some((action) => action.type === 'MIGRATE')).toBe(false)
+    const neverApplied = createPlan({ ...input, appliedMigrations: new Set() })
+    expect(neverApplied.actions.some((action) => action.type === 'MIGRATE')).toBe(true)
+  })
+
+  it('rebuilds the client when the same version is replaced by another artifact', () => {
+    const artifact = artifactFor('example.app', '1.0.0')
+    artifact.manifest.frontend = { modules: [] }
+    const lock = buildLock([
+      {
+        id: 'example.app',
+        version: '1.0.0',
+        digest: `sha256:${'b'.repeat(64)}`,
+        source: { type: 'local', uri: '/tmp/old' },
+        targets: ['portal'],
+        dependencies: {}
+      }
+    ])
+    const plan = createPlan({
+      desired: {
+        schemaVersion: '1.0',
+        extensions: { 'example.app': { version: '1.0.0', targets: { portal: true } } }
+      },
+      artifacts: [artifact],
+      lock,
+      framework: { comlino: '1.2.0', database: 'sqlite', target: 'portal' }
+    })
+    expect(plan.actions.some((action) => action.type === 'REPLACE')).toBe(true)
+    expect(plan.actions.some((action) => action.type === 'REBUILD_CLIENT')).toBe(true)
+  })
+
   it('plans install, upgrade and removal without side effects', () => {
     const base = artifactFor('example.base', '1.0.0')
     const app = artifactFor('example.app', '2.0.0')
@@ -260,6 +379,43 @@ describe('plan and activation', () => {
     expect(plan.nextLock.extensions.map((extension) => extension.id)).toEqual(['example.app', 'example.base'])
   })
 
+  it('rejects a tampered next lock at apply time', async () => {
+    const root = await fixture()
+    const storeRoot = await mkdtemp(join(tmpdir(), 'comlino-store-'))
+    dirs.push(storeRoot)
+    const store = new ArtifactStore(storeRoot, { allowUnsigned: true })
+    const artifact = await store.commit(
+      await store.stageDirectory(root),
+      (await validateExtensionDirectory(root)).manifest
+    )
+    const desiredPath = join(root, 'config', 'extensions.yaml')
+    const lockPath = join(root, 'config', 'extensions.lock.yaml')
+    await saveDesiredState(
+      desiredPath,
+      setDesired({ schemaVersion: '1.0', extensions: {} }, artifact.id, {
+        version: artifact.version,
+        targets: { portal: true }
+      })
+    )
+    const installer = new ExtensionInstaller({
+      store,
+      desiredPath,
+      lockPath,
+      framework: { comlino: '1.0.0', database: 'sqlite', target: 'portal' }
+    })
+    const plan = await installer.plan()
+    expect(plan.nextLock.extensions).toHaveLength(1)
+    const tampered = {
+      ...plan,
+      nextLock: {
+        ...plan.nextLock,
+        extensions: [...plan.nextLock.extensions, { ...plan.nextLock.extensions[0]!, id: 'example.other' }]
+      }
+    }
+    await expect(installer.apply(tampered)).rejects.toThrow(/Plan lock does not match/)
+    await expect(installer.apply(plan)).resolves.toMatchObject({ actions: plan.actions.length })
+  })
+
   it('runs the activation state machine and blocks unsafe disable', async () => {
     const calls: string[] = []
     const manager = new ActivationManager({
@@ -277,6 +433,7 @@ describe('plan and activation', () => {
     })
     const base = await manager.activate({ id: 'base', version: '1.0.0', dependencies: [] })
     expect(base.state).toBe('ACTIVE')
+    await expect(manager.activate({ id: 'base', version: '2.0.0', dependencies: [] })).rejects.toThrow(/deactivate/)
     const app = await manager.activate({ id: 'app', version: '1.0.0', dependencies: ['base'] })
     expect(app.state).toBe('ACTIVE')
     await expect(manager.deactivate('base', { dependents: ['app'] })).rejects.toThrow(/active dependents/)
@@ -301,6 +458,40 @@ describe('plan and activation', () => {
     const admin = new ActivationManager({ applicationId: 'app', target: 'admin', store })
     await admin.load()
     expect(admin.get('base')).toBeUndefined()
+  })
+
+  it('uses an explicit lease around activation transitions', async () => {
+    const events: string[] = []
+    const manager = new ActivationManager({
+      applicationId: 'app',
+      target: 'portal',
+      lease: {
+        acquire: async (key) => {
+          events.push(`acquire:${key}`)
+          return true
+        },
+        release: async (key) => {
+          events.push(`release:${key}`)
+        }
+      }
+    })
+    await manager.activate({ id: 'leased', version: '1.0.0', dependencies: [] })
+    expect(events[0]).toMatch(/^acquire:app:portal:activate:leased/)
+    expect(events.at(-1)).toMatch(/^release:app:portal:activate:leased/)
+  })
+
+  it('keeps a timed-out drain in DRAINING instead of claiming it is disabled', async () => {
+    const manager = new ActivationManager({
+      applicationId: 'app',
+      target: 'portal',
+      drainTimeoutMs: 5,
+      hooks: {
+        unmount: () => new Promise(() => undefined)
+      }
+    })
+    await manager.activate({ id: 'slow', version: '1.0.0', dependencies: [] })
+    await expect(manager.deactivate('slow')).rejects.toThrow(/timed out/)
+    expect(manager.get('slow')?.state).toBe('DRAINING')
   })
 
   it('marks failed activation and releases resources', async () => {

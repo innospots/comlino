@@ -16,10 +16,14 @@ export interface SseEvent {
 /** Format a single server-sent event; JSON payloads stay multi-line safe. */
 export function formatSseEvent(event: SseEvent): string {
   const lines: string[] = []
-  if (event.id) lines.push(`id: ${event.id}`)
-  if (event.event) lines.push(`event: ${event.event}`)
-  if (event.retry !== undefined) lines.push(`retry: ${event.retry}`)
-  const payload = typeof event.data === 'string' ? event.data : JSON.stringify(event.data)
+  const clean = (value: string) => value.replace(/[\r\n]/g, '')
+  if (event.id) lines.push(`id: ${clean(event.id)}`)
+  if (event.event) lines.push(`event: ${clean(event.event)}`)
+  if (event.retry !== undefined && Number.isFinite(event.retry)) {
+    lines.push(`retry: ${Math.max(0, Math.trunc(event.retry))}`)
+  }
+  const serialized = typeof event.data === 'string' ? event.data : JSON.stringify(event.data)
+  const payload = serialized ?? ''
   for (const line of payload.split(/\r?\n/)) lines.push(`data: ${line}`)
   return `${lines.join('\n')}\n\n`
 }

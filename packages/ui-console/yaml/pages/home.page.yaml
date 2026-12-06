@@ -1,0 +1,15 @@
+dsl: '1.0'
+page:
+  id: console.home
+  title: Home
+access:
+  type: resource
+  resource: console.home:read
+body:
+  type: Page
+  props:
+    title: Comlino
+  children:
+    - type: Text
+      props:
+        text: Welcome to Comlino

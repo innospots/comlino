@@ -1,12 +1,147 @@
 dsl: '1.0'
 page:
   id: comlino.console.iam
-  title: Roles & permissions
+  title: 角色与权限
+access:
+  type: resource
+  resource: iam.role:list
+dataSources:
+  roles:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/iam/roles
 body:
   type: Page
-  props:
-    title: Roles & permissions
   children:
-    - type: Table
+    - type: Breadcrumb
       props:
-        dataSource: /api/iam/roles
+        items:
+          - label: 企业设置
+          - label: 角色与权限
+    - type: Flex
+      props:
+        justify: space-between
+        align: center
+      children:
+        - type: Typography
+          props:
+            variant: h3
+            text: 角色与权限
+        - type: Button
+          access:
+            requests:
+              - { method: POST, url: /api/iam/roles }
+          props:
+            text: + 新建角色
+            variant: primary
+          events:
+            onClick:
+              - action: overlay.open
+                params:
+                  overlay:
+                    type: modal
+                    title: 新建角色
+                    width: 520
+                    content:
+                      type: Form
+                      props:
+                        name: roleCreateForm
+                        layout: vertical
+                      events:
+                        onSubmit:
+                          - id: createRoleResult
+                            action: request
+                            params:
+                              method: POST
+                              url: /api/iam/roles
+                              body:
+                                code: ${event.code}
+                                name: ${event.name}
+                                description: ${event.description}
+                          - action: if
+                            params:
+                              condition: ${actions.createRoleResult != null && actions.createRoleResult.ok == false}
+                              then:
+                                - action: message
+                                  params:
+                                    messageType: error
+                                    text: 创建角色失败，请检查编码是否重复。
+                              else:
+                                - action: message
+                                  params:
+                                    messageType: success
+                                    text: 角色已创建
+                                - action: overlay.close
+                                - action: reload
+                                  params:
+                                    dataSource: roles
+                      children:
+                        - type: Field
+                          props:
+                            label: 角色编码
+                            required: true
+                          children:
+                            - type: Input
+                              props:
+                                name: code
+                                placeholder: 例如 auditor
+                                rules:
+                                  - required: true
+                                    message: 请输入角色编码
+                        - type: Field
+                          props:
+                            label: 角色名称
+                            required: true
+                          children:
+                            - type: Input
+                              props:
+                                name: name
+                                placeholder: 例如 审计员
+                                rules:
+                                  - required: true
+                                    message: 请输入角色名称
+                        - type: Field
+                          props:
+                            label: 描述
+                          children:
+                            - type: Textarea
+                              props:
+                                name: description
+                        - type: Flex
+                          props:
+                            justify: end
+                            gap: small
+                            className: mt-4
+                          children:
+                            - type: Button
+                              props:
+                                text: 取消
+                              events:
+                                onClick:
+                                  - action: overlay.close
+                            - type: Button
+                              props:
+                                text: 保存
+                                variant: primary
+                                submit: true
+                                htmlType: submit
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.roles}
+            loading: ${dataStatus.roles.loading}
+            columns:
+              - title: 角色编码
+                dataIndex: code
+              - title: 角色名称
+                dataIndex: name
+              - title: 租户
+                dataIndex: tenantId
+              - title: 状态
+                dataIndex: status
+              - title: 系统角色
+                dataIndex: system

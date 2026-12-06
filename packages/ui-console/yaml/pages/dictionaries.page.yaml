@@ -1,0 +1,49 @@
+dsl: '1.0'
+page:
+  id: comlino.console.dictionaries
+  title: 数据字典
+access:
+  type: resource
+  resource: system.dictionary:list
+dataSources:
+  dictionaries:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/system/dictionaries
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 企业设置
+          - label: 数据字典
+    - type: Typography
+      props:
+        variant: h3
+        text: 数据字典
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.dictionaries}
+            loading: ${dataStatus.dictionaries.loading}
+            columns:
+              - title: 命名空间
+                dataIndex: namespace
+              - title: 编码
+                dataIndex: code
+              - title: 标签 Key
+                dataIndex: labelKey
+              - title: 作用域
+                dataIndex: scopeKey
+              - title: 状态
+                dataIndex: status
+              - title: 条目数
+                cell:
+                  type: Text
+                  props:
+                    text: "${row.items != null ? row.items.length : 0}"

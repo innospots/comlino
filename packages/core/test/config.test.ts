@@ -65,8 +65,9 @@ describe('configuration', () => {
       expect(config.database.connection.filename).toBe(join(root, 'data', 'application.db'))
     }
     expect(Object.isFrozen(config)).toBe(true)
-    const service = new ConfigService(config, root)
+    const service = new ConfigService(config, root, join(root, 'custom-data'))
     expect(service.profile).toBe('dev')
+    expect(service.dataDir).toBe(join(root, 'custom-data'))
     expect(service.get('server.port')).toBe(8080)
     expect(() => service.require('missing.key')).toThrow(ConfigError)
   })

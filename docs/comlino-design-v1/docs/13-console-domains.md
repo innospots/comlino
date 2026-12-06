@@ -40,7 +40,7 @@ Console 包含公共业务核心、管理 API、领域服务，按领域目录�
 |ptl_invitation|tenant_id, token_hash, invited_identity, expires_at, consumed_at, role_template_ref|
 |ptl_organization / workspace / project|tenant_id, parent_id 或 workspace_id, code,name,status; unique(父范围,code)|
 |cm_dictionary / item|scope, owner, code, label_i18n, value, sort_order, status; scope 内唯一|
-|cm_setting|app/realm/scope_key, key, value_json, version; unique(scope_key,key)（非空规范化 scope）|
+|cm_setting|app/realm/scope_key, key, value_json, version; unique(app,realm,scope_key,key)（非空规范化 scope）|
 |cm_file|scope_key, owner, object_key, name, mime,size,digest,status; unique(object_key)|
 |cm_secret|scope_key, purpose, encrypted_envelope, version, status; secret ref 与业务对象关联|
 |audit tables|event_id, app, realm, actor, target_scope, action, resource, result_code, request_id, detail_json, occurred_at; unique(event_id)|

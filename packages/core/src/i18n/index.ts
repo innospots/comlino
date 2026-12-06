@@ -10,6 +10,7 @@ import {
   interpolate,
   parseAcceptLanguage,
   resolveLocale,
+  validateTimezone,
   type I18nMessage,
   type LocaleResolution,
   type StatusCode
@@ -25,6 +26,8 @@ export interface I18nOptions {
   defaultLocale: string
   supportedLocales?: string[]
   frameworkDefault?: string
+  /** Application timezone used when a request does not provide one. */
+  timezone?: string
   /** When false, registering a key twice in the same locale throws. */
   allowOverwrite?: boolean
 }
@@ -55,6 +58,7 @@ export class I18nService extends Service {
   private readonly supported: string[]
   private readonly defaultLocale: string
   private readonly frameworkDefault: string
+  private readonly timezone: string
   private readonly allowOverwrite: boolean
   private readonly missing = new Set<string>()
 
@@ -64,6 +68,7 @@ export class I18nService extends Service {
     this.supported = options.supportedLocales ?? [options.defaultLocale]
     if (!this.supported.includes(this.defaultLocale)) this.supported.unshift(this.defaultLocale)
     this.frameworkDefault = options.frameworkDefault ?? 'en-US'
+    this.timezone = validateTimezone(options.timezone)
     this.allowOverwrite = options.allowOverwrite ?? false
     for (const locale of new Set([...this.supported, this.frameworkDefault])) {
       this.catalogs.set(locale, new Map())
@@ -121,14 +126,14 @@ export class I18nService extends Service {
       applicationDefault: this.defaultLocale,
       frameworkDefault: this.frameworkDefault
     })
-    return { ...resolution, timezone: 'UTC' }
+    return { ...resolution, timezone: this.timezone }
   }
 
   /**
    * Translate a key with fallback: locale -> language -> app default ->
    * framework default. Missing keys are recorded, never silently blank.
    */
-  translate(key: string, args: Readonly<Record<string, unknown>> = {}, locale?: string, timezone = 'UTC'): string {
+  translate(key: string, args: Readonly<Record<string, unknown>> = {}, locale?: string, timezone = this.timezone): string {
     const candidates = this.candidateLocales(locale)
     for (const candidate of candidates) {
       const value = this.catalogs.get(candidate)?.get(key)

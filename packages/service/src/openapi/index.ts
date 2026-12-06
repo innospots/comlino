@@ -4,7 +4,7 @@
  * The declaration registry is the source of truth, not Fastify internal schemas.
  * Docs can be disabled or protected by the application in production.
  */
-import type { RouteDefinition } from '../api/index.js'
+import { normalizePath, type RouteDefinition } from '../api/index.js'
 
 /** OpenAPI document metadata. */
 export interface OpenApiOptions {
@@ -28,7 +28,7 @@ export function buildOpenApi(routes: ReadonlyArray<RouteDefinition>, options: Op
   const paths: Record<string, Record<string, unknown>> = {}
   for (const route of routes) {
     if (route.system) continue
-    const path = route.path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, '{$1}')
+    const path = normalizePath(route.path).replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, '{$1}')
     const pathItem = (paths[path] ??= {})
     const successStatus = String(route.successStatus ?? 200)
     const responses: Record<string, unknown> = {

@@ -80,15 +80,21 @@ export function createPlan(input: PlanInput): ExtensionPlan {
   const actions: PlanAction[] = []
   const nextEntries: LockedExtension[] = []
   const desiredIds = new Set(Object.keys(input.desired.extensions))
+  const resolvedVersions = new Map(resolution.order.map((entry) => [entry.id, entry.version]))
   let clientChanged = false
 
   for (const resolved of resolution.order) {
     const existing = lockById.get(resolved.id)
     const manifest = resolved.artifact.manifest
-    const targets = Object.entries(input.desired.extensions[resolved.id]?.targets ?? {})
+    const desiredTargets = Object.entries(input.desired.extensions[resolved.id]?.targets ?? {})
       .filter(([, enabled]) => enabled === true)
       .map(([target]) => target as Realm)
+    // A required dependency is not necessarily listed in desired state. It is
+    // still installed for the target being planned; otherwise the lock cannot
+    // represent the resolved graph (targets requires at least one item).
+    const targets = desiredTargets.length > 0 ? desiredTargets : [input.framework.target]
     const lockedTargets = existing?.targets ?? []
+    let replaced = false
     if (!existing) {
       actions.push({
         type: 'INSTALL',
@@ -107,6 +113,7 @@ export function createPlan(input: PlanInput): ExtensionPlan {
         targets
       })
     } else if (existing.digest !== resolved.artifact.digest) {
+      replaced = true
       actions.push({
         type: 'REPLACE',
         id: resolved.id,
@@ -124,9 +131,13 @@ export function createPlan(input: PlanInput): ExtensionPlan {
     }
     if (manifest.persistence && manifest.persistence.migrations) {
       const prefix = `${resolved.id}:`
-      const pending = (input.appliedMigrations
-        ? [...input.appliedMigrations].filter((id) => !id.startsWith(prefix))
-        : [])
+      // `appliedMigrations` contains applied logical migration ids
+      // (for example `example.customer:001_customer`). We can only infer
+      // whether this extension has ever run a migration; the migration job
+      // remains responsible for checking newly added files.
+      const hasAppliedMigration = input.appliedMigrations
+        ? [...input.appliedMigrations].some((id) => id.startsWith(prefix))
+        : true
       if (!existing || existing.version !== resolved.version) {
         actions.push({
           type: 'MIGRATE',
@@ -134,18 +145,28 @@ export function createPlan(input: PlanInput): ExtensionPlan {
           toVersion: resolved.version,
           reason: 'new or upgraded artifact declares migrations'
         })
-      } else if (pending.length > 0) {
+      } else if (!hasAppliedMigration) {
         actions.push({ type: 'MIGRATE', id: resolved.id, toVersion: resolved.version })
       }
     }
-    if (manifest.frontend && (!existing || existing.version !== resolved.version)) clientChanged = true
+    if (manifest.frontend && (!existing || existing.version !== resolved.version || replaced)) {
+      clientChanged = true
+    }
+    const dependencies: Record<string, string> = {}
+    for (const dependencyId of Object.keys(manifest.dependencies?.extensions ?? {})) {
+      const version = resolvedVersions.get(dependencyId)
+      if (!version) {
+        throw new Error(`Resolved graph is missing dependency ${dependencyId} required by ${resolved.id}`)
+      }
+      dependencies[dependencyId] = version
+    }
     nextEntries.push({
       id: resolved.id,
       version: resolved.version,
       digest: resolved.artifact.digest,
-      source: { type: 'local', uri: resolved.artifact.path },
+      source: resolved.artifact.source ?? { type: 'local', uri: resolved.artifact.path },
       targets,
-      dependencies: { ...(manifest.dependencies?.extensions ?? {}) }
+      dependencies
     })
   }
 

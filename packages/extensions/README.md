@@ -683,6 +683,9 @@ await activation.activate({
 
 如果解析失败，`plan` 直接失败，不会产生半成品计划。
 
+`extensions.lock.yaml` 的 `dependencies` 保存的是**解析后的精确版本**，不是
+manifest 中的 SemVer 范围；否则 lock 不能表达实际选中的依赖图。
+
 ### 9.2 Plan 动作
 
 | 动作 | 含义 |
@@ -765,7 +768,7 @@ ComlinoApplication
 这些不是“未来再说”的空话，而是现在就应该知道的限制：
 
 1. `apply()` 只写 lock，不执行迁移、不重建客户端、不重启进程。
-2. `loadDeployment()` 根据 `extensions.yaml` 和已安装制品解析，不强制校验 lock；启动版本与 lock 的一致性由部署控制器保证。
+2. `loadDeployment()` 默认根据 `extensions.yaml` 和已安装制品解析，不强制校验 lock；传入 `verifyLock: true` 时会校验版本、digest 和 target，启动时应由部署控制器保证一致性。
 3. `ActivationManager` 不传 `ActivationStore` 时只记录在内存里。
 4. `ActivationManager` 不会自动计算依赖和反向依赖，`dependencies` / `dependents` 要由调用方传入。
 5. `REBUILD_CLIENT` 只是 plan 动作，真正构建由 CI 完成。

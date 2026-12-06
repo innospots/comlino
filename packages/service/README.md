@@ -135,7 +135,13 @@ ctx.get('api').register({
       properties: { page: { type: 'string', pattern: '^[1-9][0-9]*$' } }
     }
   },
-  audit: { action: 'LIST', resource: 'crm.customer', recordFailure: true },
+  audit: {
+    action: 'LIST',
+    resource: 'crm.customer',
+    targetId: 'query.tenantId',
+    captureFields: ['query.tenantId'],
+    recordFailure: true
+  },
   handler: async (request: RouteRequest) => {
     // authorization 已由 AccessGuard 签发；业务规则在领域 Service 中
     return ctx.get('customers').page(request.authorization!, request.query as never)
@@ -176,6 +182,7 @@ const app = new ComlinoApplication({
       listen: true,
       after: ['identity', 'iam', 'tenants', 'resources', 'navigation', 'audit', 'files'],
       static: { root: 'public', spa: true },
+      csp: "default-src 'none'",
       docs: { enabled: true }
     })                                     // 提供 ctx.http，最后启动
   ],
@@ -193,8 +200,9 @@ const app = new ComlinoApplication({
 - `authService`/`authorizationService` 默认解析 `identity`/`iam`；也可显式传
   `authProvider` / `authorizationPort`。`httpComponent` 找不到 authorization port 会启动失败；
   直接 `new HttpServer()` 时缺省为匿名认证 + 默认拒绝。
-- `audit` 是可选项；不传时 Service 使用 `NoopAuditPort`。需要 HTTP 路由审计落库时显式传
-  `audit: auditService.asAuditPort()`。
+- `audit` 是可选项；不传时 Service 使用 `NoopAuditPort`。也可传 `auditService: 'audit'`，
+  Service 会调用该服务的 `asAuditPort()`；Admin/Portal preset 默认使用这种方式。
+  需要完全自定义时仍可显式传 `audit: auditService.asAuditPort()`。
 - `after` 中列出必须在监听前就绪的服务；否则 HTTP 可能在扩展路由注册前 freeze。
 - 不要在业务代码直接 `fastify.route()`；`onRoute` 会拒绝未声明路由。
 - `/health/live`、`/health/ready`、`/docs` 通过 system route 显式登记。
@@ -359,7 +367,7 @@ HTTP
 - **授权**：`console/iam` 的 `IamService`；`httpComponent` 找不到 authorization port 会启动失败，直接 `new HttpServer()` 则默认拒绝。
 - **资源目录**：`console/resource` 的 `ResourceService.sync()`；路由声明了资源但目录中没有 active resource 时会 403。
 - **数据范围**：`core` 的 `ScopedRepository`；handler 绕过 Repository 直接查库，`rowPredicate` 不会自动生效。
-- **审计**：`console/audit` 的 `asAuditPort()`；`audit` 是可选项，不传时 Service 使用 `NoopAuditPort`。
+- **审计**：`console/audit` 的 `asAuditPort()`；`audit`/`auditService` 未配置时 Service 使用 `NoopAuditPort`。
 - **业务处理**：各领域 Service 和扩展 handler；Service 不承载领域规则。
 - **页面协议**：`web` 的 Pactor bootstrap/pages/sitemap 适配。
 
@@ -367,7 +375,7 @@ HTTP
 
 1. 同时挂载 `apiComponent()` 和 `httpComponent()`。
 2. `httpComponent.after` 包含 `identity`、`iam`、`resources` 等依赖。
-3. 独立应用显式传 `authProvider` / `authorizationPort`；需要 HTTP 路由审计时显式传 `audit`。
+3. 独立应用显式传 `authProvider` / `authorizationPort`；需要 HTTP 路由审计时传 `audit` 或 `auditService`。
 4. 扩展/领域贡献必须注册 route、resource 和 handler，并让 `ResourceService.sync()` 同步资源。
 5. handler 使用 `ScopedRepository`，不要直接使用裸 EntityManager 绕过数据范围。
 
@@ -414,7 +422,7 @@ x-comlino-scope: tenant:t1
 | `x-comlino-scope` | 紧凑或 JSON scope selector，优先级最高 |
 | `x-comlino-tenant` / `x-comlino-workspace` / `x-comlino-project` | 分字段 scope selector |
 | `x-comlino-locale` / `Accept-Language` | 错误消息本地化 |
-| `x-comlino-timezone` | 请求时区，默认 UTC |
+| `x-comlino-timezone` | 请求时区；未提供时使用 I18n/application 时区 |
 | `x-request-id` | 客户端关联 id；只有符合严格格式才复用，否则重新生成 |
 | `x-request-trace-id` / `traceparent` | trace 关联；不作为安全凭据 |
 
@@ -567,7 +575,7 @@ x-comlino-project: p1
 
 - `x-comlino-scope` 优先；没有时按 tenant/workspace/project 组合；
 - query 的 `tenantId`/`workspaceId`/`projectId` 只作为 GET/HEAD 只读 selector 的回退；写操作必须使用 header；
-- 没有 selector 时默认 `system` scope；
+- 没有 selector 时默认 `system` scope；malformed compact/JSON selector 直接返回 `SCOPE.INVALID_SCOPE`（HTTP 400）；
 - selector 永远是不可信输入；IAM 会重新校验 membership、父子关系和 role binding；
 - 资源声明的 `scope` 决定所需数据范围，例如 `tenant` 资源要求请求处于 tenant（或 platform/system 管理范围）；
 - 授权上下文中的 scope 不得比请求选择的范围更宽。
@@ -645,7 +653,7 @@ server:
 规则：
 
 - origin 必须精确匹配 allowlist，不支持任意反射；自定义请求头必须加入 `allowedHeaders`，否则预检失败；
-- `credentials=true` 禁止 `*`；
+- `credentials=true` 禁止 `*`；`credentials=false` 时 `origins: ["*"]` 允许所有 origin；
 - OPTIONS 预检不执行认证/授权/handler；
 - CORS 只约束浏览器，不替代 server-to-server 鉴权或 CSRF；
 - WebSocket 需要单独 Origin 校验。
@@ -684,6 +692,21 @@ httpComponent({
 - Bearer-only 请求没有 Cookie 时跳过该校验器；
 - 推荐同时校验 `Origin`/`Referer`，不要只依赖 CORS；
 - 普通响应和 SSE hijack 都写入 `x-request-id`、`x-content-type-options: nosniff`、`x-frame-options: DENY`、`referrer-policy: no-referrer`。
+
+## CSP 与安全响应头
+
+`httpComponent` / `HttpServer` 可显式设置 CSP：
+
+```ts
+httpComponent({
+  csp: "default-src 'none'; frame-ancestors 'none'"
+})
+```
+
+适配器对所有普通响应写 `x-content-type-options: nosniff`、
+`x-frame-options: DENY`、`referrer-policy: no-referrer` 和 `x-request-id`；
+设置 `csp` 后额外写 `content-security-policy`，SSE hijack 响应也会写入。CSP 内容由应用决定，
+Service 不擅自放宽或替换。
 
 ## Schema 如何定义
 
@@ -803,6 +826,6 @@ const document = buildOpenApi(api.list(), {
 pnpm vitest run packages/service/test
 ```
 
-当前 18 个测试，覆盖未认证不执行 handler、资源授权、Scope 注入、query scope 只读限制、默认拒绝、400 body/header 校验、
-路由声明/freeze/资源码、OpenAPI result/native/stream/SSE/204、404、健康检查、审计、
-未知异常不泄漏、native/SSE、静态资源/SPA 和路径穿越。
+当前 33 个测试，覆盖未认证不执行 handler、资源授权、Scope 注入、query scope 只读限制、默认拒绝、400 body/header/timezone 校验、
+路由声明/freeze/资源码/路径编码、OpenAPI result/native/stream/SSE/204、404、健康检查、审计与 captureFields、
+未知异常不泄漏、native/SSE、CSRF、CORS wildcard、CSP、静态资源/SPA 和路径穿越。

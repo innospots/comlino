@@ -43,9 +43,12 @@ export class CordisEventBus implements EventBus {
         if (listener.once) this.remove(event.type, listener.id)
       }
     })
-    const combined = Promise.allSettled(tasks).then(() => undefined)
+    // Run all listeners, but surface the first handler failure to the
+    // publisher. Swallowing every error would make audit/outbox consumers
+    // believe an event was delivered when it was not.
+    const combined = Promise.all(tasks).then(() => undefined)
     this.pending.add(combined)
-    void combined.finally(() => this.pending.delete(combined))
+    void combined.catch(() => undefined).finally(() => this.pending.delete(combined))
     return combined
   }
 

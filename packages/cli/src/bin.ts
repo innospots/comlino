@@ -1,13 +1,13 @@
+/**
+ * Commander command tree and global CLI entry.
+ *
+ * This file only parses flags and maps them to runCommand(); command behavior
+ * lives in commands.ts. Global options are resolved into CommandContext.
+ */
 import { Command } from 'commander'
-import { runCommand, type CommandContext } from './commands.js'
+import { CliError, runCommand, type CommandContext } from './commands.js'
 
-export class CliError extends Error {
-  constructor(message: string, readonly exitCode: number) {
-    super(message)
-    this.name = 'CliError'
-  }
-}
-
+/** Parse argv, dispatch the command and let errors reach the bin wrapper. */
 export async function runCli(argv = process.argv): Promise<void> {
   const program = new Command()
   program
@@ -53,7 +53,7 @@ export async function runCli(argv = process.argv): Promise<void> {
 
   program
     .command('dev')
-    .description('validate config, run migrations and start the application')
+    .description('start the application in development mode')
     .option('--target <target>', 'admin|portal|all', 'all')
     .action(async (options: { target: string }) => {
       await runCommand('dev', { ...contextOf(), target: options.target })
@@ -91,9 +91,9 @@ export async function runCli(argv = process.argv): Promise<void> {
   db.command('status').action(async () => runCommand('db-status', contextOf()))
   db.command('plan').action(async () => runCommand('db-plan', contextOf()))
   db.command('migrate').action(async () => runCommand('db-migrate', contextOf()))
-  db.command('generate <name>').option('--dialect <dialect>', 'sqlite|mysql|postgresql', 'sqlite').action(
-    async (name: string, options: { dialect: string }) => {
-      await runCommand('db-generate', { ...contextOf(), name, dialect: options.dialect })
+  db.command('generate <name>').option('--extension <dir>', 'extension directory').option('--dialect <dialect>', 'sqlite|mysql|postgresql', 'sqlite').action(
+    async (name: string, options: { dialect: string; extension?: string }) => {
+      await runCommand('db-generate', { ...contextOf(), name, extension: options.extension, dialect: options.dialect })
     }
   )
   db.command('seed').action(async () => runCommand('db-seed', contextOf()))
@@ -157,5 +157,3 @@ export async function runCli(argv = process.argv): Promise<void> {
 
   await program.parseAsync(argv)
 }
-
-export { runCommand }

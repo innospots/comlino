@@ -1,9 +1,10 @@
 /**
  * Organization tree and membership service.
  */
-import { ConflictError, NotFoundError, buildTree, type TreeNode } from '@comlino/base'
+import { CommonCodes, ConflictError, NotFoundError, ValidationError, buildTree, type TreeNode } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import { OrganizationEntity, OrganizationMemberEntity } from './entity.js'
+import { MembershipEntity } from '../tenant/entities.js'
 
 /** Safe organization view. */
 export interface OrganizationView {
@@ -24,6 +25,12 @@ export class OrganizationService {
 
   /** Create an organization in the tenant tree. */
   async create(input: { tenantId: string; code: string; name: string; parentId?: string; actorId?: string }): Promise<OrganizationView> {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}$/.test(input.code)) {
+      throw new ValidationError([{ field: 'code', code: 'INVALID', message: 'invalid code' }], CommonCodes.INVALID_ARGUMENT)
+    }
+    if (!input.name?.trim()) {
+      throw new ValidationError([{ field: 'name', code: 'REQUIRED', message: 'name is required' }], CommonCodes.INVALID_ARGUMENT)
+    }
     return this.options.db.withEntityManager(async (em) => {
       if (input.parentId) {
         const parent = await em.findOne(OrganizationEntity, { organizationId: input.parentId, tenantId: input.tenantId } as never)
@@ -39,7 +46,7 @@ export class OrganizationService {
         tenantId: input.tenantId,
         parentId: input.parentId,
         code: input.code,
-        name: input.name,
+        name: input.name.trim(),
         status: 'ACTIVE',
         createdBy: input.actorId ?? 'system',
         updatedBy: input.actorId ?? 'system'
@@ -71,6 +78,12 @@ export class OrganizationService {
         tenantId: input.tenantId
       } as never)
       if (!organization) throw new NotFoundError()
+      const membership = await em.findOne(MembershipEntity, {
+        tenantId: input.tenantId,
+        userId: input.userId,
+        status: 'ACTIVE'
+      } as never)
+      if (!membership) throw new NotFoundError()
       const existing = await em.findOne(OrganizationMemberEntity, {
         organizationId: input.organizationId,
         userId: input.userId
@@ -95,6 +108,7 @@ export class OrganizationService {
   async removeMember(input: { tenantId: string; organizationId: string; userId: string }): Promise<void> {
     await this.options.db.withEntityManager(async (em) => {
       const member = await em.findOne(OrganizationMemberEntity, {
+        tenantId: input.tenantId,
         organizationId: input.organizationId,
         userId: input.userId
       } as never)

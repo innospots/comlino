@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import type { Realm } from '@comlino/base'
 import type { ContributionSource, ComlinoComponentDefinition } from '@comlino/core/runtime'
 import { ArtifactStore } from '../store/index.js'
-import { loadDesiredState } from '../plan/state.js'
+import { loadDesiredState, loadLock } from '../plan/state.js'
 import { resolveExtensions, type FrameworkCompatibility } from '../resolve/index.js'
 import { loadContributionSource, loadExtensionComponent } from '../contributions/index.js'
 import type { InstalledArtifact } from '../store/index.js'
@@ -37,6 +37,10 @@ export async function loadDeployment(options: {
   pactorVersion?: string
   /** Development only; production should require a trust root. */
   allowUnsigned?: boolean
+  /** Fail when the resolved graph does not match the approved lock. */
+  verifyLock?: boolean
+  /** Override the default `<root>/config/extensions.lock.yaml` path. */
+  lockPath?: string
 }): Promise<LoadedDeployment> {
   const store = new ArtifactStore(join(options.root, 'extensions'), { allowUnsigned: options.allowUnsigned ?? false })
   const [desired, artifacts] = await Promise.all([
@@ -58,6 +62,29 @@ export async function loadDeployment(options: {
     database: options.database,
     target: options.target
   })
+  if (options.verifyLock) {
+    const lock = await loadLock(options.lockPath ?? join(options.root, 'config', 'extensions.lock.yaml'))
+    const lockedById = new Map(lock.extensions.map((entry) => [entry.id, entry]))
+    const resolvedIds = new Set(resolution.order.map((entry) => entry.id))
+    for (const resolved of resolution.order) {
+      const locked = lockedById.get(resolved.id)
+      if (
+        !locked ||
+        locked.version !== resolved.version ||
+        locked.digest !== resolved.artifact.digest ||
+        !locked.targets.includes(options.target)
+      ) {
+        throw new Error(
+          `Deployment lock mismatch for ${resolved.id}@${resolved.version}; run extension plan/apply first`
+        )
+      }
+    }
+    for (const locked of lock.extensions) {
+      if (locked.targets.includes(options.target) && !resolvedIds.has(locked.id)) {
+        throw new Error(`Deployment lock contains unplanned extension ${locked.id}@${locked.version}`)
+      }
+    }
+  }
   const sources: ContributionSource[] = []
   const components: ComlinoComponentDefinition[] = []
   const loaded: InstalledArtifact[] = []

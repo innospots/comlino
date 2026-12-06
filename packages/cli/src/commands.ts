@@ -1,3 +1,10 @@
+/**
+ * CLI command implementations.
+ *
+ * Commands orchestrate existing packages: create/generate write templates,
+ * db commands use Core/Extensions, and extension commands use the immutable
+ * artifact lifecycle. No command starts a second framework runtime.
+ */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
@@ -12,25 +19,34 @@ import {
   ExtensionMigrationCoordinator,
   OperationLog,
   diagnoseExtension,
-  loadDesiredState,
-  loadLock,
   packExtension,
   validateExtensionDirectory,
   type ExtensionPlan
 } from '@comlino/extensions'
 import { validateResourceRoot } from '@comlino/web'
-import { CliError } from './bin.js'
 
+/** CLI failure carrying the process exit code. */
+export class CliError extends Error {
+  constructor(message: string, readonly exitCode: number) {
+    super(message)
+    this.name = 'CliError'
+  }
+}
+
+/** Normalized global + command-specific options passed to runCommand. */
 export interface CommandContext {
+  /** Explicit application/workspace root; otherwise discovered from cwd. */
   root?: string
+  /** Emit machine-readable JSON on stdout. */
   json: boolean
+  /** Configuration profile used by config/db/extension commands. */
   profile: string
+  /** Invocation directory. */
   cwd: string
   [key: string]: unknown
 }
 
-const FRAMEWORK = { comlino: '^1.0.0', cordis: '>=4.0.0-rc.0', pactor: '^1.0.0' }
-
+/** Dispatch a parsed CLI command to its implementation. */
 export async function runCommand(name: string, context: CommandContext): Promise<void> {
   switch (name) {
     case 'create':
@@ -60,7 +76,7 @@ export async function runCommand(name: string, context: CommandContext): Promise
     case 'db-generate':
       return dbGenerate(context)
     case 'db-seed':
-      return emit(context, { seeded: false, message: 'No seed implementation is generated for this application.' })
+      return dbSeed(context)
     case 'extension-install':
       return extensionInstall(context)
     case 'extension-validate':
@@ -102,10 +118,15 @@ async function emit(context: CommandContext, value: unknown, text?: string): Pro
 
 function findRoot(start: string): string {
   let current = resolve(start)
+  let packageRoot: string | undefined
   while (true) {
-    if (existsSync(join(current, 'pnpm-workspace.yaml')) || existsSync(join(current, 'package.json'))) return current
+    if (existsSync(join(current, 'pnpm-workspace.yaml'))) return current
+    if (!packageRoot && existsSync(join(current, 'package.json'))) packageRoot = current
     const parent = dirname(current)
-    if (parent === current) throw new CliError('Could not find a workspace root; pass --root <dir>', 2)
+    if (parent === current) {
+      if (packageRoot) return packageRoot
+      throw new CliError('Could not find a workspace root; pass --root <dir>', 2)
+    }
     current = parent
   }
 }
@@ -122,9 +143,39 @@ function slug(value: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
+function requireSlug(value: string, field = 'name'): string {
+  const result = slug(value)
+  if (!result) throw new CliError(`${field} must contain at least one letter or number`, 2)
+  return result
+}
+
 function extensionId(name: string): string {
-  const clean = slug(name)
-  return clean.includes('.') ? clean : `example.${clean}`
+  const clean = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9.-]+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '')
+  if (!clean) throw new CliError('Extension name must contain at least one letter or number', 2)
+  const id = clean.includes('.') ? clean : `example.${clean}`
+  const segments = id.split('.')
+  if (segments.length < 2 || segments.some((segment) => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(segment))) {
+    throw new CliError(`Invalid extension id: ${id}`, 2)
+  }
+  return id
+}
+
+const CLI_PACKAGE_VERSION = '^0.1.0'
+
+const APP_TARGETS = ['admin', 'portal', 'all'] as const
+const START_TARGETS = ['admin', 'portal', 'standalone'] as const
+const EXTENSION_TARGETS = ['admin', 'portal', 'standalone'] as const
+const TEST_DRIVERS = ['sqlite', 'mysql', 'postgresql'] as const
+const DB_DIALECTS = TEST_DRIVERS
+
+function assertOneOf(value: string | undefined, allowed: readonly string[], field: string, fallback: string): string {
+  const resolved = value ?? fallback
+  if (!allowed.includes(resolved)) throw new CliError(`Invalid ${field}: ${resolved}`, 2)
+  return resolved
 }
 
 async function write(path: string, content: string): Promise<void> {
@@ -132,40 +183,60 @@ async function write(path: string, content: string): Promise<void> {
   await writeFile(path, content, { mode: 0o600 })
 }
 
-const APP_TEMPLATE = (realm: 'admin' | 'portal', preset: 'admin' | 'portal' | 'console' | 'service' | 'minimal', name: string) => `import { fileURLToPath } from 'node:url'
-import { bootstrapApplication } from '@comlino/core'
-${preset === 'admin' ? "import { createAdminPreset } from '@comlino/admin'" : preset === 'portal' || preset === 'console' ? "import { createPortalPreset } from '@comlino/portal'" : ''}
-const root = fileURLToPath(new URL('../..', import.meta.url))
-const preset = ${
-  preset === 'admin'
-    ? "createAdminPreset({ applicationId: '${name}', listen: true })"
-    : preset === 'portal'
-      ? "createPortalPreset({ applicationId: '${name}', listen: true })"
-      : preset === 'console'
-        ? "createPortalPreset({ applicationId: '${name}', listen: true })"
+const APP_TEMPLATE = (realm: 'admin' | 'portal', preset: 'admin' | 'portal' | 'console' | 'service' | 'minimal', name: string) => {
+  const importLine =
+    preset === 'admin'
+      ? "import { createAdminPreset } from '@comlino/admin'"
+      : preset === 'portal' || preset === 'console'
+        ? "import { createPortalPreset } from '@comlino/portal'"
         : ''
-}
-const app = await bootstrapApplication({
+  const hasPreset = preset === 'admin' || preset === 'portal' || preset === 'console'
+  const presetSetup =
+    preset === 'admin'
+      ? `const preset = createAdminPreset({ applicationId: '${name}', listen: true })`
+      : preset === 'portal' || preset === 'console'
+        ? `const preset = createPortalPreset({ applicationId: '${name}', listen: true })`
+        : ''
+  const application = hasPreset
+    ? `const app = await bootstrapApplication({
   root,
   target: '${realm}',
-  ...(preset ? { sources: [preset.source], components: preset.components } : {
-    components: [{ id: 'app.hello', apply: () => undefined }]
-  }),
+  sources: [preset.source],
+  components: preset.components,
   core: {
-    ...(preset ? { database: { createSchema: true, entities: preset.entities as unknown as Function[] } } : {}),
+    database: { createSchema: !production, entities: preset.entities as unknown as Function[] },
     security: {
       keyProvider: { type: 'environment', reference: 'COMLINO_MASTER_KEY' },
       authKeyRef: '${realm.toUpperCase()}_AUTH_KEY'
     }
   }
-})
+})`
+    : `const app = await bootstrapApplication({
+  root,
+  target: '${realm}',
+  components: [{ id: 'app.hello', apply: () => undefined }],
+  core: {
+    security: {
+      keyProvider: { type: 'environment', reference: 'COMLINO_MASTER_KEY' },
+      authKeyRef: '${realm.toUpperCase()}_AUTH_KEY'
+    }
+  }
+})`
+  return `import { fileURLToPath } from 'node:url'
+import { bootstrapApplication } from '@comlino/core'
+${importLine}
+const root = fileURLToPath(new URL('../..', import.meta.url))
+${presetSetup}
+const production = process.env.NODE_ENV === 'production' || process.env.COMLINO_PROFILE === 'prod'
+${application}
 const shutdown = async () => { await app.stop(); process.exit(0) }
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 console.log('${name} ${realm} ready')
 `
+}
 
-function configFor(name: string, realm: 'admin' | 'portal', port: number, preset: string): string {
+function configFor(name: string, realm: 'admin' | 'portal', port: number, preset: string, profile: string): string {
   const database = ['minimal', 'service'].includes(preset)
     ? ''
     : `database:
@@ -176,21 +247,22 @@ function configFor(name: string, realm: 'admin' | 'portal', port: number, preset
     journalMode: WAL
     busyTimeoutMs: 5000
 `
-  const web = ['minimal'].includes(preset)
+  const production = profile === 'prod'
+  const web = ['minimal', 'service'].includes(preset)
     ? ''
     : `web:
   enabled: true
-  mode: development
+  mode: ${production ? 'production' : 'development'}
   resourceRoot: ./src/server/yaml
   publicRoot: ./public
-  hmr: true
-  modules: ['@comlino/ui-console']
+  hmr: ${production ? 'false' : 'true'}
+  modules: ${JSON.stringify(realm === 'admin' ? ['@comlino/ui-console', '@comlino/ui-admin'] : ['@comlino/ui-console', '@comlino/ui-portal'])}
 `
   const out = `schemaVersion: '1.0'
 application:
   id: ${name}
   realm: ${realm}
-  profile: dev
+  profile: ${profile}
   defaultLocale: zh-CN
   timezone: UTC
 server:
@@ -208,7 +280,7 @@ security:
   defaultPolicy: deny
   requireAccessDeclaration: true
   csrf: true
-  cookie: {secure: false, httpOnly: true, sameSite: lax}
+  cookie: {secure: ${production}, httpOnly: true, sameSite: lax}
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: ${realm.toUpperCase()}_AUTH_KEY
   masking: true
@@ -218,21 +290,24 @@ lockFile: ../../config/extensions.lock.yaml
   return out
 }
 
+/** Create a project from a preset and write config/runtime shells. */
 async function createApp(context: CommandContext): Promise<void> {
-  const name = context.name as string
+  const name = String(context.name ?? '').trim()
+  if (!name) throw new CliError('Application name is required', 2)
   const preset = (context.preset as string) ?? 'minimal'
   if (!['minimal', 'service', 'console', 'portal', 'admin-portal'].includes(preset)) {
     throw new CliError(`Unknown preset: ${preset}`, 2)
   }
-  const root = context.dir ? resolve(context.cwd, context.dir as string) : resolve(context.cwd, name)
+  const appId = requireSlug(name, 'application name')
+  const root = context.dir ? resolve(context.cwd, context.dir as string) : resolve(context.cwd, appId)
   if (existsSync(root)) {
     const entries = await readdir(root)
     if (entries.length > 0) throw new CliError(`Target directory is not empty: ${root}`, 2)
   }
   await mkdir(root, { recursive: true })
-  const appId = slug(name)
   const needsAdmin = preset === 'admin-portal'
   const needsPortal = ['portal', 'admin-portal'].includes(preset) || preset === 'console'
+  const needsWeb = needsPortal || needsAdmin
   const apps: Array<{ realm: 'admin' | 'portal'; port: number }> = []
   if (needsAdmin) apps.push({ realm: 'admin', port: 8081 })
   if (needsPortal || apps.length === 0) apps.push({ realm: 'portal', port: needsAdmin ? 8082 : 8080 })
@@ -250,12 +325,18 @@ async function createApp(context: CommandContext): Promise<void> {
         test: 'vitest run'
       },
       dependencies: {
-        '@comlino/core': 'workspace:*',
-        ...(needsAdmin ? { '@comlino/admin': 'workspace:*' } : {}),
-        ...(needsPortal ? { '@comlino/portal': 'workspace:*' } : {}),
-        ...(preset === 'console' ? { '@comlino/console': 'workspace:*' } : {})
+        '@comlino/core': CLI_PACKAGE_VERSION,
+        ...(needsAdmin ? {
+          '@comlino/admin': CLI_PACKAGE_VERSION,
+          '@comlino/ui-admin': CLI_PACKAGE_VERSION
+        } : {}),
+        ...(needsPortal ? {
+          '@comlino/portal': CLI_PACKAGE_VERSION,
+          '@comlino/ui-portal': CLI_PACKAGE_VERSION
+        } : {}),
+        ...(needsWeb ? { '@comlino/ui-console': CLI_PACKAGE_VERSION } : {})
       },
-      devDependencies: { '@comlino/cli': 'workspace:*', typescript: '^5.9.2', vitest: '^3.2.4' }
+      devDependencies: { '@comlino/cli': CLI_PACKAGE_VERSION, tsx: '^4.20.0', typescript: '^5.9.2', vitest: '^3.2.4' }
     }, null, 2)}\n`
   )
   await write(join(root, 'pnpm-workspace.yaml'), `packages:\n  - apps/*\n  - modules/*\n`)
@@ -274,13 +355,16 @@ async function createApp(context: CommandContext): Promise<void> {
     const presetForApp = preset === 'admin-portal' ? (app.realm === 'admin' ? 'admin' : 'portal') : preset === 'console' ? 'console' : preset === 'service' ? 'service' : preset === 'minimal' ? 'minimal' : 'portal'
     await write(join(appDir, 'package.json'), `${JSON.stringify({ name: `${appId}-${app.realm}`, version: '0.1.0', private: true, type: 'module' }, null, 2)}\n`)
     await write(join(appDir, 'src', 'server', 'main.ts'), APP_TEMPLATE(app.realm, presetForApp as never, appId))
-    await write(join(appDir, 'config', `application.${context.profile}.yaml`), configFor(appId, app.realm, app.port, preset))
-    await write(join(appDir, 'config', 'application.prod.yaml'), configFor(appId, app.realm, app.port, preset).replace('profile: dev', 'profile: prod').replace(/mode: development/g, 'mode: production').replace(/hmr: true/g, 'hmr: false').replace('secure: false', 'secure: true'))
-    await write(join(appDir, 'src', 'server', 'yaml', 'pages', 'home.page.yaml'), homePage(`${appId}-home`))
-    await write(join(appDir, 'src', 'server', 'yaml', 'sitemap.yaml'), `pages:\n  - id: ${appId}-home\n    path: /\n    title: Home\n`)
-    await write(join(appDir, 'index.html'), `<!doctype html><html><body><div id="root"></div><script type="module" src="/src/web/main.ts"></script></body></html>\n`)
-    await write(join(appDir, 'src', 'web', 'main.ts'), `// Pactor client entry; generated modules are imported at build time.\n`)
-    await write(join(appDir, 'public', '.gitkeep'), '')
+    const profile = context.profile || 'dev'
+    await write(join(appDir, 'config', `application.${profile}.yaml`), configFor(appId, app.realm, app.port, preset, profile))
+    await write(join(appDir, 'config', 'application.prod.yaml'), configFor(appId, app.realm, app.port, preset, 'prod'))
+    if (needsWeb) {
+      await write(join(appDir, 'src', 'server', 'yaml', 'pages', 'home.page.yaml'), homePage(`${appId}-home`))
+      await write(join(appDir, 'src', 'server', 'yaml', 'sitemap.yaml'), `pages:\n  - id: ${appId}-home\n    path: /\n    title: Home\n`)
+      await write(join(appDir, 'index.html'), `<!doctype html><html><body><div id="root"></div><script type="module" src="/src/web/main.ts"></script></body></html>\n`)
+      await write(join(appDir, 'src', 'web', 'main.ts'), `// Pactor client entry; generated modules are imported at build time.\n`)
+      await write(join(appDir, 'public', '.gitkeep'), '')
+    }
   }
   await write(join(root, 'README.md'), `# ${name}\n\nGenerated by Comlino. Run \`pnpm install && pnpm dev\` after configuring \`.env\`.\n`)
   await emit(context, { created: root, apps: apps.map((app) => app.realm) }, `Created ${name} at ${root}`)
@@ -308,6 +392,7 @@ body:
 `
 }
 
+/** Generate a standalone extension or modules/ package skeleton. */
 async function generateExtension(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const rawName = context.name as string
@@ -346,7 +431,34 @@ async function generateExtension(context: CommandContext): Promise<void> {
     lifecycle: { activation: 'restart', preserveData: true }
   }
   await write(join(directory, 'extension.yaml'), `${stringifyYaml(manifest)}`)
-  await write(join(directory, 'package.json'), `${JSON.stringify({ name: id, version: '0.1.0', private: true, type: 'module', scripts: { build: 'tsc -b' } }, null, 2)}\n`)
+  await write(join(directory, 'package.json'), `${JSON.stringify({
+    name: id,
+    version: '0.1.0',
+    private: true,
+    type: 'module',
+    scripts: { build: 'tsc -b' },
+    dependencies: {
+      '@comlino/base': '^0.1.0',
+      '@comlino/core': '^0.1.0',
+      '@mikro-orm/core': '^7.2.13',
+      '@mikro-orm/decorators': '^7.2.13',
+      cordis: '4.0.0-rc.14'
+    },
+    devDependencies: { typescript: '^5.9.2', vitest: '^3.2.4' }
+  }, null, 2)}\n`)
+  await write(join(directory, 'tsconfig.json'), `${JSON.stringify({
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'NodeNext',
+      moduleResolution: 'NodeNext',
+      strict: true,
+      declaration: true,
+      outDir: 'dist',
+      rootDir: 'src',
+      skipLibCheck: true
+    },
+    include: ['src/**/*.ts']
+  }, null, 2)}\n`)
   await write(join(directory, 'README.md'), `# ${id}\n\nBusiness extension generated by Comlino.\n`)
   if (type !== 'ui') {
     await write(join(directory, 'src', 'contributions.ts'), `import type { ContributionRegistrar } from '@comlino/core/runtime'
@@ -391,20 +503,23 @@ export default function component(_ctx: Context): void {
   await emit(context, { created: directory, id, type }, `Generated ${type} extension ${id} at ${directory}`)
 }
 
+/** Generate entity/repository/contract skeletons inside an extension. */
 async function generateDomain(context: CommandContext): Promise<void> {
   const extension = context.extension ? resolve(context.cwd, context.extension as string) : rootOf(context)
-  const name = slug(context.name as string).replaceAll('-', '_')
+  const name = requireSlug(String(context.name ?? ''), 'domain name').replaceAll('-', '_')
   const className = name.replace(/(^|_)([a-z])/g, (_m, _p, c: string) => c.toUpperCase())
-  const scope = (context.scope as string) ?? 'tenant'
+  const scope = assertOneOf(context.scope as string | undefined, ['tenant', 'workspace', 'project', 'system'], 'scope', 'tenant')
   const base = scope === 'workspace' ? 'WorkspaceEntity' : scope === 'project' ? 'ProjectEntity' : scope === 'system' ? 'AdminEntity' : 'TenantEntity'
+  const repositoryBase = scope === 'workspace' ? 'WorkspaceRepository' : scope === 'project' ? 'ProjectRepository' : scope === 'system' ? 'BaseRepository' : 'TenantRepository'
   const dir = join(extension, 'src', name)
+  if (existsSync(dir)) throw new CliError(`Domain directory already exists: ${dir}`, 2)
   const id = extensionId(await extensionName(extension))
   const prefix = name.replace(/[^a-z0-9]/g, '').slice(0, 3).padEnd(3, 'x')
   await write(join(dir, `${name}.entity.ts`), `import { Entity, PrimaryKey, Property } from '@mikro-orm/decorators/legacy'
 import { ${base}, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
-@Entity({ tableName: '${id.split('.').at(-1)}_${name}' })
+@Entity({ tableName: '${id.split('.').at(-1)!.replace(/[^a-z0-9_]/g, '_')}_${name}' })
 export class ${className}Entity extends ${base} {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   ${name}Id: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -417,18 +532,23 @@ export class ${className}Entity extends ${base} {
   name!: string
 }
 `)
-  await write(join(dir, `${name}.repository.ts`), `import { ${base.replace('Entity', 'Repository')} } from '@comlino/core/database'
+  await write(join(dir, `${name}.repository.ts`), `import { ${repositoryBase} } from '@comlino/core/database'
 import { ${className}Entity } from './${name}.entity.js'
 
-export class ${className}Repository extends ${base.replace('Entity', 'Repository')}<${className}Entity> {
-  constructor(db: ConstructorParameters<typeof ${base.replace('Entity', 'Repository')}>[0]) {
-    super(db, { entity: ${className}Entity, resource: '${id.split('.').at(-1)}.${name}:list', updatableFields: ['name'] })
+export class ${className}Repository extends ${repositoryBase}<${className}Entity> {
+  constructor(db: ConstructorParameters<typeof ${repositoryBase}>[0]) {
+    super(db, {
+      entity: ${className}Entity,
+      resource: '${id.split('.').at(-1)}.${name}:list',
+      idField: '${name}Id',
+      updatableFields: ['name']
+    })
   }
 }
 `)
   await write(join(dir, `${name}.contract.ts`), `import { defineCodes } from '@comlino/base'
 
-export const ${className}Codes = defineCodes('${id.split('.').at(-1)!.toUpperCase()}', {
+export const ${className}Codes = defineCodes('${id.split('.').at(-1)!.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()}', {
   INVALID_STATE: { httpStatus: 422, messageKey: '${id}.${name}.invalidState' }
 })
 `)
@@ -442,24 +562,26 @@ async function extensionName(directory: string): Promise<string> {
 }
 
 async function installerFor(root: string, profile: string): Promise<ExtensionInstaller> {
+  const portalRoot = join(root, 'apps', 'portal')
   let config
-  try {
-    config = await loadApplicationConfig({ root: join(root, 'apps', 'portal'), profile: profile as never })
-  } catch {
-    config = undefined
+  if (existsSync(join(portalRoot, 'config'))) {
+    config = await loadApplicationConfig({ root: portalRoot, profile: profile as never })
   }
   const database = config?.database?.driver ?? 'sqlite'
+  const allowUnsigned = profile !== 'prod'
   return new ExtensionInstaller({
-    store: new ArtifactStore(join(root, 'extensions'), { allowUnsigned: true }),
+    store: new ArtifactStore(join(root, 'extensions'), { allowUnsigned }),
     desiredPath: join(root, 'config', 'extensions.yaml'),
     lockPath: join(root, 'config', 'extensions.lock.yaml'),
     framework: { comlino: '1.0.0', cordis: '4.0.0', pactor: '1.0.0', database, target: 'portal' },
     operations: new OperationLog(),
-    allowUnsigned: true
+    allowUnsigned
   })
 }
 
 async function extensionInstall(context: CommandContext): Promise<void> {
+  const format = context.format as string | undefined
+  if (format && !['auto', 'zip', 'tgz', 'dir'].includes(format)) throw new CliError('Invalid format', 2)
   const root = rootOf(context)
   const installer = await installerFor(root, context.profile)
   const source = resolve(context.cwd, context.source as string)
@@ -513,16 +635,18 @@ async function extensionInspect(context: CommandContext): Promise<void> {
 
 async function extensionEnable(context: CommandContext): Promise<void> {
   const installer = await installerFor(rootOf(context), context.profile)
-  const targets = context.target === 'all'
+  const target = assertOneOf(context.target as string | undefined, [...EXTENSION_TARGETS, 'all'], 'target', 'all')
+  const targets = target === 'all'
     ? { admin: true, portal: true, standalone: true }
-    : { [context.target as string]: true }
+    : { [target]: true }
   await installer.enable({ id: context.id as string, version: context.version as string | undefined, targets })
   await emit(context, { enabled: context.id, targets }, `Enabled ${context.id}. Run "comlino extension plan" to preview deployment.`)
 }
 
 async function extensionDisable(context: CommandContext): Promise<void> {
   const installer = await installerFor(rootOf(context), context.profile)
-  await installer.disable(context.id as string, context.target as never)
+  const target = assertOneOf(context.target as string | undefined, EXTENSION_TARGETS, 'target', 'portal')
+  await installer.disable(context.id as string, target as never)
   await emit(context, { disabled: context.id }, `Disabled ${context.id}`)
 }
 
@@ -576,13 +700,15 @@ async function extensionApply(context: CommandContext): Promise<void> {
 }
 
 async function extensionLink(context: CommandContext): Promise<void> {
+  if (context.profile === 'prod') throw new CliError('extension link is available only outside the prod profile', 2)
   const directory = resolve(context.cwd, context.dir as string)
   const installer = await installerFor(rootOf(context), context.profile)
   const result = await installer.installDirectory(directory, { type: 'local', uri: directory })
-  await installer.enable({ id: result.artifact.id, version: result.artifact.version, targets: { [context.profile === 'prod' ? 'portal' : 'portal']: true } })
+  await installer.enable({ id: result.artifact.id, version: result.artifact.version, targets: { portal: true } })
   await emit(context, { linked: directory, id: result.artifact.id, version: result.artifact.version, devOnly: true }, `Linked ${directory} for local development (not for production).`)
 }
 
+/** Validate configs, extensions, DSL and resource roots. */
 async function checkProject(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const issues: Array<{ severity: string; code: string; message: string }> = []
@@ -596,22 +722,31 @@ async function checkProject(context: CommandContext): Promise<void> {
     }
     const yamlRoot = join(appRoot, 'src', 'server', 'yaml')
     if (existsSync(yamlRoot)) {
-      const result = await validateResourceRoot(yamlRoot)
-      if (!result.valid) issues.push({ severity: 'error', code: 'DSL', message: `apps/${app}: ${result.errors.join('; ')}` })
+      try {
+        const result = await validateResourceRoot(yamlRoot)
+        if (!result.valid) issues.push({ severity: 'error', code: 'DSL', message: `apps/${app}: ${result.errors.join('; ')}` })
+      } catch (error) {
+        issues.push({ severity: 'error', code: 'DSL', message: `apps/${app}: ${(error as Error).message}` })
+      }
     }
   }
   const modules = join(root, 'modules')
   if (existsSync(modules)) {
     for (const entry of await readdir(modules, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue
-      const result = await diagnoseExtension(join(modules, entry.name))
-      for (const issue of result.issues) issues.push({ severity: issue.severity, code: issue.code, message: `modules/${entry.name}: ${issue.message}` })
+      try {
+        const result = await diagnoseExtension(join(modules, entry.name))
+        for (const issue of result.issues) issues.push({ severity: issue.severity, code: issue.code, message: `modules/${entry.name}: ${issue.message}` })
+      } catch (error) {
+        issues.push({ severity: 'error', code: 'EXTENSION', message: `modules/${entry.name}: ${(error as Error).message}` })
+      }
     }
   }
   await emit(context, { valid: !issues.some((issue) => issue.severity === 'error'), issues }, issues.length ? issues.map((issue) => `${issue.severity}: ${issue.code} ${issue.message}`).join('\n') : 'No issues found')
   if (issues.some((issue) => issue.severity === 'error')) process.exitCode = 4
 }
 
+/** Diagnose environment, keys, configs and artifact integrity. */
 async function doctor(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const checks: Array<{ id: string; ok: boolean; detail?: string }> = []
@@ -641,12 +776,14 @@ async function doctor(context: CommandContext): Promise<void> {
   if (!checks.every((check) => check.ok)) process.exitCode = 4
 }
 
+/** Run the target project test command with the selected driver. */
 async function runTests(context: CommandContext): Promise<void> {
   const root = rootOf(context)
+  const driver = assertOneOf(context.driver as string | undefined, TEST_DRIVERS, 'driver', 'sqlite')
   const child = spawn('npx', ['vitest', 'run'], {
     cwd: root,
     stdio: 'inherit',
-    env: { ...process.env, COMLINO_TEST_DRIVER: context.driver as string }
+    env: { ...process.env, COMLINO_TEST_DRIVER: driver }
   })
   await new Promise<void>((resolve, reject) => {
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new CliError(`Tests failed with exit code ${code}`, 1))))
@@ -654,19 +791,20 @@ async function runTests(context: CommandContext): Promise<void> {
   })
 }
 
+/** Start existing app server entries in development mode. */
 async function dev(context: CommandContext): Promise<void> {
   const root = rootOf(context)
-  const target = context.target as string
-  const apps = target === 'all' ? ['admin', 'portal'] : [target]
-  const children = apps
-    .filter((app) => existsSync(join(root, 'apps', app, 'src', 'server', 'main.ts')))
-    .map((app) =>
-      spawn('npx', ['tsx', join(root, 'apps', app, 'src', 'server', 'main.ts')], {
-        cwd: root,
-        stdio: 'inherit',
-        env: { ...process.env, COMLINO_PROFILE: context.profile }
-      })
-    )
+  const target = assertOneOf(context.target as string | undefined, APP_TARGETS, 'target', 'all')
+  const apps = (target === 'all' ? ['admin', 'portal'] : [target]).filter((app) =>
+    existsSync(join(root, 'apps', app, 'src', 'server', 'main.ts'))
+  )
+  const children = apps.map((app) =>
+    spawn('npx', ['tsx', join(root, 'apps', app, 'src', 'server', 'main.ts')], {
+      cwd: root,
+      stdio: 'inherit',
+      env: { ...process.env, COMLINO_PROFILE: context.profile }
+    })
+  )
   if (children.length === 0) throw new CliError('No app entry found', 2)
   await emit(context, { started: apps }, `Started ${apps.join(', ')}`)
   await new Promise<void>((resolve) => {
@@ -679,9 +817,10 @@ async function dev(context: CommandContext): Promise<void> {
   })
 }
 
+/** Prepare deployment skeleton directories for targets. */
 async function build(context: CommandContext): Promise<void> {
   const root = rootOf(context)
-  const target = context.target as string
+  const target = assertOneOf(context.target as string | undefined, APP_TARGETS, 'target', 'all')
   const built: string[] = []
   for (const app of target === 'all' ? ['admin', 'portal'] : [target]) {
     const appRoot = join(root, 'apps', app)
@@ -695,9 +834,10 @@ async function build(context: CommandContext): Promise<void> {
   await emit(context, { built }, `Prepared distributions for ${built.join(', ')} (run your ESM build next).`)
 }
 
+/** Start a built server entry with the selected profile. */
 async function start(context: CommandContext): Promise<void> {
   const root = rootOf(context)
-  const target = context.target as string
+  const target = assertOneOf(context.target as string | undefined, START_TARGETS, 'target', 'portal')
   const main = join(root, 'apps', target, 'dist', 'server', 'main.js')
   if (!existsSync(main)) throw new CliError(`Built entry not found: ${main}`, 2)
   const child = spawn(process.execPath, [main], {
@@ -722,20 +862,25 @@ async function loadCliConfig(root: string, profile: string) {
   throw new CliError('No application config found under apps/admin or apps/portal', 2)
 }
 
+/** Show configured driver and extension migration status. */
 async function dbStatus(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const { config } = await loadCliConfig(root, context.profile)
   if (!config.database) throw new CliError('No database configured', 2)
   const orm = await createOrm({ database: config.database, entities: [] })
   const db = new DatabaseService(new (await import('cordis')).Context(), orm)
-  const installer = await installerFor(root, context.profile)
-  const artifacts = await installer.list()
-  const coordinator = new ExtensionMigrationCoordinator({ db, database: config.database })
-  const status = artifacts.length ? await coordinator.status(artifacts) : []
-  await emit(context, { driver: config.database.driver, migrations: status }, JSON.stringify({ driver: config.database.driver, migrations: status }, null, 2))
-  await db.close()
+  try {
+    const installer = await installerFor(root, context.profile)
+    const artifacts = await installer.list()
+    const coordinator = new ExtensionMigrationCoordinator({ db, database: config.database })
+    const status = artifacts.length ? await coordinator.status(artifacts) : []
+    await emit(context, { driver: config.database.driver, migrations: status }, JSON.stringify({ driver: config.database.driver, migrations: status }, null, 2))
+  } finally {
+    await db.close()
+  }
 }
 
+/** List installed artifacts and declared migration directories. */
 async function dbPlan(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const { config } = await loadCliConfig(root, context.profile)
@@ -750,32 +895,38 @@ async function dbPlan(context: CommandContext): Promise<void> {
   await emit(context, { driver: config.database.driver, plan }, JSON.stringify({ driver: config.database.driver, plan }, null, 2))
 }
 
+/** Create the current schema and run extension migrations. */
 async function dbMigrate(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const { config } = await loadCliConfig(root, context.profile)
   if (!config.database) throw new CliError('No database configured', 2)
-  const realm = config.application.realm === 'admin' ? 'admin' : 'portal'
-  const orm = await createOrm({ database: config.database, entities: consoleEntities(realm) as never })
+  const entities = [...new Set([...consoleEntities('admin'), ...consoleEntities('portal')])]
+  const orm = await createOrm({ database: config.database, entities: entities as never })
   const db = new DatabaseService(new (await import('cordis')).Context(), orm)
-  const installer = await installerFor(root, context.profile)
-  const artifacts = await installer.list()
-  const coordinator = new ExtensionMigrationCoordinator({ db, database: config.database })
-  await db.createSchema()
-  const result = await coordinator.run(artifacts)
-  await emit(context, result, `Applied ${result.applied}, skipped ${result.skipped}, failed ${result.failed}`)
-  await db.close()
-  if (result.failed > 0) process.exitCode = 5
+  try {
+    const installer = await installerFor(root, context.profile)
+    const artifacts = await installer.list()
+    const coordinator = new ExtensionMigrationCoordinator({ db, database: config.database })
+    await db.createSchema()
+    const result = await coordinator.run(artifacts)
+    await emit(context, result, `Applied ${result.applied}, skipped ${result.skipped}, failed ${result.failed}`)
+    if (result.failed > 0) process.exitCode = 5
+  } finally {
+    await db.close()
+  }
 }
 
+/** Create a new dialect migration placeholder. */
 async function dbGenerate(context: CommandContext): Promise<void> {
-  const dialect = (context.dialect as string) ?? 'sqlite'
-  const directory = resolve(context.cwd, context.extension as string ?? '.', 'migrations', dialect)
+  const dialect = assertOneOf(context.dialect as string | undefined, DB_DIALECTS, 'dialect', 'sqlite')
+  const directory = resolve(context.cwd, (context.extension as string | undefined) ?? '.', 'migrations', dialect)
   await mkdir(directory, { recursive: true })
-  const name = `${Date.now()}_${slug(context.name as string)}`
+  const name = `${Date.now()}_${requireSlug(String(context.name ?? ''), 'migration name')}`
   await write(join(directory, `${name}.sql`), `-- Migration: ${context.name}\n-- Review and keep the logical id identical across dialects.\n`)
   await emit(context, { created: join(directory, `${name}.sql`) }, `Created ${join(directory, `${name}.sql`)}`)
 }
 
+/** Seed command placeholder; projects provide their own seed script. */
 async function dbSeed(context: CommandContext): Promise<void> {
   await emit(context, { seeded: false, message: 'No seed script generated.' })
 }

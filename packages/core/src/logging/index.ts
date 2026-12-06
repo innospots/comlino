@@ -70,6 +70,24 @@ export const MANDATORY_REDACT_PATHS: ReadonlyArray<string> = [
   'apiKey',
   '*.apiKey',
   '*.*.apiKey',
+  'accessToken',
+  '*.accessToken',
+  '*.*.accessToken',
+  'refreshToken',
+  '*.refreshToken',
+  '*.*.refreshToken',
+  'clientSecret',
+  '*.clientSecret',
+  '*.*.clientSecret',
+  'client_secret',
+  '*.client_secret',
+  '*.*.client_secret',
+  'access_token',
+  '*.access_token',
+  '*.*.access_token',
+  'refresh_token',
+  '*.refresh_token',
+  '*.*.refresh_token',
   'authorization',
   '*.authorization',
   'req.headers.authorization',
@@ -82,7 +100,8 @@ export const MANDATORY_REDACT_PATHS: ReadonlyArray<string> = [
   '*.credential'
 ]
 
-const SENSITIVE_KEY = /^(password|passwd|pwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential|session[-_]?hash)$/i
+const SENSITIVE_KEY =
+  /^(password|passwd|pwd|secret|token|access[-_]?token|refresh[-_]?token|id[-_]?token|authorization|cookie|set[-_]?cookie|api[-_]?key|private[-_]?key|client[-_]?secret|credential|session[-_]?hash)$/i
 
 /**
  * Recursively sanitise an object for logging/audit. Handles arrays, cycles and

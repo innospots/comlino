@@ -5,7 +5,7 @@
  * structure with path/symlink/depth limits, registers native modules, and resolves
  * fragment references. Client JavaScript is never fetched remotely.
  */
-import { readFile, readdir } from 'node:fs/promises'
+import { lstat, readFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
@@ -35,6 +35,13 @@ export interface PactorPage {
   access?: { type: 'public' } | { type: 'resource'; resource: string }
   /** Optional page metadata such as path/title. */
   meta?: Record<string, unknown>
+  /** Optional Pactor page state/dataSources/i18n/lifecycle are passed through. */
+  state?: Record<string, unknown>
+  dataSources?: Record<string, unknown>
+  i18n?: Record<string, unknown>
+  lifecycle?: Record<string, unknown>
+  /** Preserve additional Pactor-native fields for the client runtime. */
+  [key: string]: unknown
 }
 
 /** One sitemap entry; resource is optional and used for filtering. */
@@ -68,8 +75,45 @@ export class ResourceValidationError extends Error {
   }
 }
 
+const PAGE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/
+const RESOURCE_CODE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*:[a-z][a-z0-9-]*$/
+
 function safeRoot(root: string): string {
   return resolve(root)
+}
+
+async function assertDirectory(path: string, label: string): Promise<void> {
+  let info
+  try {
+    info = await lstat(path)
+  } catch {
+    throw new ResourceValidationError(`${label} does not exist: ${path}`, path)
+  }
+  if (info.isSymbolicLink() || !info.isDirectory()) {
+    throw new ResourceValidationError(`${label} must be a real directory: ${path}`, path)
+  }
+}
+
+async function assertRegularFile(path: string, label: string): Promise<void> {
+  let info
+  try {
+    info = await lstat(path)
+  } catch {
+    throw new ResourceValidationError(`${label} does not exist: ${path}`, path)
+  }
+  if (info.isSymbolicLink() || !info.isFile()) {
+    throw new ResourceValidationError(`${label} must be a real file: ${path}`, path)
+  }
+}
+
+function normalizeSitemapPath(value: string, path: string): string {
+  if (!value.startsWith('/') || value.includes('?') || value.includes('#')) {
+    throw new ResourceValidationError('Sitemap path must be an absolute path without query/hash', path)
+  }
+  if (value.split('/').includes('..')) {
+    throw new ResourceValidationError('Sitemap path must not contain traversal', path)
+  }
+  return value.length > 1 ? value.replace(/\/+$/, '') : '/'
 }
 
 function assertInside(root: string, path: string): string {
@@ -89,30 +133,42 @@ function validatePage(value: unknown, path: string): PactorPage {
   if (!header || typeof header.id !== 'string' || !header.id.trim()) {
     throw new ResourceValidationError('Page requires page.id', path)
   }
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(header.id)) {
+  if (!PAGE_ID_PATTERN.test(header.id)) {
     throw new ResourceValidationError('Invalid page id', path)
+  }
+  if (header.title !== undefined && typeof header.title !== 'string') {
+    throw new ResourceValidationError('Page title must be a string', path)
   }
   const body = page.body as Record<string, unknown> | undefined
   if (!body || typeof body !== 'object' || typeof body.type !== 'string') {
     throw new ResourceValidationError('Page requires a body node with type', path)
   }
   validateNode(body, path, 0)
+  if (page.meta !== undefined && (!page.meta || typeof page.meta !== 'object' || Array.isArray(page.meta))) {
+    throw new ResourceValidationError('Page meta must be an object', path)
+  }
+  const meta = page.meta as Record<string, unknown> | undefined
+  if (meta?.path !== undefined) {
+    if (typeof meta.path !== 'string') throw new ResourceValidationError('Page meta.path must be a string', path)
+    normalizeSitemapPath(meta.path, path)
+  }
   if (page.access) {
     const access = page.access as Record<string, unknown>
     if (access.type !== 'public' && access.type !== 'resource') {
       throw new ResourceValidationError('Invalid page access declaration', path)
     }
-    if (access.type === 'resource' && (typeof access.resource !== 'string' || !access.resource.includes(':'))) {
-      throw new ResourceValidationError('Page resource access requires a resource code', path)
+    if (access.type === 'resource' && (typeof access.resource !== 'string' || !RESOURCE_CODE_PATTERN.test(access.resource))) {
+      throw new ResourceValidationError('Page resource access requires a valid resource code', path)
     }
   }
   return {
+    ...page,
     dsl: '1.0',
     page: { ...header, id: header.id },
     body: body as unknown as PactorNode,
     access: page.access as PactorPage['access'],
     meta: page.meta as Record<string, unknown> | undefined
-  }
+  } as PactorPage
 }
 
 function validateNode(node: Record<string, unknown>, path: string, depth: number): void {
@@ -133,11 +189,16 @@ function validateNode(node: Record<string, unknown>, path: string, depth: number
 
 async function walkYaml(root: string, directory: string, result: string[]): Promise<void> {
   const absolute = assertInside(root, directory)
+  const info = await lstat(absolute)
+  if (info.isSymbolicLink() || !info.isDirectory()) {
+    throw new ResourceValidationError(`Resource directory is not a real directory: ${absolute}`, absolute)
+  }
   let entries
   try {
     entries = await readdir(absolute, { withFileTypes: true })
-  } catch {
-    return
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw error
   }
   for (const entry of entries) {
     const full = join(absolute, entry.name)
@@ -156,15 +217,14 @@ export class PactorResourceLoader {
   private readonly layouts = new Map<string, unknown>()
   private readonly fragments = new Map<string, unknown>()
   private readonly sitemap: SitemapEntry[] = []
-  private readonly modules = new Map<string, { id: string; root: string; pages: string[] }>()
-  private readonly roots: string[] = []
+  private readonly modules = new Map<string, { id: string; pages: string[] }>()
 
   constructor(private readonly options: { allowPagesWithoutSitemap?: boolean } = {}) {}
 
   /** Load pages, sitemap, layouts and fragments from one server resource root. */
   async load(root: string): Promise<void> {
     const absoluteRoot = safeRoot(root)
-    this.roots.push(absoluteRoot)
+    await assertDirectory(absoluteRoot, 'Web resource root')
     const pageDirs = [
       join(absoluteRoot, 'pages'),
       join(absoluteRoot, 'yaml', 'pages'),
@@ -190,26 +250,15 @@ export class PactorResourceLoader {
     ]
     const sitemapFile = sitemapCandidates.find((path) => existsSync(path))
     if (sitemapFile) {
-      const parsed = parseYaml(await readFile(sitemapFile, 'utf8')) as { pages?: unknown[]; entries?: unknown[] }
-      const entries = (parsed.pages ?? parsed.entries ?? []) as Array<Record<string, unknown>>
-      for (const entry of entries) {
-        if (typeof entry.id !== 'string' || typeof entry.path !== 'string') {
-          throw new ResourceValidationError('Sitemap entry requires id and path', sitemapFile)
-        }
-        this.sitemap.push({
-          id: entry.id,
-          path: entry.path,
-          title: typeof entry.title === 'string' ? entry.title : undefined,
-          resource: typeof entry.resource === 'string' ? entry.resource : undefined
-        })
-      }
+      await this.loadSitemapFile(sitemapFile)
     } else if (this.pages.size > 0) {
       for (const page of this.pages.values()) {
-        this.sitemap.push({
-          id: page.page.id,
-          path: typeof page.meta?.path === 'string' ? page.meta.path : `/${page.page.id}`,
-          title: page.page.title
-        })
+        const rawPath = typeof page.meta?.path === 'string' ? page.meta.path : `/${page.page.id}`
+        const path = normalizeSitemapPath(rawPath, page.page.id)
+        if (this.sitemap.some((entry) => entry.id === page.page.id || entry.path === path)) {
+          throw new ResourceValidationError(`Duplicate sitemap entry: ${page.page.id} (${path})`, page.page.id)
+        }
+        this.sitemap.push({ id: page.page.id, path, title: page.page.title })
       }
     }
     if (!this.options.allowPagesWithoutSitemap && this.sitemap.length === 0) {
@@ -219,6 +268,46 @@ export class PactorResourceLoader {
     await this.loadAuxiliary(absoluteRoot, 'fragments', this.fragments)
   }
 
+  private async loadSitemapFile(path: string): Promise<void> {
+    await assertRegularFile(path, 'Sitemap')
+    const parsed = parseYaml(await readFile(path, 'utf8')) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new ResourceValidationError('Sitemap must be an object', path)
+    }
+    const record = parsed as { pages?: unknown; entries?: unknown }
+    const rawEntries = record.pages ?? record.entries ?? []
+    if (!Array.isArray(rawEntries)) throw new ResourceValidationError('Sitemap pages must be an array', path)
+    const entries = rawEntries as Array<Record<string, unknown>>
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        throw new ResourceValidationError('Sitemap entry must be an object', path)
+      }
+      if (typeof entry.id !== 'string' || !PAGE_ID_PATTERN.test(entry.id) || typeof entry.path !== 'string') {
+        throw new ResourceValidationError('Sitemap entry requires a valid id and path', path)
+      }
+      const normalizedPath = normalizeSitemapPath(entry.path, path)
+      if (entry.resource !== undefined && typeof entry.resource !== 'string') {
+        throw new ResourceValidationError('Sitemap resource must be a string', path)
+      }
+      if (entry.title !== undefined && typeof entry.title !== 'string') {
+        throw new ResourceValidationError('Sitemap title must be a string', path)
+      }
+      const resource = entry.resource as string | undefined
+      if (resource !== undefined && !RESOURCE_CODE_PATTERN.test(resource)) {
+        throw new ResourceValidationError(`Invalid sitemap resource code: ${resource}`, path)
+      }
+      if (this.sitemap.some((existing) => existing.id === entry.id || existing.path === normalizedPath)) {
+        throw new ResourceValidationError(`Duplicate sitemap entry: ${entry.id} (${normalizedPath})`, path)
+      }
+      this.sitemap.push({
+        id: entry.id,
+        path: normalizedPath,
+        title: typeof entry.title === 'string' ? entry.title : undefined,
+        resource
+      })
+    }
+  }
+
   private async loadAuxiliary(root: string, name: 'layouts' | 'fragments', target: Map<string, unknown>): Promise<void> {
     const directories = [join(root, name), join(root, 'yaml', name), join(root, 'src', 'server', 'yaml', name)].filter((dir) =>
       existsSync(dir)
@@ -226,10 +315,16 @@ export class PactorResourceLoader {
     for (const directory of directories) {
       const files: string[] = []
       await walkYaml(root, directory, files)
-      for (const file of files) {
+      for (const file of files.sort()) {
         const parsed = parseYaml(await readFile(file, 'utf8')) as unknown
-        const record = parsed as { id?: string }
-        const id = record?.id ?? relative(directory, file).replace(/\.ya?ml$/i, '')
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new ResourceValidationError(`${name} entry must be an object`, file)
+        }
+        const record = parsed as { id?: unknown }
+        if (record.id !== undefined && (typeof record.id !== 'string' || !record.id.trim())) {
+          throw new ResourceValidationError(`${name} id must be a non-empty string`, file)
+        }
+        const id = (record.id as string | undefined) ?? relative(directory, file).replace(/\.ya?ml$/i, '')
         if (target.has(id)) throw new ResourceValidationError(`Duplicate ${name} id: ${id}`, file)
         target.set(id, parsed)
       }
@@ -241,6 +336,7 @@ export class PactorResourceLoader {
   async registerModule(input: { id: string; root: string }): Promise<void> {
     if (this.modules.has(input.id)) throw new ResourceValidationError(`Duplicate module id: ${input.id}`)
     const root = safeRoot(input.root)
+    await assertDirectory(root, 'Pactor module root')
     const pageFiles: string[] = []
     for (const directory of [join(root, 'yaml'), join(root, 'module', 'yaml')]) {
       if (!existsSync(directory)) continue
@@ -253,7 +349,13 @@ export class PactorResourceLoader {
         pageFiles.push(page.page.id)
       }
     }
-    this.modules.set(input.id, { id: input.id, root, pages: pageFiles })
+    const moduleSitemap = [
+      join(root, 'sitemap.yaml'),
+      join(root, 'yaml', 'sitemap.yaml'),
+      join(root, 'module', 'yaml', 'sitemap.yaml')
+    ].find((path) => existsSync(path))
+    if (moduleSitemap) await this.loadSitemapFile(moduleSitemap)
+    this.modules.set(input.id, { id: input.id, pages: pageFiles })
   }
 
   /** Find a loaded page by id. */
@@ -296,8 +398,17 @@ export class PactorResourceLoader {
         const fragment = this.fragments.get(props.id)
         if (!fragment) throw new ResourceValidationError(`Unknown fragment: ${props.id}`, page.page.id)
         if (fragment && typeof fragment === 'object' && 'body' in (fragment as Record<string, unknown>)) {
-          return resolveNode((fragment as { body: PactorNode }).body, depth + 1)
+          const body = (fragment as { body: unknown }).body
+          if (!body || typeof body !== 'object' || typeof (body as { type?: unknown }).type !== 'string') {
+            throw new ResourceValidationError(`Fragment ${props.id} has no valid body node`, page.page.id)
+          }
+          validateNode(body as Record<string, unknown>, page.page.id, 0)
+          return resolveNode(body as PactorNode, depth + 1)
         }
+        if (!fragment || typeof fragment !== 'object' || typeof (fragment as { type?: unknown }).type !== 'string') {
+          throw new ResourceValidationError(`Fragment ${props.id} is not a valid node`, page.page.id)
+        }
+        validateNode(fragment as Record<string, unknown>, page.page.id, 0)
         return resolveNode(fragment as PactorNode, depth + 1)
       }
       return {

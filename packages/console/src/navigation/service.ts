@@ -4,7 +4,8 @@
  * Default entries come from contributions; label/order/enabled overrides survive
  * sync. Visibility is filtered by IAM effective resource codes.
  */
-import { NotFoundError, buildTree, type TreeNode } from '@comlino/base'
+import { randomUUID } from 'node:crypto'
+import { ConflictError, NotFoundError, buildTree, type ExecutionContext, type TreeNode } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { AdminNavigationEntity, PortalNavigationEntity, type NavigationBase } from './entity.js'
@@ -44,29 +45,33 @@ export class NavigationService {
     this.entity = (options.realm === 'admin' ? AdminNavigationEntity : PortalNavigationEntity) as NavEntity
   }
 
-  /** Sync declared navigation; existing custom label/order/enabled overrides survive. */
+  /** Sync declared navigation; existing label/order/enabled overrides survive. */
   async sync(): Promise<{ inserted: number; updated: number }> {
-    return this.options.db.withEntityManager(async (em) => {
+    return this.options.db.transaction(this.systemContext(), async (em) => {
+      const declared = this.options.snapshot.navigation.filter(
+        (entry) => !entry.targets || entry.targets.includes(this.options.realm)
+      )
+      const activeCodes = new Set(declared.map((entry) => entry.code))
+      const entities = new Map<string, AdminNavigationEntity | PortalNavigationEntity>()
       let inserted = 0
       let updated = 0
-      for (const entry of this.options.snapshot.navigation) {
-        if (entry.targets && !entry.targets.includes(this.options.realm)) continue
+      for (const entry of declared) {
         const existing = await em.findOne(this.entity, { applicationId: this.options.applicationId, code: entry.code } as never)
         if (existing) {
           if (!existing.labelOverride) existing.labelKey = entry.labelKey
-          existing.icon = entry.icon ?? existing.icon
-          existing.path = entry.path ?? existing.path
-          existing.pageId = entry.pageId ?? existing.pageId
-          existing.resourceKey = entry.resource ?? existing.resourceKey
-          if (!existing.system || existing.sortOrder === 0) existing.sortOrder = entry.sortOrder ?? existing.sortOrder
+          existing.icon = entry.icon
+          existing.path = entry.path
+          existing.pageId = entry.pageId
+          existing.resourceKey = entry.resource
+          if (existing.system) {
+            existing.sortOrder = entry.sortOrder ?? existing.sortOrder
+            existing.enabled = true
+          }
+          entities.set(entry.code, existing)
           updated++
         } else {
-          const parent = entry.parentCode
-            ? await em.findOne(this.entity, { applicationId: this.options.applicationId, code: entry.parentCode } as never)
-            : undefined
           const entity = em.create(this.entity, {
             applicationId: this.options.applicationId,
-            parentId: parent?.navigationId,
             code: entry.code,
             labelKey: entry.labelKey,
             icon: entry.icon,
@@ -78,8 +83,18 @@ export class NavigationService {
             system: true
           } as never)
           em.persist(entity)
+          entities.set(entry.code, entity)
           inserted++
         }
+      }
+      for (const entry of declared) {
+        const entity = entities.get(entry.code)
+        if (!entity || !entity.system) continue
+        entity.parentId = entry.parentCode ? entities.get(entry.parentCode)?.navigationId : undefined
+      }
+      const all = await em.find(this.entity, { applicationId: this.options.applicationId } as never)
+      for (const row of all) {
+        if (row.system && !activeCodes.has(row.code)) row.enabled = false
       }
       await em.flush()
       return { inserted, updated }
@@ -109,7 +124,7 @@ export class NavigationService {
   }
 
   /** Update presentation/override fields for one navigation entry. */
-  async update(code: string, input: { labelOverride?: string; sortOrder?: number; enabled?: boolean; parentCode?: string }): Promise<void> {
+  async update(code: string, input: { labelOverride?: string; sortOrder?: number; enabled?: boolean; parentCode?: string | null }): Promise<void> {
     await this.options.db.withEntityManager(async (em) => {
       const row = await em.findOne(this.entity, { applicationId: this.options.applicationId, code } as never)
       if (!row) throw new NotFoundError()
@@ -117,16 +132,47 @@ export class NavigationService {
       if (input.sortOrder !== undefined) row.sortOrder = input.sortOrder
       if (input.enabled !== undefined) row.enabled = input.enabled
       if (input.parentCode !== undefined) {
-        if (input.parentCode === null) row.parentId = undefined
-        else {
-          const parent = await em.findOne(this.entity, { applicationId: this.options.applicationId, code: input.parentCode } as never)
+        if (input.parentCode === null) {
+          row.parentId = undefined
+        } else {
+          let parent: AdminNavigationEntity | PortalNavigationEntity | null = await em.findOne(
+            this.entity,
+            { applicationId: this.options.applicationId, code: input.parentCode } as never
+          )
           if (!parent) throw new NotFoundError()
+          const seen = new Set<string>([row.navigationId])
+          while (parent.parentId) {
+            if (seen.has(parent.navigationId)) throw new ConflictError(undefined, { reason: 'navigation parent cycle' })
+            seen.add(parent.navigationId)
+            const next: AdminNavigationEntity | PortalNavigationEntity | null = await em.findOne(
+              this.entity,
+              { navigationId: parent.parentId } as never
+            )
+            if (!next) break
+            parent = next
+          }
+          if (seen.has(parent.navigationId)) throw new ConflictError(undefined, { reason: 'navigation parent cycle' })
           row.parentId = parent.navigationId
         }
       }
       row.system = false
       await em.flush()
     })
+  }
+
+  private systemContext(): ExecutionContext {
+    return {
+      applicationId: this.options.applicationId,
+      realm: this.options.realm,
+      requestId: randomUUID(),
+      traceId: randomUUID(),
+      executionId: randomUUID(),
+      principal: { id: 'system', kind: 'system' },
+      actor: { id: 'system', kind: 'system' },
+      scope: { type: 'system' },
+      locale: 'en-US',
+      timezone: 'UTC'
+    }
   }
 
   private withChildren(node: NavigationNode, byId: Map<string, NavigationNode>): NavigationNode {

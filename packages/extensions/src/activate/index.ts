@@ -38,6 +38,12 @@ export interface ActivationStore {
   save(records: ReadonlyArray<ActivationRecord>): Promise<void>
 }
 
+/** Cross-process lease for activation transitions. */
+export interface ActivationLease {
+  acquire(key: string, ttlMs: number): Promise<boolean>
+  release(key: string): Promise<void>
+}
+
 /** Development/test activation store; production can use a database/health store. */
 export class InMemoryActivationStore implements ActivationStore {
   private records: ActivationRecord[] = []
@@ -65,6 +71,8 @@ export class ActivationManager {
       target: Realm
       store?: ActivationStore
       hooks?: ActivationHooks
+      lease?: ActivationLease
+      leaseTtlMs?: number
       drainTimeoutMs?: number
     }
   ) {}
@@ -91,6 +99,10 @@ export class ActivationManager {
 
   /** Activate one extension after its required dependencies are ACTIVE. */
   async activate(input: { id: string; version: string; dependencies: ReadonlyArray<string> }): Promise<ActivationRecord> {
+    return this.withLease(`activate:${input.id}`, () => this.activateInner(input))
+  }
+
+  private async activateInner(input: { id: string; version: string; dependencies: ReadonlyArray<string> }): Promise<ActivationRecord> {
     for (const dependency of input.dependencies) {
       const record = this.records.get(dependency)
       if (!record || record.state !== 'ACTIVE') {
@@ -99,6 +111,16 @@ export class ActivationManager {
     }
     const existing = this.records.get(input.id)
     if (existing?.state === 'ACTIVE' && existing.version === input.version) return existing
+    if (
+      existing &&
+      existing.version &&
+      existing.version !== input.version &&
+      ['PENDING', 'STARTING', 'ACTIVE', 'DRAINING'].includes(existing.state)
+    ) {
+      throw new Error(
+        `Cannot activate ${input.id}@${input.version}: ${existing.version} is ${existing.state}; deactivate it first`
+      )
+    }
     this.set(input.id, {
       state: 'PENDING',
       version: input.version,
@@ -124,6 +146,13 @@ export class ActivationManager {
 
   /** Disable a target extension; active dependents block unless cascade. */
   async deactivate(id: string, options: { cascade?: boolean; dependents?: ReadonlyArray<string> } = {}): Promise<void> {
+    return this.withLease(`deactivate:${id}`, () => this.deactivateInner(id, options))
+  }
+
+  private async deactivateInner(
+    id: string,
+    options: { cascade?: boolean; dependents?: ReadonlyArray<string> } = {}
+  ): Promise<void> {
     const record = this.records.get(id)
     if (!record || record.state === 'DISABLED') return
     const dependents = (options.dependents ?? []).filter((dependent) => this.records.get(dependent)?.state === 'ACTIVE')
@@ -131,7 +160,7 @@ export class ActivationManager {
       if (!options.cascade) throw new Error(`Cannot disable ${id}: active dependents ${dependents.join(', ')}`)
       for (const dependent of dependents) await this.deactivate(dependent, { cascade: true })
     }
-    this.set(id, { state: 'DRAINING' })
+    this.set(id, { state: 'DRAINING', error: undefined })
     await this.persist()
     try {
       await withTimeout(
@@ -142,8 +171,16 @@ export class ActivationManager {
       this.set(id, { state: 'DISABLED', error: undefined })
       await this.persist()
     } catch (error) {
-      this.set(id, { state: 'FAILED', error: (error as Error).message })
-      await this.persist()
+      // A timeout means the resource may still be draining in the background.
+      // Keep DRAINING so a caller can retry instead of pretending the extension
+      // is safely disabled.
+      if (error instanceof ActivationDrainTimeoutError) {
+        this.set(id, { state: 'DRAINING', error: error.message })
+        await this.persist()
+      } else {
+        this.set(id, { state: 'FAILED', error: (error as Error).message })
+        await this.persist()
+      }
       throw error
     }
   }
@@ -167,6 +204,18 @@ export class ActivationManager {
     await this.persist()
   }
 
+  private async withLease<T>(operation: string, fn: () => Promise<T>): Promise<T> {
+    if (!this.options.lease) return fn()
+    const key = `${this.options.applicationId}:${this.options.target}:${operation}`
+    const acquired = await this.options.lease.acquire(key, this.options.leaseTtlMs ?? 60_000)
+    if (!acquired) throw new Error(`Activation lease is held: ${operation}`)
+    try {
+      return await fn()
+    } finally {
+      await this.options.lease.release(key)
+    }
+  }
+
   private set(id: string, patch: Partial<ActivationRecord>): ActivationRecord {
     const previous = this.records.get(id)
     const record: ActivationRecord = {
@@ -187,13 +236,20 @@ export class ActivationManager {
   }
 }
 
+class ActivationDrainTimeoutError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ActivationDrainTimeoutError'
+  }
+}
+
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined
   try {
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), timeoutMs)
+        timer = setTimeout(() => reject(new ActivationDrainTimeoutError(message)), timeoutMs)
         timer.unref?.()
       })
     ])

@@ -33,13 +33,15 @@ export class ResourceService {
       realm: Realm
       db: DatabaseService
       snapshot: ContributionSnapshot
+      /** Called after a successful catalog sync so authorization caches can refresh. */
+      onSynced?: () => void
     }
   ) {
   }
 
   /** Synchronize resources from the frozen contribution snapshot. */
   async sync(revision = `rev-${Date.now()}`): Promise<{ inserted: number; updated: number; deactivated: number }> {
-    return this.options.db.transaction(this.systemContext(), async (em) => {
+    const result = await this.options.db.transaction(this.systemContext(), async (em) => {
       let inserted = 0
       let updated = 0
       let deactivated = 0
@@ -88,6 +90,8 @@ export class ResourceService {
       await em.flush()
       return { inserted, updated, deactivated }
     })
+    this.options.onSynced?.()
+    return result
   }
 
   /** List the resource catalog for this application/realm. */

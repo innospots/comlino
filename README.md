@@ -9,7 +9,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 ## 当前状态
 
 - TypeScript strict / ESM，目标 Node 24 LTS（已在 Node 22 上验证）。
-- 当前 20 个测试文件、138 个单元/契约/集成测试全部通过。
+- 当前 26 个测试文件，195 个测试通过；MySQL/PostgreSQL 真实数据库测试需要设置环境变量，否则跳过。
 - `pnpm build` 为所有 package 生成 ESM 与 `.d.ts`。
 - SQLite 已完整测试；MySQL/PostgreSQL 适配器和迁移已实现，但需要真实数据库服务在 CI 中验证。
 - Pactor 服务端资源加载、bootstrap/pages/sitemap 协议和页面授权已实现；客户端运行时属于上游锁定适配边界。
@@ -19,7 +19,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 
 ```bash
 pnpm install
-pnpm test          # 138 个测试
+pnpm test          # 195 个通过，2 个数据库方言测试按环境跳过
 pnpm build         # 编译所有 package
 pnpm typecheck     # 类型检查
 ```
@@ -37,6 +37,15 @@ cd examples/admin-portal
 cp .env.example .env       # 生成 base64 密钥并设置强管理员密码
 pnpm dev                   # admin :8081，portal :8082
 ```
+
+## 框架技能
+
+`skills/` 只有一个面向 Agent 的技能 `comlino-check`，用于 Comlino 代码审查、
+完整性/安全检查与回归验证。base/core/service/web/extensions 的规范文档和开发指引都放在
+该技能的 `references/` 中，不单独建立技能。
+
+入口见 [`skills/README.md`](skills/README.md) 和
+[`skills/comlino-check/SKILL.md`](skills/comlino-check/SKILL.md)。
 
 ## 数据库结构
 

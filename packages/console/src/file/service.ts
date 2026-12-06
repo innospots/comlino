@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   AuthorizationError,
+  BusinessError,
   NotFoundError,
   normalizePageQuery,
   scopeKey as scopeKeyOf,
@@ -18,6 +19,7 @@ import {
 import type { DatabaseService } from '@comlino/core/database'
 import type { StorageService } from '@comlino/core/storage'
 import { FileRecord } from './entity.js'
+import { ConsoleCodes } from '../contracts.js'
 
 /** Dependencies and optional size limit for file operations. */
 export interface FileServiceOptions {
@@ -25,7 +27,7 @@ export interface FileServiceOptions {
   realm: 'admin' | 'portal' | 'standalone'
   db: DatabaseService
   storage: StorageService
-  maxBytes?: number
+  maxBytes?: number | (() => number | Promise<number>)
 }
 
 /** Safe file metadata returned to callers. */
@@ -61,10 +63,21 @@ export class FileService {
     const scope = authorization.scope
     const tenantId = 'tenantId' in scope ? scope.tenantId : ''
     const objectKey = `${this.options.applicationId}/${this.options.realm}/${tenantId || 'shared'}/${randomUUID()}`
-    const stored = await this.options.storage.put(source, objectKey, { contentType: meta.mime })
-    if (stored.size > (this.options.maxBytes ?? 512 * 1024 * 1024)) {
+    const limit =
+      typeof this.options.maxBytes === 'function'
+        ? await this.options.maxBytes()
+        : this.options.maxBytes ?? 512 * 1024 * 1024
+    const limited = this.limitSource(source, limit)
+    let stored
+    try {
+      stored = await this.options.storage.put(limited, objectKey, { contentType: meta.mime })
+    } catch (error) {
+      if (/size limit/i.test((error as Error).message)) throw new BusinessError(ConsoleCodes.FILE_TOO_LARGE)
+      throw error
+    }
+    if (stored.size > limit) {
       await this.options.storage.delete(objectKey)
-      throw new AuthorizationError(undefined, { reason: 'file too large' })
+      throw new BusinessError(ConsoleCodes.FILE_TOO_LARGE)
     }
     try {
       const record = await this.options.db.withEntityManager(async (em) => {
@@ -154,6 +167,24 @@ export class FileService {
     )
     if (!record) throw new NotFoundError()
     return record
+  }
+
+  private limitSource(
+    source: Buffer | AsyncIterable<Uint8Array>,
+    limit: number
+  ): Buffer | AsyncIterable<Uint8Array> {
+    if (Buffer.isBuffer(source)) {
+      if (source.length > limit) throw new BusinessError(ConsoleCodes.FILE_TOO_LARGE)
+      return source
+    }
+    return (async function* () {
+      let size = 0
+      for await (const chunk of source) {
+        size += chunk.length
+        if (size > limit) throw new BusinessError(ConsoleCodes.FILE_TOO_LARGE)
+        yield chunk
+      }
+    })()
   }
 
   private authorize(authorization: AuthorizationContext, resource: string): void {

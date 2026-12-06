@@ -61,11 +61,44 @@ describe('contribution registry', () => {
       targets: ['portal'],
       contribute(registrar) {
         registrar.resources([
-          { code: 'crm.customer:list', labelKey: 'crm.customer.list', scope: 'tenant', targets: ['portal'] }
+          { code: 'crm.customer:list', labelKey: 'crm.customer.list', scope: 'tenant', targets: ['admin', 'portal'] }
         ])
       }
     })
     expect(registry.freeze().resources).toHaveLength(0)
+  })
+
+  it('filters settings and dictionaries by their source targets', async () => {
+    const registry = new ContributionRegistry('portal')
+    await registry.collect({
+      extensionId: 'example.admin-only',
+      componentId: 'server',
+      version: '1.0.0',
+      targets: ['admin'],
+      contribute(registrar) {
+        registrar.settings([
+          {
+            namespace: 'example',
+            key: 'adminOnly',
+            type: 'string',
+            defaultValue: 'x',
+            scopes: ['application'],
+            labelKey: 'example.adminOnly'
+          }
+        ])
+        registrar.dictionaries([
+          {
+            namespace: 'example',
+            code: 'adminOnly',
+            labelKey: 'example.adminOnly',
+            items: [{ value: 'x', labelKey: 'example.x' }]
+          }
+        ])
+      }
+    })
+    const snapshot = registry.freeze()
+    expect(snapshot.settings).toHaveLength(0)
+    expect(snapshot.dictionaries).toHaveLength(0)
   })
 
   it('rejects duplicate resources, status codes and entity tables', async () => {
@@ -152,6 +185,72 @@ describe('application lifecycle', () => {
     await app.stop()
     expect(order).toEqual(['base-start', 'consumer-start', 'consumer-stop', 'base-stop'])
     expect(app.phase).toBe('stopped')
+  })
+
+  it('passes component config and exposes the live application phase', async () => {
+    let received: unknown
+    const app = new ComlinoApplication({
+      applicationId: 'test-app',
+      realm: 'portal',
+      target: 'portal',
+      config: config(),
+      coreServices: false,
+      components: [
+        {
+          id: 'configured',
+          config: { mode: 'test' },
+          apply: (_ctx, _runtime, config) => {
+            received = config
+          }
+        }
+      ]
+    })
+    await app.start()
+    expect(received).toEqual({ mode: 'test' })
+    const marker = app.ctx.get('comlino') as { phase: string }
+    expect(marker.phase).toBe('ready')
+    await app.stop()
+    expect(marker.phase).toBe('stopped')
+  })
+
+  it('exposes the secret service through the documented ctx.secrets alias', async () => {
+    const app = new ComlinoApplication({
+      applicationId: 'test-app',
+      realm: 'portal',
+      target: 'portal',
+      config: config(),
+      components: [],
+      core: {
+        security: {
+          staticKey: {
+            keyId: 'test',
+            version: 1,
+            key: Buffer.alloc(32, 1).toString('base64')
+          }
+        }
+      }
+    })
+    await app.start()
+    const security = app.ctx.get('security')
+    expect(security).toBeTruthy()
+    expect(app.ctx.get('secrets')).toBe(security!.secrets)
+    await app.stop()
+  })
+
+  it('accepts a pre-frozen contribution registry', async () => {
+    const registry = new ContributionRegistry('portal')
+    registry.freeze()
+    const app = new ComlinoApplication({
+      applicationId: 'test-app',
+      realm: 'portal',
+      target: 'portal',
+      config: config(),
+      coreServices: false,
+      registry,
+      components: [{ id: 'c', apply: () => undefined }]
+    })
+    await expect(app.start()).resolves.toBeUndefined()
+    await app.stop()
   })
 
   it('rejects unknown injection and dependency cycles before starting', async () => {

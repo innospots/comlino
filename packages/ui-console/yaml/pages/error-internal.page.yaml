@@ -1,0 +1,21 @@
+dsl: '1.0'
+page:
+  id: comlino.error.internal
+  title: Something went wrong
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Something went wrong
+  children:
+    - type: Text
+      props:
+        text: The page could not be loaded. Please try again later.
+    - type: Button
+      props:
+        text: Retry
+        variant: link
+      events:
+        onClick:
+          - action: reload

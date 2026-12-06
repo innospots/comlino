@@ -1,33 +1,148 @@
 # @comlino/admin
 
-## 功能
+`@comlino/admin` 是 **Admin 运营端的应用 preset**。
 
-Admin 运营端 preset：独立运营身份域 + 对 Portal 业务数据的受控运营访问。
+它不是 UI，也不是 Portal 的另一份实现，而是把 Admin 需要的服务组合好：
 
-`createAdminPreset()` 会组装：
+- Admin 身份域：运营人员登录、Session、API Key
+- Admin IAM：运营角色、Grant、Binding
+- 受控运营接口：租户、Portal 用户、Portal 审计
+- 共享 Console 领域：资源、菜单、设置、字典、文件等
+- Pactor Web 运行时
+- Fastify HTTP 服务
 
-- `@comlino/console` 的 Admin 版本领域（`adm_` 用户/角色/凭证/Session/Navigation/Audit）。
-- 共享 `ptl_` tenant/membership/organization/workspace/project 领域服务。
-- Admin 运营服务 `AdminOperationsService`。
-- `apiComponent`、`webComponent`、`httpComponent`。
-- Admin contribution source（资源、导航、页面、设置、字典）。
+一句话：
 
-运营接口：
+> **Admin 是独立运营身份域 + 对 Portal 数据的受控运营视图，不是 Portal 的管理员账号。**
 
-| 方法 | 路径 | 资源 |
-|---|---|---|
-| GET | `/api/operations/tenants` | `operations.tenant:list` |
-| GET | `/api/operations/tenants/:id` | `operations.tenant:read` |
-| POST | `/api/operations/tenants/:id/disable` | `operations.tenant:disable` |
-| GET | `/api/operations/users` | `operations.user:list` |
-| GET | `/api/operations/audit` | `operations.audit:list` |
+---
 
-Admin 不调用 Portal HTTP；数据通过共享 Console 领域服务或共享 Portal 表读取，
-生产环境依靠独立 DB 账号/授权进一步限制。
+## 1. Admin 和 Portal 的关系
 
-## 使用
+```text
+Admin 进程                          Portal 进程
+adm_user / adm_role                 ptl_user / ptl_role
+adm_session / adm_api_key          ptl_session / ptl_api_key
+        │                                  │
+        └──────── 共享物理数据库 ──────────┘
+                           │
+                     ptl_tenant / ptl_*
+```
+
+规则：
+
+- Admin 用户不是 Portal 用户；
+- Admin Token 不能访问 Portal；
+- Portal Token 不能访问 Admin；
+- 两端使用不同 `authKeyRef`；
+- 两端应使用不同数据库账号；
+- Admin 不通过 Portal HTTP 调用数据；
+- Admin 通过共享 Console 领域服务或共享 Portal 表读取数据。
+
+更详细的身份差异见 `@comlino/console` 的 README。
+
+---
+
+## 2. 它包含什么
+
+### 2.1 Console Admin 领域
+
+`createAdminPreset()` 使用：
 
 ```ts
+createConsoleComponents({
+  applicationId,
+  realm: 'admin'
+})
+```
+
+包括：
+
+- Admin 用户、凭证、Session、API Key
+- Admin 角色和 RoleBinding
+- 共享 Tenant、Membership 服务
+- Resource、Navigation、Dictionary、Setting
+- Audit、File
+- `organization` / `workspace` / `project` / `tenantProfile` 需要显式能力启用
+
+### 2.2 Admin 运营服务
+
+`AdminOperationsService`：
+
+- 查看租户列表/详情
+- 停用租户
+- 查看 Portal 用户
+- 查看 Portal 操作审计
+
+它不调用 Portal HTTP API，只使用共享领域服务或 Portal 表。
+
+### 2.3 基础组件
+
+- `apiComponent()`：API Registry
+- `webComponent()`：Pactor 运行时
+- `httpComponent()`：HTTP 监听、认证、授权、校验、Result
+
+`httpComponent` 默认：
+
+- `after: ['web', ...console services, 'operations']`
+- `multipart: true`
+- `authService: 'identity'`
+- `authorizationService: 'iam'`；
+- `auditService: 'audit'`，运营路由审计落 Admin 操作审计表。
+
+### 2.4 实体
+
+`preset.entities`：
+
+```ts
+[
+  ...consoleEntities('admin', capabilities),
+  ...ADMIN_OPERATION_ENTITIES
+]
+```
+
+其中 `ADMIN_OPERATION_ENTITIES` 包含：
+
+- `PortalUserEntity`（`ptl_user`）
+- `PortalOperationLogEntity`（`ptl_operation_log`）
+
+这是为了运营接口读取 Portal 用户和审计，不代表共用身份。
+
+---
+
+## 3. 模块结构
+
+```text
+packages/admin/src/
+  index.ts       Admin preset：Console Admin + operations + web/http
+  operations.ts  AdminOperationsService、运营路由、super role 初始化
+```
+
+### 3.1 `index.ts`
+
+负责：
+
+- 合并 Console Admin 组件；
+- 合并 Admin 运营组件；
+- 添加 API/Web/HTTP；
+- 返回 `components` / `entities` / `source`。
+
+### 3.2 `operations.ts`
+
+负责：
+
+- 运营数据查询/操作；
+- 注册 `/api/operations/*`；
+- `seedAdminSuperRole()`。
+
+---
+
+## 4. 快速开始
+
+### 4.1 `bootstrapApplication`
+
+```ts
+import { bootstrapApplication } from '@comlino/core'
 import { createAdminPreset } from '@comlino/admin'
 
 const preset = createAdminPreset({
@@ -35,57 +150,288 @@ const preset = createAdminPreset({
   listen: true,
   docs: { enabled: true, title: 'Admin API' }
 })
-console.log(preset.components, preset.entities, preset.source)
-```
 
-## 如何挂载
-
-推荐使用 `bootstrapApplication`：
-
-```ts
-import { bootstrapApplication } from '@comlino/core'
-import { createAdminPreset } from '@comlino/admin'
-
-const preset = createAdminPreset({ applicationId: 'example-saas', listen: true })
 const app = await bootstrapApplication({
   root: process.cwd(),
   target: 'admin',
   sources: [preset.source],
   components: preset.components,
   core: {
-    database: { entities: preset.entities, createSchema: false },
+    database: {
+      entities: preset.entities,
+      createSchema: false
+    },
     security: {
-      keyProvider: { type: 'environment', reference: 'COMLINO_MASTER_KEY' },
+      keyProvider: {
+        type: 'environment',
+        reference: 'COMLINO_MASTER_KEY'
+      },
       authKeyRef: 'ADMIN_AUTH_KEY'
     }
   }
 })
 ```
 
-要点：
+### 4.2 手动装配
 
-- Admin 和 Portal 必须使用不同的 `authKeyRef`、Token issuer/audience 和数据库账号。
-- 首次运营账号通过受控 bootstrap 创建，不内置 `admin/admin`。
-- 创建 Admin 超级角色：
+```ts
+import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
+import { ComlinoApplication } from '@comlino/core/runtime'
+import { createAdminPreset } from '@comlino/admin'
+
+const appRoot = process.cwd()
+const config = await loadApplicationConfig({ root: appRoot })
+const preset = createAdminPreset({
+  applicationId: config.application.id,
+  listen: true
+})
+
+const app = new ComlinoApplication({
+  applicationId: config.application.id,
+  realm: 'admin',
+  target: 'admin',
+  config: new ConfigService(config, appRoot),
+  sources: [preset.source],
+  components: preset.components,
+  core: {
+    database: {
+      entities: preset.entities,
+      createSchema: false
+    },
+    security: {
+      keyProvider: {
+        type: 'environment',
+        reference: 'COMLINO_MASTER_KEY'
+      },
+      authKeyRef: 'ADMIN_AUTH_KEY'
+    }
+  }
+})
+
+await app.start()
+```
+
+---
+
+## 5. 首次运营账号
+
+生产环境不要内置 `admin/admin`，也不要自动创建弱密码账号。
+
+推荐流程：
 
 ```ts
 import { seedAdminSuperRole } from '@comlino/admin'
 
+// 通过受控 bootstrap 提供用户
 const identity = app.ctx.get('identity')
-const user = await identity.register({ username: 'operator', password: 'strong-password' })
+const user = await identity.register({
+  username: 'operator',
+  password: 'strong-password'
+})
+
 await seedAdminSuperRole(app.ctx, { userId: user.id })
 ```
 
-- 生产环境 `createSchema` 必须为 false，由独立 `db migrate` 任务执行迁移。
+`seedAdminSuperRole()` 会：
 
-## 示例
+1. 创建或复用 `super-admin` 角色；
+2. 给该角色授予所有 `targets: ['admin']` 的资源；
+3. 把用户以 `subjectType: 'user'`、`scope: 'system'` 绑定到角色。
 
-完整双端示例见 `examples/admin-portal/apps/admin/src/server/main.ts`。
+它 **不会**自动运行；必须由受控 bootstrap/部署任务显式调用。
 
-## 测试
+---
+
+## 6. Admin 运营接口
+
+| 方法 | 路径 | 资源 | Scope |
+|---|---|---|---|
+| GET | `/api/operations/tenants` | `operations.tenant:list` | `system` |
+| GET | `/api/operations/tenants/:id` | `operations.tenant:read` | `system` |
+| POST | `/api/operations/tenants/:id/disable` | `operations.tenant:disable` | `system` |
+| GET | `/api/operations/users` | `operations.user:list` | `system` |
+| GET | `/api/operations/audit` | `operations.audit:list` | `system` |
+
+这些路由：
+
+- 只适用于 Admin realm；
+- 需要 `system` scope；
+- 需要对应的 `operations.*` 资源；
+- 不会通过 Portal HTTP API；
+- 不会把 Portal Token 当成 Admin Token。
+
+### 6.1 数据来源
+
+| 接口 | 数据来源 |
+|---|---|
+| 租户列表/详情 | `TenantService`（共享领域服务） |
+| 停用租户 | `TenantService.disable()` |
+| Portal 用户 | `ptl_user` |
+| Portal 审计 | `ptl_operation_log` |
+
+生产数据库账号需要具备对应的只读/受控权限；不要给 Admin 应用过大的 DB 权限。
+
+---
+
+## 7. 配置项
+
+`createAdminPreset()`：
+
+| 选项 | 默认 | 说明 |
+|---|---|---|
+| `applicationId` | 必填 | 必须和 `config.application.id` 一致 |
+| `listen` | `true` | 是否启动 HTTP 监听 |
+| `docs` | 未开启 | OpenAPI/docs 路由 |
+| `multipart` | `true` | 是否启用文件上传解析 |
+| `csrf` | 未配置 | Cookie 请求的 CSRF 校验器 |
+| `bodyLimit` | HTTP 默认 | 请求体大小限制 |
+| `tenantInitializer` | Console owner initializer | 共享租户初始化 |
+| `capabilities` | Console 默认完整能力 | 裁剪 organization/workspace/project/tenantProfile 等可选模块 |
+
+Admin preset 默认保持 Console 的完整兼容能力集合；需要精简运营端时，可传
+`capabilities: { organization: false, workspace: false, project: false }`，对应组件、
+实体、资源和 HTTP 启动依赖会一起裁剪。
+
+---
+
+## 8. 和扩展一起使用
+
+Admin 也可以加载 target 为 `admin` 的扩展：
+
+```ts
+import { loadDeployment } from '@comlino/extensions'
+
+const deployment = await loadDeployment({
+  root: process.cwd(),
+  target: 'admin',
+  database: config.database?.driver ?? 'sqlite',
+  allowUnsigned: true // 仅开发
+})
+
+const app = new ComlinoApplication({
+  // ...
+  sources: [preset.source, ...deployment.sources],
+  components: [...preset.components, ...deployment.components],
+  core: {
+    database: {
+      entities: preset.entities
+    }
+  }
+})
+```
+
+扩展资源和路由通过 contribution 进入 Admin，不需要修改 `@comlino/admin`。
+
+---
+
+## 9. 如何扩展 Admin
+
+### 9.1 增加运营接口
+
+1. 在 `AdminOperationsService` 增加只读/受控方法；
+2. 在 `registerOperationsEndpoints()` 注册路由；
+3. 声明 `operations.*` 资源；
+4. 使用 `scope: 'system'`；
+5. 加审计/测试。
+
+### 9.2 增加运营组件
+
+```ts
+{
+  id: 'admin.my-operations',
+  provides: ['myOperations'],
+  inject: ['database', 'api'],
+  apply(ctx) {
+    // 初始化服务和路由
+  }
+}
+```
+
+不要直接注册 Fastify 路由；必须通过 `ctx.get('api').register()`。
+
+### 9.3 增加 Admin 资源
+
+在 Console 的 contribution 中声明：
+
+```ts
+registrar.resources([
+  {
+    code: 'operations.report:view',
+    labelKey: 'admin.operations.report.view',
+    scope: 'system',
+    targets: ['admin']
+  }
+])
+```
+
+`seedAdminSuperRole()` 会把它授予 super-admin。
+
+---
+
+## 10. 安全设计
+
+- Admin/Portal 使用不同 realm；
+- 不同 Auth Key、Token issuer/audience；
+- 不同数据库账号；
+- Admin 不打开 Portal HTTP；
+- 所有运营接口要求 `scope: 'system'`；
+- 运营资源使用 `operations.*`；
+- 不自动创建默认弱密码管理员；
+- 生产禁用 `createSchema`；
+- 数据库账号只授予必要的 Portal 表/列权限；
+- 运营操作必须审计；
+- 多进程不共享 Session、Token 或内存连接池。
+
+---
+
+## 11. 测试
 
 ```bash
 pnpm vitest run tests/admin.test.ts
 ```
 
-覆盖 Admin preset 启动、运营账号 bootstrap、`operations.*` 接口和未认证拒绝。
+覆盖：
+
+- Admin preset 启动；
+- Console capability 裁剪；
+- 运营账号注册；
+- `seedAdminSuperRole()`；
+- 未认证拒绝；
+- `/api/operations/tenants`；
+- `/api/operations/users`。
+
+---
+
+## 12. 当前边界
+
+1. Admin 不是 Portal 的管理员账号，也不是 Portal 的 UI。
+2. Admin 和 Portal 应作为独立进程部署。
+3. Admin 不使用 Portal HTTP API。
+4. `seedAdminSuperRole()` 不会自动执行。
+5. 运营接口读取 Portal 表，需要生产 DB 授权配合，应用层授权不能替代 DB 权限。
+6. 生产不能开启 `createSchema`。
+7. 未实现 Admin 专用的邀请/审批工作流；运营账号由受控 bootstrap 管理。
+
+---
+
+## 13. 常见问题
+
+### “Admin 用户能直接登录 Portal 吗？”
+
+不能。Admin 和 Portal 是两套身份表、Session 和 Auth Key。
+
+### “Admin 能通过 Portal API 管理数据吗？”
+
+不依赖。Admin 通过共享 Console 服务和共享表访问，不调用 Portal HTTP。
+
+### “Admin 能看到 Portal 用户吗？”
+
+可以，通过 `/api/operations/users`，但需要 `operations.user:list` 和 system scope。
+
+### “Admin 能删除 Portal 数据吗？”
+
+当前运营接口只提供查询和停用租户，不提供删除业务数据。
+
+### “为什么 Admin 需要 Portal 实体？”
+
+为了运营视图读取 `ptl_user` 和 `ptl_operation_log`；这不代表两端共享身份域。

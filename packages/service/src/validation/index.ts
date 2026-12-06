@@ -32,7 +32,7 @@ function pathOf(instancePath: string): string {
 
 /** Validate data against a JSON Schema and map Ajv errors to stable details. */
 export function validateSchema<T>(schema: unknown, data: unknown, field = 'body'): ValidationResult<T> {
-  if (!schema) return { valid: true, value: data as T }
+  if (schema === undefined || schema === null) return { valid: true, value: data as T }
   const validate = compileCached(schema) as ((value: unknown) => boolean) & {
     errors?: Array<{ instancePath?: string; keyword?: string; message?: string }>
   }
@@ -71,9 +71,9 @@ function compileCached(schema: unknown): (data: unknown) => boolean {
   if (schema && typeof schema === 'object') {
     const existing = compiled.get(schema as object)
     if (existing) return existing
-    const validate = ajv.compile(schema)
+    const validate = compileSchema(schema)
     compiled.set(schema as object, validate)
     return validate
   }
-  return ajv.compile(schema)
+  return compileSchema(schema)
 }

@@ -94,7 +94,7 @@ Core 不包含业务领域；Console/Admin/Portal 通过 Cordis 服务和贡献�
 | `security/crypto.ts` | AES-256-GCM、AAD、密钥版本/轮换、keyed digest | `CryptoService`、`KeyProvider`、`StaticKeyProvider`、`EnvironmentKeyProvider`、`KeyMaterial`、`CipherEnvelope`、`AadParts`、`encodeAad()` |
 | `security/password.ts` | Argon2id 哈希/验证/rehash 检测 | `PasswordHasher`、`PasswordHash`、`PasswordHashOptions` |
 | `security/tokens.ts` | 会话/API token 摘要、内部 HMAC token | `TokenService`、`TokenPair`、`TokenPayload` |
-| `security/secrets.ts` | 按 purpose/scope 授权的 Secret 存储与回调解密 | `SecretService`、`InMemorySecretStore`、`SecretStore`、`SecretRecord`、`SecretScope`、`StoreSecretInput`、`UseSecretContext`、`SecretMetadata`、`SecretAuditEvent`、`secretScopeFromExecutionContext()` |
+| `security/secrets.ts` | 按 purpose/scope 授权的 Secret 存储与回调解密 | `SecretService`、`InMemorySecretStore`、`SecretStore`、`SecretRecord`、`SecretScope`、`StoreSecretInput`、`UseSecretContext`、`SecretMetadataContext`、`SecretMetadata`、`SecretAuditEvent`、`secretScopeFromExecutionContext()` |
 | `security/masking.ts` | 邮箱/手机/通用脱敏、递归字段策略、Secret redaction | `maskEmail()`、`maskPhone()`、`maskGeneric()`、`maskValue()`、`applyFieldPolicy()`、`redactSecrets()`、`MaskingType` |
 | `security/index.ts` | 安全能力聚合服务与公共入口 | `SecurityService`、`SecurityOptions` + 上述安全导出 |
 

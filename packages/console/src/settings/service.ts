@@ -51,6 +51,7 @@ export class SettingsService {
     const rows = await this.options.db.withEntityManager((em) =>
       em.find(SettingEntity, {
         applicationId: this.options.applicationId,
+        realm: this.options.realm,
         scopeKey: { $in: scopes }
       } as never)
     )
@@ -90,6 +91,15 @@ export class SettingsService {
     value: unknown
     actor: AuthorizationContext
   }): Promise<void> {
+    if (input.scopeKey !== 'app' && input.scopeKey !== 'tenant' && input.scopeKey !== 'user') {
+      throw new ValidationError([{ field: 'scope', code: 'INVALID', message: 'invalid setting scope' }], CommonCodes.INVALID_ARGUMENT)
+    }
+    if (input.scopeKey === 'tenant' && !input.tenantId) {
+      throw new ValidationError([{ field: 'tenantId', code: 'REQUIRED', message: 'tenantId is required' }], CommonCodes.INVALID_ARGUMENT)
+    }
+    if (input.scopeKey === 'user' && !input.userId) {
+      throw new ValidationError([{ field: 'userId', code: 'REQUIRED', message: 'userId is required' }], CommonCodes.INVALID_ARGUMENT)
+    }
     const definition = this.definition(input.key)
     if (!definition) throw new ValidationError([{ field: 'key', code: 'UNKNOWN', message: 'unknown setting' }], CommonCodes.INVALID_ARGUMENT)
     if (definition.securityFloor && input.scopeKey !== 'app') {
@@ -97,6 +107,13 @@ export class SettingsService {
     }
     if (definition.secret) {
       throw new ConflictError(undefined, { reason: 'secret settings require the secret service' })
+    }
+    const scopeType = input.scopeKey === 'app' ? 'application' : input.scopeKey
+    if (!definition.scopes.includes(scopeType)) {
+      throw new ValidationError(
+        [{ field: 'scope', code: 'NOT_ALLOWED', message: `scope ${scopeType} is not allowed` }],
+        CommonCodes.INVALID_ARGUMENT
+      )
     }
     const expectedType = definition.type
     if (expectedType === 'number' && typeof input.value !== 'number') {
@@ -121,12 +138,10 @@ export class SettingsService {
         : input.scopeKey === 'tenant'
           ? `tenant:${input.tenantId}`
           : `user:${input.userId}`
-    if (input.scopeKey !== 'app' && (scopeKey.endsWith('undefined') || !input.tenantId && !input.userId)) {
-      throw new ValidationError([{ field: 'scope', code: 'REQUIRED', message: 'scope id required' }], CommonCodes.INVALID_ARGUMENT)
-    }
     await this.options.db.withEntityManager(async (em) => {
       const existing = await em.findOne(SettingEntity, {
         applicationId: this.options.applicationId,
+        realm: this.options.realm,
         scopeKey,
         key: input.key
       } as never)

@@ -202,6 +202,7 @@ export class ContributionRegistry {
   private readonly navigationList: Owned<NavigationContribution>[] = []
   private readonly pageList: Owned<PageContribution>[] = []
   private frozen = false
+  private frozenSnapshot?: ContributionSnapshot
   private readonly owners = new Map<string, ContributionOwner>()
 
   constructor(readonly target: Realm) {}
@@ -260,36 +261,47 @@ export class ContributionRegistry {
   }
 
   /** @internal */
-  addResource(owner: ContributionOwner, resource: ResourceDefinition): void {
+  addResource(owner: ContributionOwner, resource: ResourceDefinition, sourceTargets?: ReadonlyArray<Realm>): void {
     if (!RESOURCE_CODE.test(resource.code)) throw new Error(`Invalid resource code: ${resource.code}`)
     if (!resource.labelKey) throw new Error(`Resource ${resource.code} requires a labelKey`)
     if (resource.targets.length === 0) throw new Error(`Resource ${resource.code} must declare targets`)
+    const effectiveTargets = sourceTargets
+      ? resource.targets.filter((target) => sourceTargets.includes(target))
+      : [...resource.targets]
+    if (effectiveTargets.length === 0) return
+    const effective: ResourceDefinition = { ...resource, targets: effectiveTargets }
     const conflict = this.resourceList.find(
-      (entry) => entry.value.code === resource.code && this.intersects(entry.value.targets, resource.targets)
+      (entry) => entry.value.code === resource.code && this.intersects(entry.value.targets, effectiveTargets)
     )
     if (conflict) {
       throw new Error(`Duplicate resource ${resource.code} from ${conflict.owner.extensionId}`)
     }
-    this.resourceList.push({ value: resource, owner })
+    this.resourceList.push({ value: effective, owner })
   }
 
   /** @internal */
-  addSetting(owner: ContributionOwner, setting: SettingDefinition): void {
+  addSetting(owner: ContributionOwner, setting: SettingDefinition, targets?: ReadonlyArray<Realm>): void {
     if (!setting.namespace || !setting.key) throw new Error('Setting namespace and key are required')
     if (setting.scopes.length === 0) throw new Error(`Setting ${setting.namespace}.${setting.key} requires scopes`)
     if (setting.secret && setting.type !== 'string') throw new Error('Secret settings must be strings (references)')
     const conflict = this.settingList.find(
-      (entry) => entry.value.namespace === setting.namespace && entry.value.key === setting.key
+      (entry) =>
+        entry.value.namespace === setting.namespace &&
+        entry.value.key === setting.key &&
+        this.targetsOverlap(entry.targets, targets)
     )
     if (conflict) throw new Error(`Duplicate setting ${setting.namespace}.${setting.key}`)
-    this.settingList.push({ value: setting, owner })
+    this.settingList.push({ value: setting, owner, targets })
   }
 
   /** @internal */
-  addDictionary(owner: ContributionOwner, dictionary: DictionaryDefinition): void {
+  addDictionary(owner: ContributionOwner, dictionary: DictionaryDefinition, targets?: ReadonlyArray<Realm>): void {
     if (!dictionary.namespace || !dictionary.code) throw new Error('Dictionary namespace and code are required')
     const conflict = this.dictionaryList.find(
-      (entry) => entry.value.namespace === dictionary.namespace && entry.value.code === dictionary.code
+      (entry) =>
+        entry.value.namespace === dictionary.namespace &&
+        entry.value.code === dictionary.code &&
+        this.targetsOverlap(entry.targets, targets)
     )
     if (conflict) throw new Error(`Duplicate dictionary ${dictionary.namespace}.${dictionary.code}`)
     const values = new Set<string>()
@@ -297,7 +309,7 @@ export class ContributionRegistry {
       if (values.has(item.value)) throw new Error(`Duplicate dictionary item ${dictionary.code}.${item.value}`)
       values.add(item.value)
     }
-    this.dictionaryList.push({ value: dictionary, owner })
+    this.dictionaryList.push({ value: dictionary, owner, targets })
   }
 
   /** @internal */
@@ -359,7 +371,7 @@ export class ContributionRegistry {
     }
     const navigation = resolveOverrides(this.navigationList, (value) => value.code, (value) => value.override === true)
     const pages = resolveOverrides(this.pageList, (value) => value.id, (value) => value.override === true)
-    return freeze({
+    this.frozenSnapshot = freeze({
       entities: this.entities.filter((entry) => matches(entry.targets)).map((entry) => ({ ...entry.value, owner: entry.owner })),
       migrations: this.migrations.filter((entry) => matches(entry.targets)).map((entry) => ({ ...entry.value, owner: entry.owner })),
       statusCodes: this.statusList.filter((entry) => matches(entry.targets)).map((entry) => ({ status: entry.status, owner: entry.owner })),
@@ -375,10 +387,16 @@ export class ContributionRegistry {
       navigation: navigation.map((entry) => ({ ...entry.value, owner: entry.owner })),
       pages: pages.map((entry) => ({ ...entry.value, owner: entry.owner }))
     })
+    return this.frozenSnapshot
   }
 
   get isFrozen(): boolean {
     return this.frozen
+  }
+
+  /** Frozen snapshot after collection; undefined before `freeze()`. */
+  get snapshot(): ContributionSnapshot | undefined {
+    return this.frozenSnapshot
   }
 
   ownerList(): ContributionOwner[] {
@@ -441,13 +459,13 @@ class SourceRegistrar implements ContributionRegistrar {
     }
   }
   resources(definitions: ReadonlyArray<ResourceDefinition>): void {
-    for (const resource of definitions) this.registry.addResource(this.owner, resource)
+    for (const resource of definitions) this.registry.addResource(this.owner, resource, this.targets)
   }
   settings(definitions: ReadonlyArray<SettingDefinition>): void {
-    for (const setting of definitions) this.registry.addSetting(this.owner, setting)
+    for (const setting of definitions) this.registry.addSetting(this.owner, setting, this.targets)
   }
   dictionaries(definitions: ReadonlyArray<DictionaryDefinition>): void {
-    for (const dictionary of definitions) this.registry.addDictionary(this.owner, dictionary)
+    for (const dictionary of definitions) this.registry.addDictionary(this.owner, dictionary, this.targets)
   }
   modules(references: ReadonlyArray<ModuleContribution>): void {
     for (const module of references) this.registry.addModule(this.owner, module)

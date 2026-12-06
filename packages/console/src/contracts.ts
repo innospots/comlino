@@ -46,6 +46,8 @@ export const CONSOLE_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'
   { code: 'tenant.tenant:read', labelKey: 'console.resource.tenant.read', scope: 'tenant', targets: ['admin', 'portal'] },
   { code: 'tenant.tenant:disable', labelKey: 'console.resource.tenant.disable', scope: 'tenant', targets: ['admin'] },
   { code: 'tenant.tenant:transfer', labelKey: 'console.resource.tenant.transfer', scope: 'tenant', targets: ['portal'] },
+  { code: 'tenant.profile:read', labelKey: 'console.resource.tenant.profile.read', scope: 'tenant', targets: ['admin', 'portal'] },
+  { code: 'tenant.profile:update', labelKey: 'console.resource.tenant.profile.update', scope: 'tenant', targets: ['admin', 'portal'] },
   { code: 'tenant.membership:list', labelKey: 'console.resource.membership.list', scope: 'tenant', targets: ['admin', 'portal'] },
   { code: 'tenant.membership:invite', labelKey: 'console.resource.membership.invite', scope: 'tenant', targets: ['portal'] },
   { code: 'tenant.membership:remove', labelKey: 'console.resource.membership.remove', scope: 'tenant', targets: ['portal'] },
@@ -128,12 +130,11 @@ export const CONSOLE_DICTIONARIES: ReadonlyArray<DictionaryDefinition> = [
 /** Default Console navigation entries. */
 export const CONSOLE_NAVIGATION: ReadonlyArray<NavigationContribution> = [
   { code: 'console.home', labelKey: 'console.nav.home', path: '/', pageId: 'console.home', resource: 'console.home:read', sortOrder: 0 },
-  { code: 'console.iam', labelKey: 'console.nav.iam', path: '/iam', resource: 'iam.role:list', sortOrder: 10 },
-  { code: 'console.tenants', labelKey: 'console.nav.tenants', path: '/tenants', resource: 'tenant.tenant:list', sortOrder: 20 },
-  { code: 'console.audit', labelKey: 'console.nav.audit', path: '/audit', resource: 'audit.operation:list', sortOrder: 30 },
-  { code: 'console.files', labelKey: 'console.nav.files', path: '/files', resource: 'cm.file:list', sortOrder: 40 },
-  { code: 'console.settings', labelKey: 'console.nav.settings', path: '/settings', resource: 'system.setting:list', sortOrder: 50 },
-  { code: 'console.dictionaries', labelKey: 'console.nav.dictionaries', path: '/dictionaries', resource: 'system.dictionary:list', sortOrder: 60 }
+  { code: 'console.iam', labelKey: 'console.nav.iam', path: '/iam', pageId: 'comlino.console.iam', resource: 'iam.role:list', sortOrder: 10 },
+  { code: 'console.tenants', labelKey: 'console.nav.tenants', path: '/tenants', pageId: 'comlino.console.tenants', resource: 'tenant.tenant:list', sortOrder: 20 },
+  { code: 'console.audit', labelKey: 'console.nav.audit', path: '/audit', pageId: 'comlino.console.audit', resource: 'audit.operation:list', sortOrder: 30 },
+  { code: 'console.settings', labelKey: 'console.nav.settings', path: '/settings', pageId: 'comlino.console.settings', resource: 'system.setting:list', sortOrder: 50 },
+  { code: 'console.dictionaries', labelKey: 'console.nav.dictionaries', path: '/dictionaries', pageId: 'comlino.console.dictionaries', resource: 'system.dictionary:list', sortOrder: 60 }
 ]
 
 /** Console-owned status/navigation message catalogs. */
@@ -148,7 +149,6 @@ export const CONSOLE_MESSAGES: Record<string, Record<string, string>> = {
     'console.nav.iam': '角色与权限',
     'console.nav.tenants': '租户',
     'console.nav.audit': '审计',
-    'console.nav.files': '文件',
     'console.nav.settings': '设置',
     'console.nav.dictionaries': '字典'
   },
@@ -162,7 +162,6 @@ export const CONSOLE_MESSAGES: Record<string, Record<string, string>> = {
     'console.nav.iam': 'Roles & permissions',
     'console.nav.tenants': 'Tenants',
     'console.nav.audit': 'Audit',
-    'console.nav.files': 'Files',
     'console.nav.settings': 'Settings',
     'console.nav.dictionaries': 'Dictionaries'
   }

@@ -11,7 +11,7 @@ import { resolve } from 'node:path'
 import semver from 'semver'
 import type { Realm } from '@comlino/base'
 import { validateExtensionDirectory, loadManifest, type ExtensionManifest } from '../manifest/index.js'
-import { ArtifactStore, type InstalledArtifact, type ArtifactSignature } from '../store/index.js'
+import { ArtifactStore, type ArtifactSource, type InstalledArtifact, type ArtifactSignature } from '../store/index.js'
 import { extractArchive } from '../source/archive.js'
 import { reverseDependencies, resolveExtensions } from '../resolve/index.js'
 import {
@@ -105,7 +105,7 @@ export class ExtensionInstaller {
   /** Validate and commit a local directory without enabling it. */
   async installDirectory(
     directory: string,
-    source: { type: 'local' | 'git' | 'npm' | 'zip' | 'tgz'; uri: string; commit?: string; signature?: ArtifactSignature; expectedDigest?: string } = {
+    source: ArtifactSource & { signature?: ArtifactSignature; expectedDigest?: string } = {
       type: 'local',
       uri: directory
     }
@@ -125,7 +125,13 @@ export class ExtensionInstaller {
     try {
       const artifact = await this.options.store.commit(staging, validation.manifest, {
         expectedDigest: source.expectedDigest,
-        signature: source.signature
+        signature: source.signature,
+        source: {
+          type: source.type,
+          uri: source.uri,
+          ...(source.commit ? { commit: source.commit } : {}),
+          ...(source.integrity ? { integrity: source.integrity } : {})
+        }
       })
       const operation = this.operations.add({
         type: 'INSTALL',
@@ -150,13 +156,19 @@ export class ExtensionInstaller {
   }
 
   /** Safely extract and install a ZIP/TGZ artifact. */
-  async installArchive(path: string, signature?: ArtifactSignature): Promise<InstallResult> {
+  async installArchive(
+    path: string,
+    signature?: ArtifactSignature,
+    source?: ArtifactSource
+  ): Promise<InstallResult> {
     const staging = await this.options.store.stage()
     try {
       const root = await extractArchive(path, staging)
       return await this.installDirectory(root, {
-        type: /\.zip$/i.test(path) ? 'zip' : 'tgz',
-        uri: path,
+        type: source?.type ?? (/\.zip$/i.test(path) ? 'zip' : 'tgz'),
+        uri: source?.uri ?? path,
+        ...(source?.commit ? { commit: source.commit } : {}),
+        ...(source?.integrity ? { integrity: source.integrity } : {}),
         signature
       })
     } finally {
@@ -187,7 +199,7 @@ export class ExtensionInstaller {
     const staging = await this.options.store.stage()
     try {
       const { archive } = await fetchNpmSource(spec, staging, { registry: options.registry })
-      return await this.installArchive(archive)
+      return await this.installArchive(archive, undefined, { type: 'npm', uri: spec })
     } finally {
       const { rm } = await import('node:fs/promises')
       await rm(staging, { recursive: true, force: true }).catch(() => undefined)
@@ -256,7 +268,24 @@ export class ExtensionInstaller {
   async apply(plan: ExtensionPlan): Promise<{ revision: string; actions: number }> {
     validatePlan(plan)
     if (plan.target !== this.options.framework.target) throw new Error('Plan target does not match the application target')
-    const artifacts = await this.options.store.list()
+    if (plan.nextLock.revision !== plan.revision) throw new Error('Plan revision does not match its next lock')
+    const [desired, currentLock, artifacts] = await Promise.all([
+      loadDesiredState(this.options.desiredPath),
+      loadLock(this.options.lockPath),
+      this.options.store.list()
+    ])
+    // Recompute the lock from current desired state and installed artifacts.
+    // The reviewed plan is an input, not an authority to write arbitrary lock
+    // entries or digests.
+    const expected = createPlan({
+      desired,
+      artifacts,
+      lock: currentLock,
+      framework: this.options.framework
+    })
+    if (JSON.stringify(plan.nextLock) !== JSON.stringify(expected.nextLock)) {
+      throw new Error('Plan lock does not match the current desired state and installed artifacts')
+    }
     for (const action of plan.actions) {
       if (!['INSTALL', 'UPGRADE', 'REPLACE', 'ENABLE'].includes(action.type)) continue
       const artifact = artifacts.find((entry) => entry.id === action.id && entry.version === action.toVersion)

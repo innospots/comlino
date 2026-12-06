@@ -1,12 +1,52 @@
 dsl: '1.0'
 page:
   id: comlino.admin.operations
-  title: Operations
+  title: 运营管理
+access:
+  type: resource
+  resource: operations.tenant:list
 body:
   type: Page
-  props:
-    title: Operations
   children:
-    - type: Table
+    - type: Breadcrumb
       props:
-        dataSource: /api/operations/tenants
+        items:
+          - label: 运营管理
+    - type: Typography
+      props:
+        variant: h3
+        text: 运营管理
+    - type: Typography
+      props:
+        variant: muted
+        text: 查看平台租户、Portal 用户和操作审计。
+    - type: Flex
+      props:
+        gap: small
+        className: mt-4
+      children:
+        - type: Button
+          props:
+            text: 租户管理
+            variant: primary
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /admin/tenants
+        - type: Button
+          props:
+            text: Portal 用户
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /admin/users
+        - type: Button
+          props:
+            text: 操作审计
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /admin/audit

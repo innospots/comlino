@@ -66,6 +66,9 @@ export class PortalUserEntity extends UserBase {
 @Entity({ abstract: true })
 /** Shared password credential columns. */
 export abstract class CredentialBase extends BaseEntity {
+  @Property({ type: 'string', length: 64 })
+  applicationId!: string
+
   @Property({ type: 'string', length: 32 })
   @Index()
   userId!: string
@@ -90,7 +93,7 @@ export abstract class CredentialBase extends BaseEntity {
 }
 
 @Entity({ tableName: 'adm_credential' })
-@Unique({ properties: ['type', 'identifier'] })
+@Unique({ properties: ['applicationId', 'type', 'identifier'] })
 /** Admin password credential table. */
 export class AdminCredentialEntity extends CredentialBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
@@ -103,7 +106,7 @@ export class AdminCredentialEntity extends CredentialBase {
 }
 
 @Entity({ tableName: 'ptl_credential' })
-@Unique({ properties: ['type', 'identifier'] })
+@Unique({ properties: ['applicationId', 'type', 'identifier'] })
 /** Portal password credential table. */
 export class PortalCredentialEntity extends CredentialBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
@@ -188,9 +191,6 @@ export abstract class ApiKeyBase extends BaseEntity {
 
   @Property({ type: 'string', length: 16 })
   prefix!: string
-
-  @Property({ type: 'json', nullable: true })
-  scopes?: string[]
 
   @Property({ type: 'datetime', nullable: true })
   expiresAt?: Date

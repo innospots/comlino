@@ -33,7 +33,8 @@ export interface ComlinoComponentDefinition {
   priority?: number
   apply: (
     ctx: Context,
-    runtime: { applicationId: string; realm: Realm; target: Realm }
+    runtime: { applicationId: string; realm: Realm; target: Realm },
+    config?: unknown
   ) => void | (() => void | Promise<void>) | Promise<void | (() => void | Promise<void>)>
 }
 
@@ -56,6 +57,24 @@ export interface CoreComponentOptions {
  * installed when their configuration/service is present. */
 export function createCoreComponents(options: CoreComponentOptions, snapshot: ContributionSnapshot): ComlinoComponentDefinition[] {
   const { config } = options
+  const configuredSecurity = config.config.security
+  const securityOptions =
+    options.security ??
+    (configuredSecurity?.keyProvider.type === 'environment'
+      ? {
+          keyProvider: {
+            type: 'environment' as const,
+            reference: configuredSecurity.keyProvider.reference
+          },
+          authKeyRef: configuredSecurity.authKeyRef
+        }
+      : undefined)
+  if (!securityOptions && configuredSecurity) {
+    throw new Error(
+      `Configured security.keyProvider type "${configuredSecurity.keyProvider.type}" ` +
+        'is not wired yet; pass core.security with an explicit provider'
+    )
+  }
   const components: ComlinoComponentDefinition[] = [
     {
       id: 'core.logging',
@@ -80,7 +99,8 @@ export function createCoreComponents(options: CoreComponentOptions, snapshot: Co
         const supported = options.supportedLocales ?? [config.config.application.defaultLocale, 'en-US']
         const i18n = new I18nService(ctx, {
           defaultLocale: config.config.application.defaultLocale,
-          supportedLocales: [...new Set(supported)]
+          supportedLocales: [...new Set(supported)],
+          timezone: config.config.application.timezone
         })
         for (const [locale, messages] of Object.entries(defaultMessages)) {
           if (!i18n.has(Object.keys(messages)[0] ?? '', locale)) {
@@ -105,13 +125,15 @@ export function createCoreComponents(options: CoreComponentOptions, snapshot: Co
     },
     {
       id: 'core.security',
-      provides: ['security'],
+      provides: ['security', 'secrets'],
       inject: ['config'],
       apply(ctx) {
-        if (!options.security) {
+        if (!securityOptions) {
           throw new Error('Security configuration is required to start the security component')
         }
-        new SecurityService(ctx, options.security)
+        const security = new SecurityService(ctx, securityOptions)
+        const disposeSecrets = ctx.provide('secrets', security.secrets)
+        return () => disposeSecrets()
       }
     },
     {

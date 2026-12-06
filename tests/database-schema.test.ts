@@ -14,7 +14,7 @@ beforeAll(async () => {
       connection: { filename: ':memory:' },
       options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
     },
-    entities: consoleEntities('portal') as never,
+    entities: consoleEntities('portal', { tenantProfile: true }) as never,
     memory: true
   })
 })
@@ -38,7 +38,7 @@ describe('database schema artifacts', () => {
     expect(names).toContain('ptl_user')
     expect(names).toContain('ptl_tenant')
     expect(names).toContain('cm_extension_migration')
-    expect(names).toHaveLength(34)
+    expect(names).toHaveLength(35)
   })
 
   it('executes the SQLite seed DML idempotently', async () => {
@@ -60,9 +60,12 @@ describe('database schema artifacts', () => {
     for (const dialect of ['mysql', 'postgresql']) {
       const ddl = await readFile(join(schemaRoot, dialect, 'ddl', '001_console_schema.sql'), 'utf8')
       const tables = [...ddl.matchAll(/^create table [`"]([^`"]+)[`"]/gm)].map((match) => match[1]!)
-      expect(tables).toHaveLength(33)
+      expect(tables).toHaveLength(34)
       const indexes = [...ddl.matchAll(/^create (?:unique )?index [`"]([^`"]+)[`"]/gm)].map((match) => match[1]!)
-      expect(indexes).toHaveLength(78)
+      expect(indexes).toHaveLength(80)
+      expect(indexes).toContain('adm_credential_application_id_type_identifier_unique')
+      expect(indexes).toContain('ptl_credential_application_id_type_identifier_unique')
+      expect(indexes).toContain('cm_setting_application_id_realm_scope_key_key_unique')
       const max = dialect === 'mysql' ? 64 : 63
       expect(Math.max(...indexes.map((name) => name.length))).toBeLessThanOrEqual(max)
       expect(new Set(indexes).size).toBe(indexes.length)

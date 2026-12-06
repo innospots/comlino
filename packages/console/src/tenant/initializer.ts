@@ -85,6 +85,44 @@ export function createOwnerInitializer(
           } as never)
         )
       }
+    },
+    transferOwner: async (em, input) => {
+      const role = await em.findOne(PortalRoleEntity, {
+        applicationId,
+        tenantId: input.tenantId,
+        code: 'owner'
+      } as never)
+      if (!role) throw new Error('Owner role is missing')
+      if (input.oldOwnerMembershipId) {
+        const previous = await em.findOne(PortalRoleBindingEntity, {
+          applicationId,
+          roleId: role.roleId,
+          subjectType: 'membership',
+          subjectId: input.oldOwnerMembershipId
+        } as never)
+        if (previous) previous.status = 'REVOKED'
+      }
+      const binding = await em.findOne(PortalRoleBindingEntity, {
+        applicationId,
+        roleId: role.roleId,
+        subjectType: 'membership',
+        subjectId: input.newOwnerMembershipId
+      } as never)
+      if (binding) {
+        binding.status = 'ACTIVE'
+      } else {
+        em.persist(
+          em.create(PortalRoleBindingEntity, {
+            applicationId,
+            roleId: role.roleId,
+            subjectType: 'membership',
+            subjectId: input.newOwnerMembershipId,
+            scopeType: 'tenant',
+            tenantId: input.tenantId,
+            status: 'ACTIVE'
+          } as never)
+        )
+      }
     }
   }
 }

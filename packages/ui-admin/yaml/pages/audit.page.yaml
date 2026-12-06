@@ -1,0 +1,135 @@
+dsl: '1.0'
+page:
+  id: comlino.admin.audit
+  title: Portal 操作审计
+access:
+  type: resource
+  resource: operations.audit:list
+state:
+  tenantId: ""
+  actorId: ""
+  action: ""
+  success: ""
+  pageNo: 1
+  pageSize: 20
+dataSources:
+  audit:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/operations/audit
+      params:
+        tenantId: ${state.tenantId}
+        actorId: ${state.actorId}
+        action: ${state.action}
+        success: ${state.success}
+        page: ${state.pageNo}
+        pageSize: ${state.pageSize}
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 运营管理
+          - label: Portal 操作审计
+    - type: Typography
+      props:
+        variant: h3
+        text: Portal 操作审计
+    - type: Card
+      children:
+        - type: Form
+          props:
+            name: auditSearch
+            layout: inline
+            initialValues:
+              tenantId: ${state.tenantId}
+              actorId: ${state.actorId}
+              action: ${state.action}
+          events:
+            onSubmit:
+              - action: setState
+                params:
+                  tenantId: ${event.tenantId}
+                  actorId: ${event.actorId}
+                  action: ${event.action}
+                  pageNo: 1
+              - action: reload
+                params:
+                  dataSource: audit
+          children:
+            - type: Field
+              props:
+                label: 租户 ID
+              children:
+                - type: Input
+                  props:
+                    name: tenantId
+            - type: Field
+              props:
+                label: 操作者 ID
+              children:
+                - type: Input
+                  props:
+                    name: actorId
+            - type: Field
+              props:
+                label: 动作
+              children:
+                - type: Input
+                  props:
+                    name: action
+            - type: Field
+              props:
+                label: " "
+              children:
+                - type: Button
+                  props:
+                    text: 查询
+                    submit: true
+                    htmlType: submit
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.audit.items}
+            loading: ${dataStatus.audit.loading}
+            columns:
+              - title: 时间
+                dataIndex: occurredAt
+              - title: 租户
+                dataIndex: tenantId
+              - title: 操作者
+                dataIndex: actorId
+              - title: 动作
+                dataIndex: action
+              - title: 资源
+                dataIndex: resource
+              - title: 结果
+                dataIndex: code
+              - title: 成功
+                dataIndex: success
+        - type: Pagination
+          props:
+            total: ${data.audit.total}
+            page: ${state.pageNo}
+            pageSize: ${state.pageSize}
+            pageSizeOptions: [10, 20, 50]
+            align: right
+            className: mt-3
+          events:
+            onChange:
+              - action: setState
+                params:
+                  pageNo: ${event}
+              - action: reload
+                params:
+                  dataSource: audit
+            onPageSizeChange:
+              - action: setState
+                params:
+                  pageSize: ${event}
+              - action: reload
+                params:
+                  dataSource: audit

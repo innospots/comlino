@@ -32,7 +32,11 @@ const database = {
   options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
 }
 
-const entities = [...consoleEntities('admin'), ...consoleEntities('portal')]
+const schemaCapabilities = { tenantProfile: true, organization: true, workspace: true, project: true }
+const entities = [
+  ...consoleEntities('admin', schemaCapabilities),
+  ...consoleEntities('portal', schemaCapabilities)
+]
 const orm = await createOrm({ database, entities, memory: true })
 const metadata = [...orm.getMetadata().getAll().values()]
 const sqliteSchema = await orm.schema.getCreateSchemaSQL()

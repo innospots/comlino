@@ -94,8 +94,9 @@ export function parseScope(input: unknown): Scope {
 }
 
 /**
- * Does `parent` contain `child`? Tenant is a mandatory boundary: scopes in
- * different tenants never contain each other, even for system-like parents.
+ * Does `parent` contain `child`? `system` and `platform` are deployment-wide
+ * control positions; for tenant-contained scopes the tenant is a mandatory
+ * boundary and scopes in different tenants never contain each other.
  * Special permissions are not inherited automatically; callers must apply
  * their explicit inheritance policy on top of this relationship check.
  */

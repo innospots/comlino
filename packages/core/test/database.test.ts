@@ -7,7 +7,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createEntityId } from '@comlino/core/id'
 import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
 import type { DatabaseConfig } from '@comlino/core/config'
-import { TenantEntity, createOrm, DatabaseService, TenantRepository, MigrationCatalog, MigrationRunner } from '@comlino/core/database'
+import {
+  TenantEntity,
+  createOrm,
+  DatabaseService,
+  TenantRepository,
+  MigrationCatalog,
+  MigrationRunner,
+  splitSqlStatements
+} from '@comlino/core/database'
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -158,6 +166,42 @@ describe('entity inheritance and scoped repository', () => {
 })
 
 describe('migrations', () => {
+  it('keeps semicolons inside PostgreSQL dollar-quoted bodies', () => {
+    const statements = splitSqlStatements(`
+      create function demo() returns void as $$
+      begin
+        perform 1;
+        perform 2;
+      end;
+      $$ language plpgsql;
+      create table demo_table (id integer);
+    `)
+    expect(statements).toHaveLength(2)
+    expect(statements[0]).toContain('perform 1;')
+    expect(statements[1]).toContain('create table demo_table')
+  })
+
+  it('uses a file lock for SQLite migration runs', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'comlino-sqlite-lock-'))
+    dirs.push(root)
+    const filename = join(root, 'application.db')
+    const fileConfig: DatabaseConfig = {
+      driver: 'sqlite',
+      connection: { filename },
+      options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
+    }
+    const orm = await createOrm({ database: fileConfig, entities: [CustomerEntity] })
+    const db = new DatabaseService(new Context(), orm)
+    const catalog = new MigrationCatalog()
+    const runner = new MigrationRunner(db, catalog, fileConfig)
+    await writeFile(`${filename}.migration.lock`, 'held')
+    await expect(runner.run({ dialect: 'sqlite' })).rejects.toThrow(/acquire migration lock/)
+    await rm(`${filename}.migration.lock`)
+    await expect(runner.run({ dialect: 'sqlite' })).resolves.toMatchObject({ applied: [], failed: [] })
+    await expect(import('node:fs/promises').then(({ access }) => access(`${filename}.migration.lock`))).rejects.toThrow()
+    await orm.close(true)
+  })
+
   it('applies each logical migration once and detects checksum drift', async () => {
     const root = await mkdtemp(join(tmpdir(), 'comlino-migrations-'))
     dirs.push(root)

@@ -130,26 +130,30 @@ export class AuditService {
     userAgent?: string
   }): Promise<void> {
     const eventId = input.eventId ?? randomUUID()
-    await this.options.db.withEntityManager(async (em) => {
-      const existing = await em.findOne(this.loginEntity, { eventId } as never)
-      if (existing) return
-      em.persist(
-        em.create(this.loginEntity, {
-          applicationId: this.options.applicationId,
-          eventId,
-          userId: input.userId,
-          username: input.username,
-          success: input.success,
-          code: input.code,
-          ip: input.ip,
-          userAgent: input.userAgent,
-          occurredAt: new Date(),
-          createdBy: input.userId ?? 'anonymous',
-          updatedBy: input.userId ?? 'anonymous'
-        } as never)
-      )
-      await em.flush()
-    })
+    try {
+      await this.options.db.withEntityManager(async (em) => {
+        const existing = await em.findOne(this.loginEntity, { eventId } as never)
+        if (existing) return
+        em.persist(
+          em.create(this.loginEntity, {
+            applicationId: this.options.applicationId,
+            eventId,
+            userId: input.userId,
+            username: input.username,
+            success: input.success,
+            code: input.code,
+            ip: input.ip,
+            userAgent: input.userAgent,
+            occurredAt: new Date(),
+            createdBy: input.userId ?? 'anonymous',
+            updatedBy: input.userId ?? 'anonymous'
+          } as never)
+        )
+        await em.flush()
+      })
+    } catch (error) {
+      if (!/unique|duplicate/i.test((error as Error).message)) throw error
+    }
   }
 
   /** Persist a sanitized security event. */
@@ -160,21 +164,25 @@ export class AuditService {
     actorId?: string
     detail?: Record<string, unknown>
   }): Promise<void> {
-    await this.options.db.withEntityManager(async (em) => {
-      em.persist(
-        em.create(SecurityEventEntity, {
-          applicationId: this.options.applicationId,
-          realm: this.options.realm,
-          type: input.type,
-          severity: input.severity ?? 'INFO',
-          actorId: input.actorId,
-          detailJson: input.detail ? (sanitizeForLog(input.detail) as Record<string, unknown>) : undefined,
-          eventId: input.eventId ?? randomUUID(),
-          occurredAt: new Date()
-        } as never)
-      )
-      await em.flush()
-    })
+    try {
+      await this.options.db.withEntityManager(async (em) => {
+        em.persist(
+          em.create(SecurityEventEntity, {
+            applicationId: this.options.applicationId,
+            realm: this.options.realm,
+            type: input.type,
+            severity: input.severity ?? 'INFO',
+            actorId: input.actorId,
+            detailJson: input.detail ? (sanitizeForLog(input.detail) as Record<string, unknown>) : undefined,
+            eventId: input.eventId ?? randomUUID(),
+            occurredAt: new Date()
+          } as never)
+        )
+        await em.flush()
+      })
+    } catch (error) {
+      if (!/unique|duplicate/i.test((error as Error).message)) throw error
+    }
   }
 
   /** Query operation audit events. */
@@ -244,11 +252,12 @@ export class AuditService {
     const where: Record<string, unknown> = { applicationId: this.options.applicationId }
     if (filter.userId) where.userId = filter.userId
     if (filter.success !== undefined) where.success = filter.success
+    const orderBy = Object.fromEntries(query.sort?.map((sort) => [sort.field, sort.direction]) ?? [])
     const [items, total] = await this.options.db.withEntityManager((em) =>
       em.findAndCount(this.loginEntity, where as never, {
         limit: query.pageSize,
         offset: (query.page - 1) * query.pageSize,
-        orderBy: { occurredAt: 'desc' } as never
+        orderBy: orderBy as never
       })
     )
     return {

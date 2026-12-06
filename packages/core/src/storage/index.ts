@@ -6,8 +6,8 @@
  */
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { lstat, mkdir, readdir, rename, rm, stat, unlink } from 'node:fs/promises'
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { lstat, mkdir, readdir, realpath, rename, rm, stat, unlink } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { Service } from 'cordis'
 import type { Context } from 'cordis'
@@ -67,13 +67,60 @@ export class LocalStorageProvider implements StorageProvider {
     return target
   }
 
+  /**
+   * Reject symlinks in the existing part of a path. A key cannot escape the
+   * root by placing a symlink in an intermediate directory and then writing
+   * through it.
+   */
+  private async assertNoSymlinkAncestors(target: string): Promise<void> {
+    const root = resolve(this.root)
+    const parent = dirname(target)
+    const segments = relative(root, parent).split(sep).filter(Boolean)
+    let current = root
+    for (const segment of ['.', ...segments]) {
+      if (segment === '.') {
+        try {
+          const rootStat = await lstat(root)
+          if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+            throw new Error('Storage root must be a real directory')
+          }
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        }
+        continue
+      }
+      current = join(current, segment)
+      try {
+        const info = await lstat(current)
+        if (info.isSymbolicLink() || !info.isDirectory()) {
+          throw new Error(`Unsafe storage path: ${current}`)
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') break
+        throw error
+      }
+    }
+  }
+
+  private async assertRealParentInsideRoot(target: string): Promise<void> {
+    const root = resolve(this.root)
+    await mkdir(root, { recursive: true })
+    const parent = dirname(target)
+    await mkdir(parent, { recursive: true })
+    const rootReal = await realpath(root)
+    const parentReal = await realpath(parent)
+    const rel = relative(rootReal, parentReal)
+    if (rel.startsWith('..') || isAbsolute(rel)) throw new Error('Unsafe storage path')
+  }
+
   async put(
     source: Buffer | Readable | AsyncIterable<Uint8Array>,
     key: string,
     options: { contentType?: string } = {}
   ): Promise<StorageObject> {
     const target = this.pathFor(key)
-    await mkdir(dirname(target), { recursive: true })
+    await this.assertNoSymlinkAncestors(target)
+    await this.assertRealParentInsideRoot(target)
     const temp = `${target}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
     const maxBytes = this.options.maxBytes ?? 512 * 1024 * 1024
     let size = 0
@@ -88,6 +135,10 @@ export class LocalStorageProvider implements StorageProvider {
         if (!out.write(chunk)) await new Promise<void>((res) => out.once('drain', () => res()))
       }
       await new Promise<void>((res, rej) => out.end((error?: Error | null) => (error ? rej(error) : res())))
+      // Re-check immediately before the atomic rename: a parent directory could
+      // have been replaced by a symlink while the stream was being written.
+      await this.assertNoSymlinkAncestors(target)
+      await this.assertRealParentInsideRoot(target)
       await rename(temp, target)
       const stats = await stat(target)
       return {
@@ -106,6 +157,7 @@ export class LocalStorageProvider implements StorageProvider {
 
   async get(key: string, range?: { start: number; end: number }): Promise<StorageReadResult> {
     const target = this.pathFor(key)
+    await this.assertNoSymlinkAncestors(target)
     const stats = await lstat(target)
     if (stats.isSymbolicLink() || !stats.isFile()) throw new Error('Storage object is not a regular file')
     const object: StorageObject = {
@@ -115,6 +167,7 @@ export class LocalStorageProvider implements StorageProvider {
       updatedAt: stats.mtime
     }
     if (range) {
+      if (stats.size === 0) throw new RangeError('Cannot read a range from an empty storage object')
       const start = Math.max(0, Math.min(range.start, stats.size - 1))
       const end = Math.max(start, Math.min(range.end, stats.size - 1))
       return { stream: createReadStream(target, { start, end }), object, range: { start, end } }
@@ -124,6 +177,7 @@ export class LocalStorageProvider implements StorageProvider {
 
   async delete(key: string): Promise<boolean> {
     const target = this.pathFor(key)
+    await this.assertNoSymlinkAncestors(target)
     try {
       await unlink(target)
       return true
@@ -135,6 +189,7 @@ export class LocalStorageProvider implements StorageProvider {
 
   async stat(key: string): Promise<StorageObject | undefined> {
     const target = this.pathFor(key)
+    await this.assertNoSymlinkAncestors(target)
     try {
       const stats = await lstat(target)
       if (!stats.isFile() || stats.isSymbolicLink()) return undefined
@@ -152,6 +207,16 @@ export class LocalStorageProvider implements StorageProvider {
 
   async list(prefix = ''): Promise<StorageObject[]> {
     const base = prefix ? this.pathFor(prefix) : this.root
+    await this.assertNoSymlinkAncestors(base)
+    if (prefix) {
+      const info = await lstat(base).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined
+        throw error
+      })
+      if (!info) return []
+      if (info.isSymbolicLink()) throw new Error('Storage list prefix must not be a symlink')
+      if (!info.isDirectory()) return []
+    }
     const result: StorageObject[] = []
     const walk = async (directory: string): Promise<void> => {
       let entries

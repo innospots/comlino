@@ -19,6 +19,10 @@ export interface SecretRecord {
   realm: string
   tenantId?: string
   envelope: CipherEnvelope
+  /** AAD-bound business record identity; defaults to the generated ref. */
+  recordId?: string
+  /** AAD-bound value field; defaults to `value` for older records. */
+  field?: string
   version: number
   createdAt: Date
   updatedAt: Date
@@ -82,6 +86,11 @@ export interface UseSecretContext extends SecretScope {
   requestId?: string
 }
 
+/** Caller identity required to read safe secret metadata. */
+export interface SecretMetadataContext extends SecretScope {
+  purpose: string
+}
+
 /** Safe secret metadata (no plaintext/ciphertext). */
 export interface SecretMetadata {
   ref: string
@@ -116,8 +125,10 @@ export class SecretService {
   ) {}
 
   async store(input: StoreSecretInput): Promise<string> {
+    this.assertScopeInput(input)
     if (!input.purpose) throw new Error('Secret purpose is required')
     if (!input.scopeKey) throw new Error('Secret scope is required')
+    const field = normalizeField(input.field)
     const ref = `sec_${randomUUID().replaceAll('-', '')}`
     const now = new Date()
     const record: SecretRecord = {
@@ -127,7 +138,9 @@ export class SecretService {
       applicationId: input.applicationId,
       realm: input.realm,
       tenantId: input.tenantId,
-      envelope: this.crypto.encrypt(input.value, this.aad(input, ref)),
+      envelope: this.crypto.encrypt(input.value, this.aad(input, ref, field)),
+      recordId: input.recordId ?? ref,
+      field,
       version: 1,
       createdAt: now,
       updatedAt: now,
@@ -140,12 +153,22 @@ export class SecretService {
 
   /** Replace a secret value, keeping the same business reference. */
   async rotate(ref: string, input: Omit<StoreSecretInput, 'recordId'> & { recordId?: string }): Promise<number> {
+    this.assertScopeInput(input)
     const record = await this.requireRecord(ref)
+    if (record.status !== 'active') throw new AuthorizationError()
+    if (input.purpose !== record.purpose) throw new AuthorizationError()
     this.assertAuthorized(record, input)
+    const currentField = record.field ?? 'value'
+    if (input.field !== undefined && input.field !== currentField) {
+      throw new AuthorizationError()
+    }
+    if (input.recordId !== undefined && input.recordId !== (record.recordId ?? ref)) {
+      throw new AuthorizationError()
+    }
     const now = new Date()
     const updated: SecretRecord = {
       ...record,
-      envelope: this.crypto.encrypt(input.value, this.aad(input, ref)),
+      envelope: this.crypto.encrypt(input.value, this.aadFromRecord(record, ref)),
       version: record.version + 1,
       updatedAt: now
     }
@@ -189,14 +212,7 @@ export class SecretService {
     this.assertAuthorized(record, context)
     let plaintext: Buffer
     try {
-      plaintext = this.crypto.decrypt(record.envelope, {
-        applicationId: record.applicationId,
-        realm: record.realm,
-        tenantId: record.tenantId,
-        recordId: ref,
-        purpose: record.purpose,
-        field: 'value'
-      })
+      plaintext = this.crypto.decrypt(record.envelope, this.aadFromRecord(record, ref))
     } catch {
       await this.audit({
         action: 'USE',
@@ -222,14 +238,28 @@ export class SecretService {
         success: true
       })
       return result
+    } catch (error) {
+      await this.audit({
+        action: 'USE',
+        ref,
+        purpose: record.purpose,
+        scopeKey: record.scopeKey,
+        actorId: context.actorId,
+        requestId: context.requestId,
+        success: false,
+        errorCode: 'SECRET_CALLBACK_FAILED'
+      }).catch(() => undefined)
+      throw error
     } finally {
       plaintext.fill(0)
     }
   }
 
-  async describe(ref: string): Promise<SecretMetadata | undefined> {
+  async describe(ref: string, context: SecretMetadataContext): Promise<SecretMetadata | undefined> {
     const record = await this.secretStore.find(ref)
     if (!record) return undefined
+    if (record.purpose !== context.purpose) throw new AuthorizationError()
+    this.assertAuthorized(record, context)
     return {
       ref: record.ref,
       purpose: record.purpose,
@@ -242,21 +272,39 @@ export class SecretService {
   async delete(ref: string, context: SecretScope & { purpose: string }): Promise<boolean> {
     const record = await this.secretStore.find(ref)
     if (!record) return false
+    if (record.purpose !== context.purpose) throw new AuthorizationError()
     this.assertAuthorized(record, context)
     await this.secretStore.delete(ref)
     await this.audit({ action: 'DELETE', ref, purpose: record.purpose, scopeKey: record.scopeKey, success: true })
     return true
   }
 
-  private aad(input: StoreSecretInput, ref: string): AadParts {
+  private aad(input: StoreSecretInput, ref: string, field: string): AadParts {
     return {
       applicationId: input.applicationId,
       realm: input.realm,
       tenantId: input.tenantId,
-      recordId: ref,
+      recordId: input.recordId ?? ref,
       purpose: input.purpose,
-      field: input.field ?? 'value'
+      field
     }
+  }
+
+  private aadFromRecord(record: SecretRecord, ref: string): AadParts {
+    return {
+      applicationId: record.applicationId,
+      realm: record.realm,
+      tenantId: record.tenantId,
+      recordId: record.recordId ?? ref,
+      purpose: record.purpose,
+      field: record.field ?? 'value'
+    }
+  }
+
+  private assertScopeInput(input: SecretScope): void {
+    if (!input.applicationId) throw new Error('Secret applicationId is required')
+    if (!input.realm) throw new Error('Secret realm is required')
+    if (!input.scopeKey) throw new Error('Secret scope is required')
   }
 
   private assertAuthorized(record: SecretRecord, context: SecretScope): void {
@@ -264,7 +312,7 @@ export class SecretService {
       record.applicationId !== context.applicationId ||
       record.realm !== context.realm ||
       record.scopeKey !== context.scopeKey ||
-      (record.tenantId !== undefined && record.tenantId !== context.tenantId)
+      (record.tenantId ?? undefined) !== (context.tenantId ?? undefined)
     ) {
       throw new AuthorizationError()
     }
@@ -279,6 +327,12 @@ export class SecretService {
   private async audit(event: SecretAuditEvent): Promise<void> {
     if (this.onAudit) await this.onAudit(event)
   }
+}
+
+function normalizeField(value: string | undefined): string {
+  if (value === undefined) return 'value'
+  if (!/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(value)) throw new Error('Invalid secret field name')
+  return value
 }
 
 /** Convert an execution context to the secret scope fields. */

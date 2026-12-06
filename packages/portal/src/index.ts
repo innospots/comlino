@@ -1,3 +1,10 @@
+/**
+ * Portal preset composition.
+ *
+ * Assembles the Portal realm of Console, the native Pactor web layer and the
+ * declared HTTP service. It is a composition helper only: config, database,
+ * security, extensions and UI are supplied by the application.
+ */
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 import {
   apiComponent,
@@ -9,49 +16,110 @@ import {
   consoleContributionSource,
   consoleEntities,
   createConsoleComponents,
-  type ConsoleComponentOptions
+  resolveConsoleCapabilities,
+  type ConsoleCapabilities,
+  type ConsoleComponentOptions,
+  type ResolvedConsoleCapabilities,
+  type TenantType
 } from '@comlino/console'
 
+/** Standard Portal capability profiles. */
+export type PortalProfile = 'saas' | 'single' | 'personal' | 'custom'
+
+/** Options for the Portal preset. */
 export interface PortalPresetOptions {
+  /** Stable application id; must match config.application.id. */
   applicationId: string
+  /** Start the HTTP listener; tests usually pass false. */
   listen?: boolean
+  /** Optional OpenAPI/docs routes. */
   docs?: HttpComponentOptions['docs']
+  /** Enable multipart upload parsing; defaults to true. */
   multipart?: boolean
+  /** Optional CSRF verifier for cookie-authenticated requests. */
   csrf?: HttpComponentOptions['csrf']
+  /** HTTP request body limit in bytes. */
   bodyLimit?: number
+  /** Override the tenant owner initializer. */
   tenantInitializer?: ConsoleComponentOptions['tenantInitializer']
+  /** Standard capability profile; custom uses capabilities/tenant directly. */
+  profile?: PortalProfile
+  /** Explicit capability overrides. */
+  capabilities?: ConsoleCapabilities
+  /** Fixed tenant settings for single mode. */
+  tenant?: { code?: string; name?: string; type?: TenantType }
 }
 
-const CONSOLE_SERVICES = [
-  'identity',
-  'iam',
-  'tenants',
-  'resources',
-  'navigation',
-  'dictionaries',
-  'settings',
-  'organizations',
-  'workspaces',
-  'projects',
-  'audit',
-  'files'
-]
-
-/**
- * Portal preset: self-service identity/tenant flows plus the shared Console
- * domains. Admin is never imported. One portal app owns one HTTP listener.
- */
-export function createPortalPreset(options: PortalPresetOptions): {
+/** Components, entities and contributions produced by the Portal preset. */
+export interface PortalPreset {
   components: ComlinoComponentDefinition[]
   entities: Function[]
   source: ReturnType<typeof consoleContributionSource>
-} {
+}
+
+/** Console services that must be ready before HTTP starts. */
+/**
+ * Resolve a named profile. Omitted profile keeps the legacy full compatibility
+ * set; custom enables only optional modules explicitly supplied by the caller.
+ */
+function capabilitiesFor(profile: PortalProfile | undefined, overrides?: ConsoleCapabilities): ConsoleCapabilities {
+  if (profile !== undefined && profile !== 'saas' && profile !== 'single' && profile !== 'personal' && profile !== 'custom') {
+    throw new Error(`invalid Portal profile: ${String(profile)}`)
+  }
+  const base: ConsoleCapabilities =
+    profile === 'personal'
+      ? { tenantMode: 'personal', tenantProfile: true, organization: false, workspace: false, project: false }
+      : profile === 'single'
+        ? { tenantMode: 'single', tenantProfile: true, organization: false, workspace: true, project: false }
+        : profile === 'saas'
+          ? { tenantMode: 'multi', tenantProfile: true, organization: false, workspace: true, project: true }
+          : profile === 'custom'
+            ? { tenantProfile: false, organization: false, workspace: false, project: false }
+            : {}
+  return { ...base, ...overrides }
+}
+
+/** Services that must be ready before the HTTP listener accepts requests. */
+function requiredServices(capabilities: ResolvedConsoleCapabilities): string[] {
+  const services = [
+    'identity',
+    'iam',
+    'tenants',
+    'resources',
+    'navigation',
+    'dictionaries',
+    'settings',
+    'audit',
+    'files'
+  ]
+  if (capabilities.tenantProfile) services.push('tenantProfiles')
+  if (capabilities.organization) services.push('organizations')
+  if (capabilities.workspace) services.push('workspaces')
+  if (capabilities.project) services.push('projects')
+  return services
+}
+
+/**
+ * Build the Portal preset: self-service identity/tenant flows plus shared
+ * Console domains, API registry, Pactor web and HTTP listener.
+ *
+ * Admin code is never imported. One Portal application owns one HTTP listener;
+ * extensions are appended by the application after this preset.
+ *
+ * Profiles select the optional Console modules. Without a profile, Console's
+ * full compatibility defaults are used.
+ */
+export function createPortalPreset(options: PortalPresetOptions): PortalPreset {
+  const capabilities = capabilitiesFor(options.profile, options.capabilities)
+  const resolved = resolveConsoleCapabilities(capabilities)
   return {
     components: [
       ...createConsoleComponents({
         applicationId: options.applicationId,
         realm: 'portal',
-        tenantInitializer: options.tenantInitializer
+        tenantInitializer: options.tenantInitializer,
+        capabilities,
+        tenant: options.tenant
       }),
       apiComponent(),
       webComponent(),
@@ -61,12 +129,13 @@ export function createPortalPreset(options: PortalPresetOptions): {
         multipart: options.multipart ?? true,
         csrf: options.csrf,
         bodyLimit: options.bodyLimit,
-        after: ['web', ...CONSOLE_SERVICES],
+        after: ['web', ...requiredServices(resolved)],
         authorizationService: 'iam',
-        authService: 'identity'
+        authService: 'identity',
+        auditService: 'audit'
       })
     ],
-    entities: consoleEntities('portal'),
-    source: consoleContributionSource('portal')
+    entities: consoleEntities('portal', capabilities),
+    source: consoleContributionSource('portal', capabilities)
   }
 }

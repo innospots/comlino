@@ -1,0 +1,117 @@
+dsl: '1.0'
+page:
+  id: comlino.admin.users
+  title: Portal 用户
+access:
+  type: resource
+  resource: operations.user:list
+state:
+  status: ""
+  pageNo: 1
+  pageSize: 20
+dataSources:
+  users:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/operations/users
+      params:
+        status: ${state.status}
+        page: ${state.pageNo}
+        pageSize: ${state.pageSize}
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 运营管理
+          - label: Portal 用户
+    - type: Typography
+      props:
+        variant: h3
+        text: Portal 用户
+    - type: Card
+      children:
+        - type: Form
+          props:
+            name: userSearch
+            layout: inline
+            initialValues:
+              status: "${state.status == '' ? '__ALL__' : state.status}"
+          events:
+            onSubmit:
+              - action: setState
+                params:
+                  status: "${event.status == '__ALL__' ? '' : event.status}"
+                  pageNo: 1
+              - action: reload
+                params:
+                  dataSource: users
+          children:
+            - type: Field
+              props:
+                label: 状态
+              children:
+                - type: Select
+                  props:
+                    name: status
+                    placeholder: 全部
+                    options:
+                      - label: 全部
+                        value: ""
+                      - label: 正常
+                        value: ACTIVE
+                      - label: 禁用
+                        value: DISABLED
+                      - label: 锁定
+                        value: LOCKED
+            - type: Field
+              props:
+                label: " "
+              children:
+                - type: Button
+                  props:
+                    text: 查询
+                    submit: true
+                    htmlType: submit
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.users.items}
+            loading: ${dataStatus.users.loading}
+            columns:
+              - title: 登录名
+                dataIndex: username
+              - title: 显示名称
+                dataIndex: displayName
+              - title: 邮箱
+                dataIndex: email
+              - title: 状态
+                dataIndex: status
+              - title: 最近登录
+                dataIndex: lastLoginAt
+        - type: Pagination
+          props:
+            total: ${data.users.total}
+            page: ${state.pageNo}
+            pageSize: ${state.pageSize}
+            pageSizeOptions: [10, 20, 50]
+            align: right
+            className: mt-3
+          events:
+            onChange:
+              - action: setState
+                params:
+                  pageNo: ${event}
+              - action: reload
+                params:
+                  dataSource: users
+            onPageSizeChange:
+              - action: setState
+                params:
+                  pageSize: ${event}
+              - action: reload
+                params:
+                  dataSource: users

@@ -164,7 +164,12 @@ export class ComlinoApplication {
       if (!this.registry.isFrozen) {
         for (const source of this.options.sources ?? []) await this.registry.collect(source)
       }
-      this.snapshotValue = this.registry.isFrozen ? this.snapshotValue ?? this.registry.freeze() : this.registry.freeze()
+      this.snapshotValue = this.registry.isFrozen
+        ? this.snapshotValue ?? this.registry.snapshot
+        : this.registry.freeze()
+      if (!this.snapshotValue) {
+        throw new Error('Contribution registry is frozen but has no snapshot')
+      }
       this.phaseValue = 'starting'
 
       const ctx = new Context()
@@ -173,6 +178,7 @@ export class ComlinoApplication {
         const dispose = ctx.provide(name, value)
         this.disposers.push(() => dispose())
       }
+      const application = this
       provide('config', this.config)
       provide('contributions', this.snapshotValue)
       provide('comlino', Object.freeze({
@@ -180,7 +186,7 @@ export class ComlinoApplication {
         realm: this.realm,
         target: this.target,
         get phase() {
-          return 'starting'
+          return application.phaseValue
         }
       }))
       ctx.emit('comlino/starting')
@@ -371,11 +377,15 @@ export class ComlinoApplication {
       // for async initialization and is the explicit lifecycle contract.
       return ctx.effect(async () => {
         try {
-          const cleanup = await definition.apply(ctx, {
-            applicationId: app.applicationId,
-            realm: app.realm,
-            target: app.target
-          })
+          const cleanup = await definition.apply(
+            ctx,
+            {
+              applicationId: app.applicationId,
+              realm: app.realm,
+              target: app.target
+            },
+            config
+          )
           markReady()
           return typeof cleanup === 'function' ? cleanup : () => undefined
         } catch (error) {
@@ -412,7 +422,15 @@ export class ComlinoApplication {
         // Continue.
       }
     }
-    this.ctxInstance?.get('logging')?.flush?.().catch?.(() => undefined)
+    try {
+      await withTimeout(
+        Promise.resolve(this.ctxInstance?.get('logging')?.flush?.()),
+        timeoutMs,
+        'Flushing application logs timed out'
+      )
+    } catch {
+      // Logging must not prevent the remaining shutdown sequence.
+    }
   }
 }
 
@@ -431,4 +449,4 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: s
   }
 }
 
-export type { LoggingService, I18nService, SecurityService, CacheService, StorageService, SchedulerService, CordisEventBus, DatabaseService }
+export type { LoggingService, I18nService, SecurityService, CacheService, StorageService, SchedulerService, DatabaseService }

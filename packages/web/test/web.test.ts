@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -109,16 +109,80 @@ describe('pactor resource loader', () => {
     dirs.push(moduleRoot)
     await mkdir(join(moduleRoot, 'yaml', 'pages'), { recursive: true })
     await writeFile(join(moduleRoot, 'yaml', 'pages', 'module.page.yaml'), page('module.home', { type: 'public' }))
+    await writeFile(join(moduleRoot, 'yaml', 'sitemap.yaml'), 'pages:\n  - id: module.home\n    path: /module\n    title: Module\n')
     const loader = new PactorResourceLoader()
     await loader.load(dir)
     await loader.registerModule({ id: 'example.module', root: moduleRoot })
     expect(loader.listModules()).toEqual([{ id: 'example.module', pages: 1 }])
     expect(loader.page('module.home')).toBeTruthy()
+    expect(loader.sitemapEntries()).toEqual(expect.arrayContaining([{ id: 'module.home', path: '/module', title: 'Module', resource: undefined }]))
+  })
+
+  it('preserves native Pactor state and dataSources for the client runtime', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'comlino-web-native-'))
+    dirs.push(dir)
+    await mkdir(join(dir, 'pages'), { recursive: true })
+    await writeFile(join(dir, 'pages', 'native.page.yaml'), `dsl: '1.0'
+page:
+  id: native.page
+  title: Native
+access:
+  type: public
+state:
+  pageNo: 1
+dataSources:
+  rows:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/native
+body:
+  type: Page
+  children:
+    - type: Table
+      props:
+        dataSource: \${data.rows}
+`)
+    const loader = new PactorResourceLoader()
+    await loader.load(dir)
+    const loaded = loader.page('native.page')
+    expect(loaded?.state).toEqual({ pageNo: 1 })
+    expect(loaded?.dataSources).toMatchObject({ rows: { type: 'http', autoLoad: true } })
   })
 
   it('validates a resource root for the CLI', async () => {
     const dir = await root()
     expect(await validateResourceRoot(dir)).toMatchObject({ valid: true, pages: 3 })
+    expect(await validateResourceRoot(join(dir, 'missing'))).toMatchObject({ valid: false })
+  })
+
+  it('rejects missing, symlinked and unsafe resource files', async () => {
+    const dir = await root()
+    await expect(new PactorResourceLoader().load(join(dir, 'missing'))).rejects.toThrow(/does not exist/)
+    const link = join(dir, 'linked-root')
+    await symlink(dir, link)
+    await expect(new PactorResourceLoader().load(link)).rejects.toThrow(/real directory/)
+    await writeFile(
+      join(dir, 'sitemap.yaml'),
+      `pages:\n  - id: console.home\n    path: /home/\n  - id: console.other\n    path: /home\n`
+    )
+    await expect(new PactorResourceLoader().load(dir)).rejects.toThrow(/Duplicate sitemap/)
+    await writeFile(
+      join(dir, 'pages', 'bad-resource.page.yaml'),
+      page('bad.resource', { type: 'resource', resource: 'not-a-resource' })
+    )
+    await expect(new PactorResourceLoader().load(dir)).rejects.toThrow(/resource code/)
+  })
+
+  it('rejects invalid fragment references', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'comlino-web-fragment-'))
+    dirs.push(dir)
+    await mkdir(join(dir, 'pages'), { recursive: true })
+    await writeFile(join(dir, 'pages', 'bad.page.yaml'), `dsl: '1.0'\npage:\n  id: bad.fragment\nbody:\n  type: FragmentRef\n  props:\n    id: missing\n`)
+    const loader = new PactorResourceLoader({ allowPagesWithoutSitemap: true })
+    await loader.load(dir)
+    expect(() => loader.resolveFragments(loader.page('bad.fragment')!)).toThrow(/Unknown fragment/)
   })
 })
 

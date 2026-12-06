@@ -32,6 +32,14 @@ export interface KeyProvider {
   list(): ReadonlyArray<Pick<KeyMaterial, 'keyId' | 'version' | 'status'>>
 }
 
+const BASE64_KEY = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
+
+/** Decode a base64 key material string and reject malformed input. */
+export function decodeBase64Key(label: string, encoded: string): Buffer {
+  if (!encoded || !BASE64_KEY.test(encoded)) throw new Error(`${label} must be valid base64`)
+  return Buffer.from(encoded, 'base64')
+}
+
 /** Static provider for tests and single-key deployments. */
 export class StaticKeyProvider implements KeyProvider {
   private readonly keys: KeyMaterial[]
@@ -70,11 +78,17 @@ export class EnvironmentKeyProvider implements KeyProvider {
   constructor(reference: string, env: NodeJS.ProcessEnv = process.env) {
     const encoded = env[reference]
     if (!encoded) throw new Error(`Missing master key environment variable ${reference}`)
-    const key = Buffer.from(encoded, 'base64')
+    const key = decodeBase64Key(`Master key ${reference}`, encoded)
     if (key.length !== 32) throw new Error(`Master key ${reference} must decode to 32 bytes`)
+    const keyId = env[`${reference}_KEY_ID`] ?? reference
+    const version = Number(env[`${reference}_VERSION`] ?? '1')
+    if (!keyId) throw new Error(`Master key ${reference} requires a key id`)
+    if (!Number.isInteger(version) || version < 1) {
+      throw new Error(`Master key ${reference}_VERSION must be a positive integer`)
+    }
     this.material = {
-      keyId: env[`${reference}_KEY_ID`] ?? reference,
-      version: Number(env[`${reference}_VERSION`] ?? '1'),
+      keyId,
+      version,
       key,
       status: 'active'
     }
@@ -187,16 +201,35 @@ export class CryptoService {
     }
   }
 
-  /** Deterministic keyed digest for verification-only credentials. */
+  /** Deterministic, key-versioned digest for verification-only credentials. */
   digest(value: string, purpose: string): string {
     const key = this.keys.active()
-    return createHmac('sha256', key.key).update(`${purpose}\u0000${value}`).digest('base64url')
+    return `v1:${b64url(Buffer.from(key.keyId))}:${key.version}:${this.digestWithKey(key, value, purpose)}`
   }
 
   verifyDigest(value: string, expected: string, purpose: string): boolean {
-    const actual = Buffer.from(this.digest(value, purpose))
-    const target = Buffer.from(expected)
+    let key = this.keys.active()
+    let encoded = expected
+    const match = /^v1:([^:]+):(\d+):(.+)$/.exec(expected)
+    if (match) {
+      try {
+        const keyId = Buffer.from(match[1]!, 'base64url').toString('utf8')
+        const version = Number(match[2])
+        const found = this.keys.find(keyId, version)
+        if (!found) return false
+        key = found
+        encoded = match[3]!
+      } catch {
+        return false
+      }
+    }
+    const actual = Buffer.from(this.digestWithKey(key, value, purpose))
+    const target = Buffer.from(encoded)
     return actual.length === target.length && timingSafeEqual(actual, target)
+  }
+
+  private digestWithKey(key: KeyMaterial, value: string, purpose: string): string {
+    return createHmac('sha256', key.key).update(`${purpose}\u0000${value}`).digest('base64url')
   }
 
   /** Public SHA-256 digest used for artifact/file integrity. */

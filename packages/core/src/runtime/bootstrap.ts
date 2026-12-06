@@ -1,6 +1,7 @@
 /**
  * Convenience bootstrap: load config, create the application, collect sources and start.
  */
+import { resolve } from 'node:path'
 import { loadApplicationConfig, ConfigService, type ConfigLoadOptions } from '../config/index.js'
 import { ComlinoApplication, type ApplicationOptions } from './application.js'
 import { ContributionRegistry } from './contributions.js'
@@ -36,7 +37,11 @@ export async function bootstrapApplication(options: BootstrapOptions): Promise<C
     applicationId: config.application.id,
     realm: config.application.realm,
     target: options.target,
-    config: new ConfigService(config, options.root),
+    config: new ConfigService(
+      config,
+      options.root,
+      resolve(options.dataDir ?? process.env.APP_DATA_DIR ?? resolve(options.root, 'data'))
+    ),
     registry,
     sources: options.sources ?? []
   })

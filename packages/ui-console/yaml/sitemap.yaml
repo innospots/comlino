@@ -1,0 +1,21 @@
+pages:
+  - id: comlino.console.iam
+    path: /iam
+    title: 角色与权限
+    resource: iam.role:list
+  - id: comlino.console.tenants
+    path: /tenants
+    title: 租户
+    resource: tenant.tenant:list
+  - id: comlino.console.audit
+    path: /audit
+    title: 操作审计
+    resource: audit.operation:list
+  - id: comlino.console.dictionaries
+    path: /dictionaries
+    title: 数据字典
+    resource: system.dictionary:list
+  - id: comlino.console.settings
+    path: /settings
+    title: 系统设置
+    resource: system.setting:list

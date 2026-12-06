@@ -6,7 +6,7 @@ import { BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
 @Entity({ tableName: 'cm_setting' })
-@Unique({ properties: ['applicationId', 'scopeKey', 'key'] })
+@Unique({ properties: ['applicationId', 'realm', 'scopeKey', 'key'] })
 /** Stored setting override for an application/tenant/user scope. */
 export class SettingEntity extends BaseEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })

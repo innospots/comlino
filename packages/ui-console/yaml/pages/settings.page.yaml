@@ -1,0 +1,44 @@
+dsl: '1.0'
+page:
+  id: comlino.console.settings
+  title: 系统设置
+access:
+  type: resource
+  resource: system.setting:list
+dataSources:
+  settings:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/system/settings
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 企业设置
+          - label: 系统设置
+    - type: Typography
+      props:
+        variant: h3
+        text: 系统设置
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: key
+            dataSource: ${data.settings}
+            loading: ${dataStatus.settings.loading}
+            columns:
+              - title: 设置项
+                dataIndex: key
+              - title: 当前值
+                dataIndex: value
+              - title: 来源
+                dataIndex: source
+              - title: 作用域
+                dataIndex: scope
+              - title: 类型
+                dataIndex: type

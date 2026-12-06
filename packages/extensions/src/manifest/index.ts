@@ -100,8 +100,13 @@ const validateSchemaShape = ajv.compile(extensionSchema) as ((value: unknown) =>
 }
 
 const EXTENSION_ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/
-const SEMVER_RANGE = /^(?:\^|~|>=|<=|>|<|=)?\s*\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\s+(?:<|<=|>|>=)\s*\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)?$|^\*$/
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
+
+function isValidRange(range: string): boolean {
+  // Delegate range syntax to semver; the previous hand-written regex rejected
+  // valid expressions such as `^1.0.0 || ^2.0.0` and hyphen ranges.
+  return semver.validRange(range, { includePrerelease: true }) !== null
+}
 
 /** Accept only normalized ./-relative paths that cannot escape the package root. */
 export function isSafeRelativePath(path: string): boolean {
@@ -145,7 +150,7 @@ export function validateManifestObject(
   }
   for (const [key, range] of Object.entries(manifest.compatibility)) {
     if (key === 'databases') continue
-    if (typeof range === 'string' && !SEMVER_RANGE.test(range)) {
+    if (typeof range === 'string' && !isValidRange(range)) {
       issue(issues, 'COMPATIBILITY', `Invalid SemVer range for ${key}: ${range}`, `compatibility.${key}`)
     }
   }
@@ -154,7 +159,7 @@ export function validateManifestObject(
     ...(manifest.dependencies?.optionalExtensions ?? {})
   })) {
     if (!EXTENSION_ID.test(name)) issue(issues, 'DEPENDENCY_ID', `Invalid dependency id: ${name}`, 'dependencies')
-    if (!SEMVER_RANGE.test(range)) issue(issues, 'DEPENDENCY_RANGE', `Invalid dependency range for ${name}: ${range}`, 'dependencies')
+    if (!isValidRange(range)) issue(issues, 'DEPENDENCY_RANGE', `Invalid dependency range for ${name}: ${range}`, 'dependencies')
     if (name === manifest.id) issue(issues, 'DEPENDENCY_SELF', 'Extension cannot depend on itself', 'dependencies')
   }
   if (manifest.backend) {
@@ -175,8 +180,13 @@ export function validateManifestObject(
       ids.add(module.id)
       if (module.path && !isSafeRelativePath(module.path)) issue(issues, 'PATH', `Unsafe module path: ${module.path}`, 'frontend.modules')
       if (module.package && module.path) issue(issues, 'MODULE_SOURCE', 'Module must use package or path, not both', 'frontend.modules')
-      if ((module.package ?? '').startsWith('http')) issue(issues, 'REMOTE_JS', 'Remote JavaScript modules are not allowed', 'frontend.modules')
-      if (module.path && !manifest.targets.some((target) => module.targets.includes(target))) {
+      if (module.package && /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(module.package)) {
+        issue(issues, 'REMOTE_JS', 'Remote JavaScript modules are not allowed', 'frontend.modules')
+      }
+      if (module.package && /^(?:file|data|ftp|https?):/i.test(module.package)) {
+        issue(issues, 'REMOTE_JS', 'Remote or file JavaScript modules are not allowed', 'frontend.modules')
+      }
+      if (!manifest.targets.some((target) => module.targets.includes(target))) {
         issue(issues, 'TARGET_MODULE', 'Module targets are outside the extension targets', 'frontend.modules')
       }
     }
@@ -243,7 +253,12 @@ export async function validatePackageMetadata(root: string, manifest: ExtensionM
   const issues: ExtensionValidationIssue[] = []
   const path = resolve(root, 'package.json')
   if (!existsSync(path)) return [{ code: 'PACKAGE_JSON', message: 'package.json is required', severity: 'error' }]
-  const pkg = JSON.parse(await readFile(path, 'utf8')) as { version?: string; name?: string }
+  let pkg: { version?: string; name?: string }
+  try {
+    pkg = JSON.parse(await readFile(path, 'utf8')) as { version?: string; name?: string }
+  } catch (error) {
+    return [{ code: 'PACKAGE_JSON', message: `Invalid package.json: ${(error as Error).message}`, severity: 'error' }]
+  }
   if (pkg.version !== manifest.version) {
     issues.push({
       code: 'VERSION_MISMATCH',

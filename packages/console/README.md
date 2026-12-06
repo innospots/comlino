@@ -33,6 +33,7 @@ Admin 和 Portal 复用同一套领域逻辑，但使用不同的 realm、不同
 |---|---|---|
 | **Realm** | 运行端 | `admin` 或 `portal`，两端的用户、角色和授权数据隔离 |
 | **Tenant** | 客户/企业空间 | 数据隔离的最高业务边界 |
+| **TenantProfile** | 租户资料 | 个人/团队/组织/企业通用的 1:1 资料，不是 Scope |
 | **Membership** | 成员关系 | 某个用户属于某个租户 |
 | **Role** | 职位 | 例如 owner、auditor、operator |
 | **Grant** | 权限项 | 角色拥有某个资源，例如 `iam.role:list` |
@@ -122,10 +123,11 @@ packages/console/src/
 | `navigation` | `NavigationService` / `ctx.navigation` | 菜单同步、覆盖、按资源过滤 |
 | `dictionary` | `DictionaryService` / `ctx.dictionaries` | 字典定义、租户覆盖、多语言 |
 | `settings` | `SettingsService` / `ctx.settings` | 定义、优先级、security floor |
-| `tenant` | `TenantService` / `ctx.tenants` | 租户、成员、邀请、转移、停用 |
-| `organization` | `OrganizationService` / `ctx.organizations` | 组织树、成员 |
-| `workspace` | `WorkspaceService` / `ctx.workspaces` | 工作空间 |
-| `project` | `ProjectService` / `ctx.projects` | 项目 |
+| `tenant` | `TenantService` / `ctx.tenants` | 租户、成员、邀请、转移、停用、personal/single provision |
+| `tenant profile` | `TenantProfileService` / `ctx.tenantProfiles` | 通用租户资料（个人/团队/组织/企业）；`ensure` 不覆盖已有值 |
+| `organization` | `OrganizationService` / `ctx.organizations` | 旧组织树兼容能力，可选 |
+| `workspace` | `WorkspaceService` / `ctx.workspaces` | 可选工作空间 |
+| `project` | `ProjectService` / `ctx.projects` | 可选项目 |
 | `audit` | `AuditService` / `ctx.audit` | 操作/登录/安全审计、CSV、AuditPort |
 | `file` | `FileService` / `ctx.files` | 上传、下载、删除、列表、对象隔离 |
 
@@ -166,7 +168,7 @@ Repository/ORM     实体、租户过滤、事务
 - Tenant 数据按 tenant scope 隔离；
 - Admin 的跨租户运营接口使用独立的 operations 资源，不混入普通租户权限。
 
-`consoleEntities(realm)` 会选择对应 realm 的实体集合。
+`consoleEntities(realm, capabilities)` 会选择对应 realm 和能力的实体集合；不传能力时保持完整兼容集合。
 
 ### 4.3 组件装配
 
@@ -174,8 +176,8 @@ Repository/ORM     实体、租户过滤、事务
 
 ```text
 audit → tenants → iam → identity → resources → navigation
-     → dictionaries → settings → organizations → workspaces
-     → projects → files
+     → dictionaries → settings → files
+     → [tenantProfile] → [organizations] → [workspaces] → [projects]
 ```
 
 主要依赖：
@@ -188,6 +190,30 @@ audit → tenants → iam → identity → resources → navigation
 - 所有组件通过 `api` 注册路由。
 
 ---
+
+### 4.4 能力组合
+
+`createConsoleComponents()` 和 `consoleEntities()` 支持能力配置：
+
+```ts
+const capabilities = {
+  tenantMode: 'single', // multi | single | personal
+  tenantProfile: true,
+  organization: false,  // 旧兼容能力，默认目标不使用
+  workspace: true,
+  project: false
+}
+```
+
+- `tenantMode: personal`：注册时自动创建个人 tenant；
+- `tenantMode: single`：首次注册创建固定 tenant，后续用户自动加入 membership；
+- `tenantMode: multi`：保留用户创建/加入租户的 SaaS 流程；
+- `tenantProfile`：注册 TenantProfile 实体/路由；
+- `workspace` / `project`：决定是否创建对应组件、实体和贡献；
+- `organization`：旧兼容能力，新 profile 默认关闭。
+
+`consoleContributionSource(realm, capabilities)` 会过滤未启用模块的资源、菜单和页面。
+`createPortalPreset({ profile })` 会使用对应的能力组合。
 
 ## 5. 快速开始
 
@@ -342,6 +368,11 @@ portal 资源，但排除 `operations.*` 运营资源。
 
 任何一步失败，事务回滚，不会留下半初始化租户。
 
+转移 owner 时，`TenantService.transferOwner()` 除更新 `ownerMembershipId` 外，还会
+通过 `TenantInitializer.transferOwner()` 在同一事务内撤销旧 owner membership 的
+owner RoleBinding，并激活新 owner membership 的绑定。自定义 initializer 如果不实现
+该方法，需要自行保证 IAM 绑定一致。
+
 ### 6.3 授权请求
 
 `IamService.authorize()` 的顺序：
@@ -367,7 +398,9 @@ enabled = true
 且 (没有 resourceKey 或当前用户拥有该资源)
 ```
 
-菜单隐藏不等于 API 禁止访问；API 仍会独立授权。
+同步会解析声明中的 `parentCode`，更新系统菜单的 path/resource/sort，并停用已从
+contribution 移除的系统菜单；用户通过 `update()` 产生的 label/order/enabled/parent
+覆盖会保留（该行 `system` 变为 false）。菜单隐藏不等于 API 禁止访问；API 仍会独立授权。
 
 ### 6.5 设置
 
@@ -378,6 +411,9 @@ user > tenant > application > definition default
 ```
 
 `securityFloor: true` 的设置不能被 tenant/user 覆盖，例如文件大小上限。
+设置行按 `applicationId + realm + scopeKey + key` 唯一，Admin 与 Portal 的同名设置
+互不覆盖。`console.file.maxBytes` 由 FileService 在上传时读取，并在写入对象存储
+前用流式计数强制执行。
 
 Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 
@@ -399,13 +435,14 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 上传：
 
 1. 校验 `cm.file:upload` 授权；
-2. 生成框架对象 key；
-3. 写入 Storage；
-4. 检查大小；
+2. 解析 `console.file.maxBytes`（security floor）；
+3. 生成框架对象 key；
+4. 以流式计数限制写入 Storage；
 5. 写 File 元数据；
 6. 元数据失败时删除已上传对象。
 
 下载/删除/列表都会检查授权 scope，并通过 `scopeKey` 隔离不同租户/空间的文件。
+超限上传返回 `CONSOLE.FILE_TOO_LARGE`（413）。
 
 ---
 
@@ -442,6 +479,9 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 | `POST /api/auth/password` | 修改密码 |
 | `POST /api/auth/api-keys` | 创建 API Key |
 | `DELETE /api/auth/api-keys/:id` | 撤销 API Key |
+| `GET /api/iam/users` | 租户成员用户列表 |
+| `GET /api/iam/users/:id` | 用户详情 |
+| `POST /api/iam/users/:id/disable` | 停用用户（Admin 资源） |
 | `GET/POST /api/iam/roles` | 角色列表/创建 |
 | `PATCH/DELETE /api/iam/roles/:id` | 更新/删除角色 |
 | `GET/PUT /api/iam/roles/:id/grants` | 查看/设置 Grant |
@@ -452,6 +492,7 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 | `GET /api/tenants/:id` | 租户详情 |
 | `POST /api/tenants/:id/disable` | 停用租户 |
 | `POST /api/tenants/:id/owner` | 转移 owner |
+| `GET/PUT /api/tenants/:id/profile` | 读取/更新 TenantProfile |
 | `GET /api/tenants/:id/members` | 成员列表 |
 | `POST /api/tenants/:id/invitations` | 邀请成员 |
 | `POST /api/invitations/accept` | 接受邀请 |
@@ -556,8 +597,10 @@ createConsoleComponents({
 - Session/API Key 只存 digest，明文只返回一次；
 - IAM 默认拒绝，显式 DENY 优先；
 - RoleBinding 有 scope、有效期和状态；
-- 所有租户查询带 tenant/scope 条件；
-- 设置 security floor 不能被低优先级覆盖；
+- 所有租户查询带 tenant/scope 条件；URL 中的 target tenant 必须与当前 scope 一致；
+- IAM 角色/Grant/Binding 的读写都按 Portal tenant 过滤；
+- 设置按 application/realm/scope 唯一，security floor 不能被低优先级覆盖；
+- 密码 Credential 的唯一键包含 applicationId；
 - 审计事件 idempotent，详情脱敏；
 - 文件对象 key 由框架生成，不信任原始文件名；
 - 文件大小有上限，元数据失败会清理对象；
@@ -578,13 +621,13 @@ pnpm vitest run packages/console/test
 - 租户创建、owner 授权；
 - 跨租户隔离；
 - IAM 角色/Grant/Binding；
-- 导航过滤；
-- 设置优先级/security floor；
-- 字典同步/覆盖；
-- 组织树；
+- 导航过滤、声明父子解析、移除菜单停用；
+- 设置优先级/security floor/realm 隔离/非法 scope；
+- 字典同步/租户覆盖去重；
+- 组织树、owner 转移后的 IAM 绑定；
 - 空间/项目唯一性；
 - 审计幂等；
-- 文件上传、下载、删除。
+- 文件上传、下载、删除、大小上限。
 
 ---
 
@@ -592,14 +635,15 @@ pnpm vitest run packages/console/test
 
 1. `createConsoleComponents()` 只包含领域组件，不包含 HTTP/Web 全量装配；完整应用使用 Admin/Portal preset。
 2. Admin 和 Portal 共享领域代码，但不共享用户、Token 或授权数据。
-3. `TenantInitializer.required` 在租户事务内执行，不能访问远程服务；远程副作用应放到 `optional` 并保证幂等。
+3. `TenantInitializer.required`/`transferOwner` 在租户事务内执行，不能访问远程服务；远程副作用应放到 `optional` 并保证幂等。
 4. 默认 owner initializer 会给 owner 授予所有 portal 资源，但排除 `operations.*`。
 5. `NavigationService.update()` 修改的是菜单显示属性，不会授予资源权限。
 6. `SettingsService` 不负责 Secret 明文存储；secret 设置应走 Secret 服务。
 7. 文件内容在 Storage，数据库只保存元数据；删除文件是软删除元数据 + 删除对象。
 8. `AuditService` 的 HTTP AuditPort 需要显式装配到 `httpComponent.audit`；不传时 HTTP 路由审计使用 Noop。
-9. 资源/导航/字典同步是幂等的，但不会删除历史业务数据。
+9. 资源/导航/字典同步是幂等的；移除的系统资源/菜单/字典项会标记 inactive，不物理删除历史数据。
 10. Admin 跨租户运营接口是 Admin 专属，不应授权给普通 Portal 角色。
+11. `organization` 仍是兼容能力；新的 Portal profile 默认关闭，目标方向是不把 organization 作为隔离层。
 
 ---
 
@@ -658,6 +702,8 @@ HTTP 在 `@comlino/service`。
 | 导出 | 用途 |
 |---|---|
 | `createConsoleComponents()` | 组装 Console 领域组件 |
+| `resolveConsoleCapabilities()` | 解析能力配置 |
+| `TenantProfileService` | 通用 TenantProfile 读写 |
 | `createConsolePreset()` | 组件 + entities + contribution source |
 | `consoleContributionSource()` | 资源、菜单、页面、设置、字典等贡献 |
 | `consoleEntities()` | 指定 realm 的 ORM 实体 |

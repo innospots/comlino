@@ -16,6 +16,19 @@ export interface SchedulerLease {
   release(key: string): Promise<void>
 }
 
+/** Execution data passed to a scheduled handler. */
+export interface ScheduledExecutionContext {
+  executionId: string
+  signal: AbortSignal
+  runAt: Date
+  /** The explicit identity declared on the schedule. */
+  actor: Principal
+  /** The explicit data scope declared on the schedule. */
+  scope: Scope
+  /** Absolute deadline when `timeoutMs` is configured. */
+  deadline?: Date
+}
+
 /** A cron/interval job definition with actor/scope and cancellation. */
 export interface ScheduleDefinition {
   /** Unique owner + id. */
@@ -32,7 +45,17 @@ export interface ScheduleDefinition {
   /** Identity used for the execution context; never inherits a request. */
   actor: Principal
   scope: Scope
-  handler: (context: { executionId: string; signal: AbortSignal; runAt: Date }) => Promise<void> | void
+  handler: (context: ScheduledExecutionContext) => Promise<void> | void
+}
+
+/** Internal timer state for one schedule. */
+interface JobRecord {
+  definition: ScheduleDefinition
+  timer?: Cron
+  interval?: NodeJS.Timeout
+  running: boolean
+  nextRun?: Date
+  lastError?: string
 }
 
 /** Diagnostic view of a scheduled job. */
@@ -50,8 +73,8 @@ export interface ScheduledJob {
  */
 export class SchedulerService extends Service {
   static provide = 'scheduler'
-  private readonly jobs = new Map<string, { definition: ScheduleDefinition; timer?: Cron; running: boolean; lastError?: string }>()
-  private readonly active = new Set<AbortController>()
+  private readonly jobs = new Map<string, JobRecord>()
+  private readonly active = new Map<AbortController, Promise<void>>()
   private readonly leases?: SchedulerLease
   private stopped = false
 
@@ -70,26 +93,32 @@ export class SchedulerService extends Service {
     if (definition.everyMs !== undefined && (!Number.isInteger(definition.everyMs) || definition.everyMs < 1)) {
       throw new Error('everyMs must be a positive integer')
     }
-    const record: { definition: ScheduleDefinition; timer?: Cron; running: boolean; lastError?: string } = {
-      definition,
-      running: false
+    if (definition.timeoutMs !== undefined && (!Number.isInteger(definition.timeoutMs) || definition.timeoutMs < 1)) {
+      throw new Error('timeoutMs must be a positive integer')
     }
+
+    const record: JobRecord = { definition, running: false }
     this.jobs.set(definition.id, record)
-    const run = () => void this.run(definition)
-    if (definition.cron) {
-      record.timer = new Cron(definition.cron, { timezone: definition.timezone, protect: true }, run)
-    } else {
-      record.timer = new Cron(`*/${Math.max(1, Math.round(definition.everyMs! / 1000))} * * * * *`, { timezone: definition.timezone }, run)
-      // Croner has second precision; short intervals use a native timer.
-      if (definition.everyMs! < 1000) {
-        record.timer.stop()
-        const timer = setInterval(run, definition.everyMs!)
-        timer.unref?.()
-        record.timer = undefined
-        ;(record as unknown as { interval: NodeJS.Timeout }).interval = timer
+    try {
+      const run = () => void this.run(definition)
+      if (definition.cron) {
+        record.timer = new Cron(definition.cron, { timezone: definition.timezone, protect: true }, run)
+        record.nextRun = record.timer.nextRun() ?? undefined
+      } else {
+        // Native timers preserve the requested millisecond interval. Croner is
+        // only used for cron expressions because cron has second precision.
+        const everyMs = definition.everyMs!
+        record.interval = setInterval(run, everyMs)
+        record.interval.unref?.()
+        record.nextRun = new Date(Date.now() + everyMs)
       }
+      if (definition.runOnStart) void this.run(definition)
+    } catch (error) {
+      record.timer?.stop()
+      if (record.interval) clearInterval(record.interval)
+      this.jobs.delete(definition.id)
+      throw error
     }
-    if (definition.runOnStart) void this.run(definition)
   }
 
   /** Execute a schedule immediately (subject to single-flight/lease). */
@@ -103,8 +132,7 @@ export class SchedulerService extends Service {
     const record = this.jobs.get(id)
     if (!record) return false
     record.timer?.stop()
-    const interval = (record as unknown as { interval?: NodeJS.Timeout }).interval
-    if (interval) clearInterval(interval)
+    if (record.interval) clearInterval(record.interval)
     this.jobs.delete(id)
     return true
   }
@@ -112,7 +140,7 @@ export class SchedulerService extends Service {
   list(): ScheduledJob[] {
     return [...this.jobs.entries()].map(([id, record]) => ({
       definition: record.definition,
-      nextRun: record.timer?.nextRun() ?? null,
+      nextRun: record.timer?.nextRun() ?? record.nextRun ?? null,
       running: record.running,
       lastError: record.lastError
     }))
@@ -127,20 +155,41 @@ export class SchedulerService extends Service {
     const record = this.jobs.get(definition.id)
     if (!record) return
     if (definition.singleFlight !== false && record.running) return
+
+    let leaseAcquired = false
     if (this.leases) {
-      const acquired = await this.leases.acquire(definition.id, definition.timeoutMs ?? 60_000)
-      if (!acquired) return
+      try {
+        leaseAcquired = await this.leases.acquire(definition.id, definition.timeoutMs ?? 60_000)
+      } catch (error) {
+        record.lastError = (error as Error).message
+        return
+      }
+      if (!leaseAcquired) return
     }
+
     record.running = true
     const controller = new AbortController()
-    this.active.add(controller)
+    const runAt = new Date()
+    const deadline = definition.timeoutMs ? new Date(runAt.getTime() + definition.timeoutMs) : undefined
     const executionId = `${definition.id}:${Date.now()}:${Math.random().toString(16).slice(2)}`
+    let finish!: () => void
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    this.active.set(controller, finished)
     const timeout = definition.timeoutMs
       ? setTimeout(() => controller.abort(new Error('Schedule execution timed out')), definition.timeoutMs)
       : undefined
     timeout?.unref?.()
     try {
-      await definition.handler({ executionId, signal: controller.signal, runAt: new Date() })
+      await definition.handler({
+        executionId,
+        signal: controller.signal,
+        runAt,
+        actor: definition.actor,
+        scope: definition.scope,
+        deadline
+      })
       record.lastError = undefined
     } catch (error) {
       record.lastError = (error as Error).message
@@ -148,30 +197,51 @@ export class SchedulerService extends Service {
       if (timeout) clearTimeout(timeout)
       this.active.delete(controller)
       record.running = false
-      if (this.leases) await this.leases.release(definition.id)
+      if (definition.everyMs !== undefined) record.nextRun = new Date(Date.now() + definition.everyMs)
+      if (leaseAcquired && this.leases) {
+        try {
+          await this.leases.release(definition.id)
+        } catch (error) {
+          record.lastError = (error as Error).message
+        }
+      }
+      finish()
     }
   }
 
-  /** Stop all schedules and cancel active runs, waiting for them to settle. */
+  /**
+   * Stop all schedules, abort active runs and wait for them to settle. A bounded
+   * timeout prevents a non-cooperative handler from blocking process shutdown.
+   */
   async stop(): Promise<void> {
     this.stopped = true
     for (const id of [...this.jobs.keys()]) this.cancel(id)
-    for (const controller of this.active) controller.abort(new Error('Scheduler stopped'))
-    // Bounded wait is the caller's responsibility via Promise.race.
-    await Promise.allSettled(
-      [...this.active].map(
-        (controller) =>
-          new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, 5000)
-            timer.unref?.()
-            controller.signal.addEventListener('abort', () => {
-              clearTimeout(timer)
-              resolve()
-            })
-          })
+    for (const controller of this.active.keys()) controller.abort(new Error('Scheduler stopped'))
+    try {
+      await withTimeout(
+        Promise.allSettled([...this.active.values()]),
+        5_000,
+        'Waiting for active scheduler runs timed out'
       )
-    )
+    } catch {
+      // Shutdown must continue even when a handler ignores cancellation.
+    }
     this.active.clear()
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 }
 

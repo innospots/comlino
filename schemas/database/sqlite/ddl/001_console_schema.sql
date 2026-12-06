@@ -2,13 +2,13 @@
 -- dialect: sqlite
 -- 由 scripts/generate-db-schema.mjs 从当前 ORM 实体生成，请勿手工编辑。
 
-create table `adm_api_key` (`api_key_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `name` text not null, `key_hash` text not null, `prefix` text not null, `scopes` json null, `expires_at` datetime null, `last_used_at` datetime null, `revoked_at` datetime null);
+create table `adm_api_key` (`api_key_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `name` text not null, `key_hash` text not null, `prefix` text not null, `expires_at` datetime null, `last_used_at` datetime null, `revoked_at` datetime null);
 create index `adm_api_key_user_id_index` on `adm_api_key` (`user_id`);
 create unique index `adm_api_key_key_hash_unique` on `adm_api_key` (`key_hash`);
 
-create table `adm_credential` (`credential_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `type` text not null default 'password', `identifier` text not null, `secret_hash` text not null, `status` text not null default 'ACTIVE', `expires_at` datetime null, `last_used_at` datetime null);
+create table `adm_credential` (`credential_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `application_id` text not null, `user_id` text not null, `type` text not null default 'password', `identifier` text not null, `secret_hash` text not null, `status` text not null default 'ACTIVE', `expires_at` datetime null, `last_used_at` datetime null);
 create index `adm_credential_user_id_index` on `adm_credential` (`user_id`);
-create unique index `adm_credential_type_identifier_unique` on `adm_credential` (`type`, `identifier`);
+create unique index `adm_credential_application_id_type_identifier_unique` on `adm_credential` (`application_id`, `type`, `identifier`);
 
 create table `adm_login_log` (`login_log_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `event_id` text not null, `user_id` text null, `username` text null, `success` integer not null, `code` text not null, `ip` text null, `user_agent` text null, `occurred_at` datetime not null);
 create index `adm_login_log_application_id_index` on `adm_login_log` (`application_id`);
@@ -79,13 +79,13 @@ create index `cm_permission_grant_application_id_index` on `cm_permission_grant`
 create index `cm_permission_grant_role_id_index` on `cm_permission_grant` (`role_id`);
 create unique index `cm_permission_grant_application_id_realm_role_id_resource_key_unique` on `cm_permission_grant` (`application_id`, `realm`, `role_id`, `resource_key`);
 
-create table `ptl_api_key` (`api_key_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `name` text not null, `key_hash` text not null, `prefix` text not null, `scopes` json null, `expires_at` datetime null, `last_used_at` datetime null, `revoked_at` datetime null);
+create table `ptl_api_key` (`api_key_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `name` text not null, `key_hash` text not null, `prefix` text not null, `expires_at` datetime null, `last_used_at` datetime null, `revoked_at` datetime null);
 create index `ptl_api_key_user_id_index` on `ptl_api_key` (`user_id`);
 create unique index `ptl_api_key_key_hash_unique` on `ptl_api_key` (`key_hash`);
 
-create table `ptl_credential` (`credential_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `type` text not null default 'password', `identifier` text not null, `secret_hash` text not null, `status` text not null default 'ACTIVE', `expires_at` datetime null, `last_used_at` datetime null);
+create table `ptl_credential` (`credential_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `application_id` text not null, `user_id` text not null, `type` text not null default 'password', `identifier` text not null, `secret_hash` text not null, `status` text not null default 'ACTIVE', `expires_at` datetime null, `last_used_at` datetime null);
 create index `ptl_credential_user_id_index` on `ptl_credential` (`user_id`);
-create unique index `ptl_credential_type_identifier_unique` on `ptl_credential` (`type`, `identifier`);
+create unique index `ptl_credential_application_id_type_identifier_unique` on `ptl_credential` (`application_id`, `type`, `identifier`);
 
 create table `ptl_login_log` (`login_log_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `event_id` text not null, `user_id` text null, `username` text null, `success` integer not null, `code` text not null, `ip` text null, `user_agent` text null, `occurred_at` datetime not null);
 create index `ptl_login_log_application_id_index` on `ptl_login_log` (`application_id`);
@@ -135,7 +135,11 @@ create table `cm_security_event` (`security_event_id` text not null primary key,
 create unique index `cm_security_event_event_id_unique` on `cm_security_event` (`event_id`);
 
 create table `cm_setting` (`setting_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `application_id` text not null, `realm` text not null, `scope_key` text not null, `key` text not null, `value_json` json null, `version` integer not null default 1, `updated_by` text not null default 'system');
-create unique index `cm_setting_application_id_scope_key_key_unique` on `cm_setting` (`application_id`, `scope_key`, `key`);
+create unique index `cm_setting_application_id_realm_scope_key_key_unique` on `cm_setting` (`application_id`, `realm`, `scope_key`, `key`);
+
+create table `ptl_tenant_profile` (`tenant_profile_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `tenant_id` text not null, `display_name` text null, `avatar` text null, `description` text null, `contact_name` text null, `contact_email` text null, `locale` text null, `timezone` text null, `legal_name` text null, `registration_no` text null, `industry` text null, `address` text null, `metadata_json` json null);
+create index `ptl_tenant_profile_tenant_id_index` on `ptl_tenant_profile` (`tenant_id`);
+create unique index `ptl_tenant_profile_tenant_id_unique` on `ptl_tenant_profile` (`tenant_id`);
 
 create table `ptl_tenant` (`tenant_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `name` text not null, `code` text not null, `type` text not null default 'TEAM', `owner_membership_id` text null, `status` text not null default 'ACTIVE', `attributes_json` json null);
 create index `ptl_tenant_application_id_index` on `ptl_tenant` (`application_id`);

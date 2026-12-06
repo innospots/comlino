@@ -8,7 +8,7 @@
 import { spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 /** Remote Git allowlist, timeout and environment overrides. */
 export interface GitSourceOptions {
@@ -73,6 +73,9 @@ export async function fetchGitSource(
   ref: string,
   options: GitSourceOptions = {}
 ): Promise<{ directory: string; commit: string; cleanup: () => Promise<void> }> {
+  if (!ref || ref.startsWith('-') || ref.includes('\0') || ref.includes('\n') || ref.includes('\r')) {
+    throw new SourceSecurityError('Git ref must be a non-empty revision that does not look like an option')
+  }
   assertAllowedUrl(url, options.allowedHosts ?? [])
   const directory = await mkdtemp(join(tmpdir(), 'comlino-git-'))
   try {
@@ -113,5 +116,8 @@ export async function fetchNpmSource(
   })
   const filename = output.split('\n').filter(Boolean).at(-1)
   if (!filename) throw new Error('npm pack produced no artifact')
+  if (filename !== basename(filename) || filename.startsWith('.') || filename.includes('\0')) {
+    throw new SourceSecurityError('npm pack returned an unsafe artifact filename')
+  }
   return { archive: join(destination, filename) }
 }

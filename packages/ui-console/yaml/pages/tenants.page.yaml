@@ -1,12 +1,136 @@
 dsl: '1.0'
 page:
   id: comlino.console.tenants
-  title: Tenants
+  title: 租户
+access:
+  type: resource
+  resource: tenant.tenant:list
+dataSources:
+  tenants:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/tenants
 body:
   type: Page
-  props:
-    title: Tenants
   children:
-    - type: Table
+    - type: Breadcrumb
       props:
-        dataSource: /api/tenants
+        items:
+          - label: 企业设置
+          - label: 租户
+    - type: Flex
+      props:
+        justify: space-between
+        align: center
+      children:
+        - type: Typography
+          props:
+            variant: h3
+            text: 租户
+        - type: Button
+          props:
+            text: + 新建租户
+            variant: primary
+          events:
+            onClick:
+              - action: overlay.open
+                params:
+                  overlay:
+                    type: modal
+                    title: 新建租户
+                    width: 520
+                    content:
+                      type: Form
+                      props:
+                        name: tenantCreateForm
+                        layout: vertical
+                      events:
+                        onSubmit:
+                          - id: createTenantResult
+                            action: request
+                            params:
+                              method: POST
+                              url: /api/tenants
+                              body:
+                                name: ${event.name}
+                                code: ${event.code}
+                          - action: if
+                            params:
+                              condition: ${actions.createTenantResult != null && actions.createTenantResult.ok == false}
+                              then:
+                                - action: message
+                                  params:
+                                    messageType: error
+                                    text: 创建租户失败，请检查编码是否重复。
+                              else:
+                                - action: message
+                                  params:
+                                    messageType: success
+                                    text: 租户已创建
+                                - action: overlay.close
+                                - action: reload
+                                  params:
+                                    dataSource: tenants
+                      children:
+                        - type: Field
+                          props:
+                            label: 租户名称
+                            required: true
+                          children:
+                            - type: Input
+                              props:
+                                name: name
+                                placeholder: 请输入租户名称
+                                rules:
+                                  - required: true
+                                    message: 请输入租户名称
+                        - type: Field
+                          props:
+                            label: 租户编码
+                            required: true
+                          children:
+                            - type: Input
+                              props:
+                                name: code
+                                placeholder: 仅字母、数字、下划线和短横线
+                                rules:
+                                  - required: true
+                                    message: 请输入租户编码
+                        - type: Flex
+                          props:
+                            justify: end
+                            gap: small
+                            className: mt-4
+                          children:
+                            - type: Button
+                              props:
+                                text: 取消
+                              events:
+                                onClick:
+                                  - action: overlay.close
+                            - type: Button
+                              props:
+                                text: 保存
+                                variant: primary
+                                submit: true
+                                htmlType: submit
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.tenants}
+            loading: ${dataStatus.tenants.loading}
+            columns:
+              - title: 租户名称
+                dataIndex: name
+              - title: 编码
+                dataIndex: code
+              - title: 类型
+                dataIndex: type
+              - title: 状态
+                dataIndex: status
+              - title: 创建时间
+                dataIndex: createdAt

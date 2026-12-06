@@ -10,13 +10,14 @@
 | `packages/core/test/length.test.ts` | 2 的幂字段长度规范、非法长度拒绝、ORM 启动校验 |
 | `packages/base/test` | 状态码注册表、异常安全载荷、Result/PageResult、分页/排序白名单、Scope 包含、Predicate 校验/求值/复杂度限制、i18n locale 解析、树环检测 |
 | `packages/core/test` | 配置合并/环境变量/Schema/prod 保护、日志脱敏/ALS、i18n 回退/冲突、AES-GCM envelope/篡改/AAD/轮换、Argon2id、Token 签名、脱敏、Secret purpose/scope、缓存 TTL/版本、本地存储穿越/Range、调度 single-flight/取消、Executor 并发/重试/取消、贡献冲突/target/freeze、应用顺序/释放/失败 readiness、SQLite 实体继承、Scoped Repository、跨租户 404、乐观锁、软删除、回滚、迁移 checksum/不可变 |
-| `packages/service/test` | requestId/Scope selector（query 仅 GET/HEAD）、路由声明/freeze/重复/资源码、401 不执行 handler、默认拒绝、资源授权、400 body/header 校验、OpenAPI result/native/stream/SSE/204、健康检查/404、审计成功/失败、未知异常不泄漏、native/SSE、静态资源/SPA/路径穿越 |
-| `packages/console/test` | 注册/登录/Session、租户创建 + owner 角色、租户隔离、IAM 角色/Grant/Binding、导航过滤、设置优先级/security floor、字典同步/覆盖、组织树、空间/项目唯一性、审计幂等、文件上传/下载/删除 |
+| `packages/service/test` | requestId/Scope selector（query 仅 GET/HEAD、malformed selector）、路由声明/freeze/重复/资源码/路径编码/重复参数、401 不执行 handler、默认拒绝、资源授权/brand、400 body/header/timezone 校验、CSRF、CORS wildcard、CSP、OpenAPI result/native/stream/SSE/204、健康检查/404、审计成功/失败与 captureFields、stream filename、未知异常不泄漏、native/SSE、CSV/SSE 安全、静态资源/SPA/路径穿越 |
+| `packages/console/test` | 注册/登录/Session、租户创建 + owner 角色、owner 转移 IAM 绑定、personal/single provision、TenantProfile、跨租户与跨 application 隔离、用户列表/停用、IAM 角色/Grant/Binding tenant 过滤与 system role 保护、导航过滤/父子解析/移除停用、设置优先级/security floor/realm 隔离/非法 scope、字典同步/租户覆盖去重、组织树、空间/项目唯一性、审计幂等、文件上传/下载/删除/大小上限 |
+| `packages/portal/test` | 默认完整兼容装配、personal/single/saas/custom profile 的组件/实体过滤、custom 显式最小默认值、personal/single 注册 provision、profile 登录不覆盖 |
 | `packages/extensions/test` | Manifest Schema/语义/路径安全/版本不一致/缺失文件、不可变制品库/幂等/篡改/未签名策略、TGZ 打包/解包/integrity、依赖顺序/可选/环/缺失、plan diff/无副作用、激活状态机/持久化/target 隔离/失败/cascade、desired+lock roundtrip |
-| `packages/web/test` | 页面/sitemap/fragment 加载、重复/非法 DSL、Module 注册、bootstrap 菜单过滤、页级独立授权、404 |
-| `packages/cli/test` | create portal 应用、非空目录拒绝、生成扩展、validate/pack/install/enable/plan |
+| `packages/web/test` | 页面/sitemap/fragment 加载、重复/非法 DSL、非法资源/sitemap path、缺失/symlink root、非法 fragment、Module 注册、bootstrap 菜单过滤、页级独立授权、404 |
+| `packages/cli/test` | create portal 应用与 applicationId、profile/service skeleton、非空目录拒绝、点分隔扩展 ID、domain skeleton、validate/pack/install/enable/plan/apply/disable/uninstall |
 | `tests/plugin-integration.test.ts` | 安装后的扩展贡献资源/导航/页面/组件，无需改应用即可注册路由；owner 自动授权；未认证拒绝 |
-| `tests/admin.test.ts` | Admin realm/preset、运营账号 bootstrap、运营租户/用户接口 |
+| `tests/admin.test.ts` | Admin realm/preset、Console capability 裁剪、运营账号 bootstrap、运营租户/用户接口 |
 | `tests/database-schema.test.ts` | 默认 SQLite DDL 实际执行、迁移表、DML 幂等、MySQL/PostgreSQL 表/索引目录一致性 |
 
 全部执行：`pnpm test`；编译：`pnpm build`。

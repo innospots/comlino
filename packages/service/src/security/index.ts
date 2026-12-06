@@ -14,6 +14,7 @@ import {
   ScopeError,
   ScopeCodes,
   isAuthenticated,
+  isAuthorizationContext,
   scopeContains,
   validatePredicate,
   type AuthorizationContext,
@@ -156,7 +157,7 @@ export class AccessGuard {
     requiredScope: ScopeType
   ): Promise<AuthorizationContext> {
     const authorization = await this.authorizationPort.authorize({ context, resource, requiredScope })
-    if (!authorization || authorization.resource !== resource) {
+    if (!isAuthorizationContext(authorization) || authorization.resource !== resource) {
       throw new AuthorizationError(AuthCodes.FORBIDDEN)
     }
     // The issued scope must not be broader than the request's selected scope.

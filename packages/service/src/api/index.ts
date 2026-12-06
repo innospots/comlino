@@ -5,8 +5,8 @@
  * validates access policies, normalized paths, duplicate ids/paths and freezes the
  * route set before listen. Business code never registers Fastify routes directly.
  */
+import { SCOPE_TYPES as BASE_SCOPE_TYPES, CommonCodes, ValidationError } from '@comlino/base'
 import type { AuthorizationContext, Principal, RequestContext, ScopeType } from '@comlino/base'
-import { CommonCodes, ValidationError } from '@comlino/base'
 
 /** Supported HTTP methods for declared routes. */
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
@@ -103,8 +103,8 @@ export interface RouteMatch {
 
 const METHOD_PATTERN = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/
 const RESOURCE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*:[a-z][a-z0-9-]*$/
-const SCOPE_TYPES = new Set(['system', 'platform', 'tenant', 'organization', 'workspace', 'project'])
-const PATH_PARAM = /:([A-Za-z_][A-Za-z0-9_]*)/g
+const SCOPE_TYPES = new Set(BASE_SCOPE_TYPES)
+const PATH_PARAM = /:([^/]+)/g
 
 /** Normalize a declared path and reject query/hash fragments. */
 export function normalizePath(path: string): string {
@@ -124,7 +124,6 @@ function paramNames(path: string): string[] {
  */
 export class ApiRegistry {
   private readonly routes = new Map<string, RouteDefinition>()
-  private readonly ids = new Set<string>()
   private readonly paths = new Map<string, RouteDefinition>()
   private frozen = false
 
@@ -132,14 +131,14 @@ export class ApiRegistry {
   register<Q = unknown, B = unknown, P = unknown, R = unknown>(definition: RouteDefinition<Q, B, P, R>): void {
     this.assertOpen()
     this.validate(definition)
-    const key = `${definition.method} ${normalizePath(definition.path)}`
+    const route = { ...definition, path: normalizePath(definition.path) } as RouteDefinition
+    const key = `${route.method} ${route.path}`
     const existing = this.paths.get(key)
     if (existing) {
-      throw new Error(`Duplicate API route ${key} (${existing.id} and ${definition.id})`)
+      throw new Error(`Duplicate API route ${key} (${existing.id} and ${route.id})`)
     }
-    this.routes.set(definition.id, definition as unknown as RouteDefinition)
-    this.ids.add(definition.id)
-    this.paths.set(key, definition as unknown as RouteDefinition)
+    this.routes.set(route.id, route)
+    this.paths.set(key, route)
   }
 
   /** Register a system route (health/docs/static) with an explicit policy. */
@@ -183,7 +182,7 @@ export class ApiRegistry {
 
   private validate(definition: RouteDefinition<any, any, any, any>): void {
     if (!definition.id || typeof definition.id !== 'string') throw new Error('API route id is required')
-    if (this.ids.has(definition.id)) throw new Error(`Duplicate API route id: ${definition.id}`)
+    if (this.routes.has(definition.id)) throw new Error(`Duplicate API route id: ${definition.id}`)
     if (!METHOD_PATTERN.test(definition.method)) throw new Error(`Invalid HTTP method: ${definition.method}`)
     if (!definition.handler || typeof definition.handler !== 'function') {
       throw new Error(`API route ${definition.id} requires a handler`)
@@ -192,27 +191,12 @@ export class ApiRegistry {
     if (!definition.system && !path.startsWith('/api/')) {
       throw new Error(`Business API route ${definition.id} must start with /api/`)
     }
-    if (!definition.access || !definition.access.type) {
-      throw new Error(`API route ${definition.id} must declare access`)
-    }
-    if (definition.access.type === 'resource') {
-      if (!RESOURCE_PATTERN.test(definition.access.resource)) {
-        throw new Error(`Invalid resource code on ${definition.id}: ${definition.access.resource}`)
-      }
-      if (!SCOPE_TYPES.has(definition.access.scope)) {
-        throw new Error(`Invalid scope type on ${definition.id}: ${definition.access.scope}`)
-      }
-    }
-    if (definition.access.type === 'service' || definition.access.type === 'internal') {
-      if (!definition.access.resource) {
-        throw new Error(`Service/internal route ${definition.id} requires a resource`)
-      }
-      if (!RESOURCE_PATTERN.test(definition.access.resource)) {
-        throw new Error(`Invalid resource code on ${definition.id}: ${definition.access.resource}`)
-      }
-    }
+    assertAccess(definition.access, definition.id)
+    const seen = new Set<string>()
     for (const param of paramNames(path)) {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(param)) throw new Error(`Invalid path parameter: ${param}`)
+      if (seen.has(param)) throw new Error(`Duplicate path parameter ${param} on ${definition.id}`)
+      seen.add(param)
     }
     if (definition.responseMode && !['result', 'native', 'stream', 'sse'].includes(definition.responseMode)) {
       throw new Error(`Invalid response mode on ${definition.id}`)
@@ -238,7 +222,11 @@ export function matchPath(pattern: string, actual: string): Record<string, strin
     const value = actualParts[index]!
     if (expected.startsWith(':')) {
       if (!value) return undefined
-      params[expected.slice(1)] = decodeURIComponent(value)
+      try {
+        params[expected.slice(1)] = decodeURIComponent(value)
+      } catch {
+        return undefined
+      }
     } else if (expected !== value) {
       return undefined
     }
@@ -247,9 +235,23 @@ export function matchPath(pattern: string, actual: string): Record<string, strin
 }
 
 /** Validate an access policy value at runtime (defence in depth). */
-export function assertAccess(access: AccessPolicy): void {
-  if (!access || typeof access !== 'object' || !access.type) {
-    throw new ValidationError([{ field: 'access', code: 'REQUIRED', message: 'access must be declared' }], CommonCodes.INVALID_ARGUMENT)
+export function assertAccess(access: AccessPolicy, routeId = 'route'): void {
+  const candidate = access as { type?: string; resource?: string; scope?: string } | undefined
+  if (!candidate || !candidate.type) {
+    throw new ValidationError(
+      [{ field: 'access', code: 'REQUIRED', message: 'access must be declared' }],
+      CommonCodes.INVALID_ARGUMENT
+    )
+  }
+  if (candidate.type === 'public' || candidate.type === 'authenticated') return
+  if (candidate.type !== 'resource' && candidate.type !== 'service' && candidate.type !== 'internal') {
+    throw new Error(`Invalid access type on ${routeId}: ${candidate.type}`)
+  }
+  if (!candidate.resource || !RESOURCE_PATTERN.test(candidate.resource)) {
+    throw new Error(`Invalid resource code on ${routeId}: ${candidate.resource}`)
+  }
+  if (candidate.type === 'resource' && !SCOPE_TYPES.has(candidate.scope as ScopeType)) {
+    throw new Error(`Invalid scope type on ${routeId}: ${candidate.scope}`)
   }
 }
 

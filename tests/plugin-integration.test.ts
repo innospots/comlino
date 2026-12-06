@@ -71,7 +71,14 @@ async function setup() {
   })
   const installed = await installer.installDirectory(ext)
   await installer.enable({ id: installed.artifact.id, version: installed.artifact.version, targets: { portal: true } })
-  const deployment = await loadDeployment({ root, target: 'portal', database: 'sqlite', allowUnsigned: true })
+  await installer.apply(await installer.plan())
+  const deployment = await loadDeployment({
+    root,
+    target: 'portal',
+    database: 'sqlite',
+    allowUnsigned: true,
+    verifyLock: true
+  })
   expect(deployment.sources.map((source) => source.extensionId)).toEqual(['example.plugin'])
   expect(deployment.components).toHaveLength(1)
 

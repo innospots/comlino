@@ -1,6 +1,7 @@
 import { Context } from 'cordis'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import {
   ANONYMOUS_PRINCIPAL,
@@ -15,13 +16,14 @@ import { I18nService } from '@comlino/core/i18n'
 import { defaultMessages } from '@comlino/core/i18n'
 import { LoggingService } from '@comlino/core/logging'
 import { ReadinessService } from '@comlino/core/runtime'
-import { ApiRegistry, HttpServer, issueAuthorizationContext, parseScopeSelector, resolveRequestId } from '@comlino/service'
+import { ApiRegistry, HttpServer, issueAuthorizationContext, matchPath, parseScopeSelector, resolveRequestId } from '@comlino/service'
 import type { AuthProvider, AuthorizationPort, HttpServerOptions } from '@comlino/service'
 
-function config(): ConfigService {
+function config(server?: ApplicationConfig['server']): ConfigService {
   const value: ApplicationConfig = {
     schemaVersion: '1.0',
     application: { id: 'test-app', realm: 'portal', profile: 'unit', defaultLocale: 'en-US', timezone: 'UTC' },
+    ...(server ? { server } : {}),
     logging: { level: 'error', format: 'json' }
   }
   return new ConfigService(value, process.cwd())
@@ -62,6 +64,7 @@ async function setup(
   readiness.add({ id: 'test', critical: true, check: () => true })
   const api = new ApiRegistry()
   const auditEvents: string[] = []
+  const auditRecords: Array<{ detail?: unknown; targetId?: string }> = []
   const server = new HttpServer({
     applicationId: 'test-app',
     realm: 'portal',
@@ -77,11 +80,12 @@ async function setup(
     audit: {
       async record(input) {
         auditEvents.push(`${input.success ? 'ok' : 'fail'}:${input.declaration.action}`)
+        auditRecords.push({ detail: input.detail, targetId: input.targetId })
       }
     },
     ...serverOverrides
   })
-  return { api, server, auditEvents }
+  return { api, server, auditEvents, auditRecords }
 }
 
 describe('request context', () => {
@@ -98,6 +102,7 @@ describe('request context', () => {
       tenantId: 't1',
       workspaceId: 'w1'
     })
+    expect(() => parseScopeSelector({ scopeHeader: 'tenant:t1:extra' })).toThrow(/Invalid tenant/)
   })
 
   it('never trusts malformed request ids', () => {
@@ -147,6 +152,21 @@ describe('api registry', () => {
     expect(() => api.register({ id: 'a', method: 'POST', path: '/api/y', access: { type: 'public' }, handler: () => 3 })).toThrow(
       /Duplicate API route id/
     )
+    await server.close()
+  })
+
+  it('rejects malformed path encoding and duplicate path params', async () => {
+    expect(matchPath('/api/:id', '/api/%E0%A4%A')).toBeUndefined()
+    const { api, server } = await setup()
+    expect(() =>
+      api.register({
+        id: 'bad.params',
+        method: 'GET',
+        path: '/api/:id/:id',
+        access: { type: 'public' },
+        handler: () => undefined
+      })
+    ).toThrow(/Duplicate path parameter/)
     await server.close()
   })
 
@@ -204,6 +224,30 @@ describe('http adapter', () => {
     await server.close()
   })
 
+  it('rejects an authorization object without the framework brand', async () => {
+    const { api, server } = await setup(undefined, {
+      authorizationPort: {
+        async authorize({ context, resource }) {
+          return { ...context, resource, policyVersion: '1', rowPredicate: { op: 'and', children: [] }, fields: {} } as never
+        }
+      }
+    })
+    api.register({
+      id: 'test.brand',
+      method: 'GET',
+      path: '/api/test/brand',
+      access: { type: 'resource', resource: 'test.customer:list', scope: 'tenant' },
+      handler: () => 'must-not-run'
+    })
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/test/brand',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-tenant': 't1' }
+    })
+    expect(response.statusCode).toBe(403)
+    await server.close()
+  })
+
   it('defaults to anonymous and deny when ports are omitted', async () => {
     const { api, server } = await setup(undefined, { authProvider: undefined, authorizationPort: undefined })
     api.register({
@@ -253,7 +297,8 @@ describe('http adapter', () => {
       access: { type: 'resource', resource: 'test.customer:list', scope: 'tenant' },
       handler: ({ authorization }) => ({
         resource: authorization?.resource,
-        predicate: authorization?.rowPredicate
+        predicate: authorization?.rowPredicate,
+        token: 'must-not-leak'
       })
     })
     const response = await server.inject({
@@ -265,6 +310,7 @@ describe('http adapter', () => {
     const body = response.json()
     expect(body.data.resource).toBe('test.customer:list')
     expect(body.data.predicate).toEqual({ field: 'tenantId', op: 'eq', values: ['t1'] })
+    expect(body.data.token).toBeUndefined()
     await server.close()
   })
 
@@ -336,6 +382,25 @@ describe('http adapter', () => {
     await server.close()
   })
 
+  it('maps an invalid request timezone to a validation error', async () => {
+    const { api, server } = await setup()
+    api.register({
+      id: 'test.timezone',
+      method: 'GET',
+      path: '/api/test/timezone',
+      access: { type: 'public' },
+      handler: () => 'ok'
+    })
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/test/timezone',
+      headers: { 'x-comlino-timezone': 'Not/AZone' }
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json().code).toBe('COMMON.INVALID_ARGUMENT')
+    await server.close()
+  })
+
   it('returns health, readiness and JSON 404s', async () => {
     const { server } = await setup()
     const live = await server.inject({ method: 'GET', url: '/health/live' })
@@ -347,24 +412,87 @@ describe('http adapter', () => {
     const missing = await server.inject({ method: 'GET', url: '/api/does-not-exist' })
     expect(missing.statusCode).toBe(404)
     expect(missing.json().code).toBe('RESOURCE.NOT_FOUND')
+    const apiRoot = await server.inject({ method: 'GET', url: '/api?probe=1' })
+    expect(apiRoot.statusCode).toBe(404)
+    expect(apiRoot.json().code).toBe('RESOURCE.NOT_FOUND')
     const assets = await server.inject({ method: 'GET', url: '/assets/app.js' })
     expect(assets.statusCode).toBe(404)
     expect(assets.headers['content-type']).toContain('text/plain')
     await server.close()
   })
 
+  it('rejects failed CSRF verification with the standard error envelope', async () => {
+    const { api, server } = await setup(undefined, { csrf: { verify: () => false } })
+    api.register({
+      id: 'test.csrf',
+      method: 'POST',
+      path: '/api/test/csrf',
+      access: { type: 'public' },
+      handler: () => 'must-not-run'
+    })
+    const response = await server.inject({
+      method: 'POST',
+      url: '/api/test/csrf',
+      headers: { cookie: 'comlino_session=x' }
+    })
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toMatchObject({ success: false, code: 'AUTH.FORBIDDEN' })
+    await server.close()
+  })
+
   it('audits successful and failed operations', async () => {
-    const { api, server, auditEvents } = await setup()
+    const { api, server, auditEvents, auditRecords } = await setup()
     api.register({
       id: 'test.audit',
       method: 'POST',
       path: '/api/test/audit',
       access: { type: 'public' },
-      audit: { action: 'CREATE', resource: 'test.customer', targetId: 'body.id', recordFailure: true },
+      audit: {
+        action: 'CREATE',
+        resource: 'test.customer',
+        targetId: 'body.id',
+        captureFields: ['body.id', 'name'],
+        recordFailure: true
+      },
       handler: () => 'ok'
     })
-    await server.inject({ method: 'POST', url: '/api/test/audit', payload: { id: 'c1' } })
+    await server.inject({ method: 'POST', url: '/api/test/audit', payload: { id: 'c1', name: 'Acme' } })
     expect(auditEvents).toContain('ok:CREATE')
+    expect(auditRecords[0]).toMatchObject({
+      targetId: 'c1',
+      detail: { 'body.id': 'c1', name: 'Acme' }
+    })
+    await server.close()
+  })
+
+  it('supports wildcard CORS without credentials and configurable CSP', async () => {
+    const { api, server } = await setup(undefined, {
+      config: config({
+        host: '127.0.0.1',
+        port: 0,
+        cors: {
+          enabled: true,
+          origins: ['*'],
+          credentials: false
+        }
+      }),
+      csp: "default-src 'none'"
+    })
+    api.register({
+      id: 'test.cors',
+      method: 'GET',
+      path: '/api/test/cors',
+      access: { type: 'public' },
+      handler: () => 'ok'
+    })
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/test/cors',
+      headers: { origin: 'https://portal.example.com' }
+    })
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['access-control-allow-origin']).toBeTruthy()
+    expect(response.headers['content-security-policy']).toBe("default-src 'none'")
     await server.close()
   })
 
@@ -409,6 +537,27 @@ describe('http adapter', () => {
       await server.close()
       await rm(root, { recursive: true, force: true })
     }
+  })
+
+  it('encodes stream download filenames safely', async () => {
+    const { api, server } = await setup()
+    api.register({
+      id: 'test.stream',
+      method: 'GET',
+      path: '/api/test/stream',
+      access: { type: 'public' },
+      responseMode: 'stream',
+      handler: () => ({
+        body: Readable.from(['hello']),
+        contentType: 'text/plain',
+        fileName: '客户 "report".txt'
+      })
+    })
+    const response = await server.inject({ method: 'GET', url: '/api/test/stream' })
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['content-disposition']).toContain("filename*=UTF-8''")
+    expect(response.body).toBe('hello')
+    await server.close()
   })
 
   it('supports native and SSE response modes', async () => {

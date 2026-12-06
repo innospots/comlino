@@ -1,0 +1,23 @@
+dsl: '1.0'
+page:
+  id: comlino.error.404
+  title: Page not found
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Page not found
+  children:
+    - type: Text
+      props:
+        text: The page does not exist or is no longer available.
+    - type: Button
+      props:
+        text: Back to home
+        variant: link
+      events:
+        onClick:
+          - action: navigate
+            params:
+              to: /

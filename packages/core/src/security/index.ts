@@ -6,7 +6,7 @@
  */
 import { Service } from 'cordis'
 import type { Context } from 'cordis'
-import { EnvironmentKeyProvider, CryptoService, StaticKeyProvider, type KeyProvider } from './crypto.js'
+import { EnvironmentKeyProvider, CryptoService, StaticKeyProvider, decodeBase64Key, type KeyProvider } from './crypto.js'
 import { PasswordHasher, type PasswordHashOptions } from './password.js'
 import { TokenService } from './tokens.js'
 import { InMemorySecretStore, SecretService, type SecretAuditEvent, type SecretStore } from './secrets.js'
@@ -25,6 +25,8 @@ export interface SecurityOptions {
   /** Test/single-process inline key (32 bytes base64). */
   staticKey?: { keyId: string; version: number; key: string }
   authKeyRef?: string
+  /** Previous auth keys accepted during a bounded rotation window. */
+  previousAuthKeyRefs?: ReadonlyArray<string>
   password?: PasswordHashOptions
   secretStore?: SecretStore
   onSecretAudit?: (event: SecretAuditEvent) => void | Promise<void>
@@ -46,11 +48,15 @@ export class SecurityService extends Service {
   constructor(ctx: Context, options: SecurityOptions) {
     super(ctx, 'security')
     if (options.staticKey) {
+      if (!options.staticKey.keyId) throw new Error('Static security key id is required')
+      if (!Number.isInteger(options.staticKey.version) || options.staticKey.version < 1) {
+        throw new Error('Static security key version must be a positive integer')
+      }
       this.keyProvider = new StaticKeyProvider([
         {
           keyId: options.staticKey.keyId,
           version: options.staticKey.version,
-          key: Buffer.from(options.staticKey.key, 'base64'),
+          key: decodeBase64Key('Static security key', options.staticKey.key),
           status: 'active'
         }
       ])
@@ -65,11 +71,28 @@ export class SecurityService extends Service {
     if (options.authKeyRef && !authKey) {
       throw new Error(`Missing auth signing key environment variable ${options.authKeyRef}`)
     }
-    const signingKey = authKey ? Buffer.from(authKey, 'base64') : this.keyProvider.active().key
-    this.tokens = new TokenService(
-      signingKey.length >= 32 ? signingKey : Buffer.from(signingKey.toString('utf8').padEnd(32, '0')),
-      this.keyProvider.active().key
-    )
+    const signingKey = authKey
+      ? decodeBase64Key(`Auth signing key ${options.authKeyRef}`, authKey)
+      : this.keyProvider.active().key
+    if (authKey && signingKey.length !== 32) {
+      throw new Error(`Auth signing key ${options.authKeyRef} must decode to exactly 32 bytes`)
+    }
+    const previousAuthKeys = (options.previousAuthKeyRefs ?? []).map((reference) => {
+      const value = (options.env ?? process.env)[reference]
+      if (!value) throw new Error(`Missing previous auth signing key environment variable ${reference}`)
+      const decoded = decodeBase64Key(`Previous auth signing key ${reference}`, value)
+      if (decoded.length !== 32) throw new Error(`Previous auth signing key ${reference} must decode to exactly 32 bytes`)
+      return decoded
+    })
+    const retiredMasterKeys = this.keyProvider
+      .list()
+      .filter((key) => key.status === 'retired')
+      .map((key) => this.keyProvider.find(key.keyId, key.version)?.key)
+      .filter((key): key is Buffer => !!key)
+    this.tokens = new TokenService(signingKey, this.keyProvider.active().key, {
+      verificationKeys: previousAuthKeys,
+      digestKeys: retiredMasterKeys
+    })
     this.secrets = new SecretService(this.crypto, options.secretStore ?? new InMemorySecretStore(), options.onSecretAudit)
   }
 

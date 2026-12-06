@@ -6,6 +6,7 @@
  * audit and files.
  */
 export * from './contracts.js'
+export * from './capabilities.js'
 export * from './component.js'
 export * from './preset.js'
 export * from './endpoints.js'
@@ -23,6 +24,7 @@ export * from './settings/entity.js'
 export * from './settings/service.js'
 export * from './tenant/entities.js'
 export * from './tenant/service.js'
+export * from './tenant/profile-service.js'
 export * from './organization/entity.js'
 export * from './organization/service.js'
 export * from './workspace/entity.js'

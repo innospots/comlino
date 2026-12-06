@@ -1,0 +1,23 @@
+dsl: '1.0'
+page:
+  id: comlino.error.forbidden
+  title: Access denied
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Access denied
+  children:
+    - type: Text
+      props:
+        text: You do not have permission to access this page.
+    - type: Button
+      props:
+        text: Back to home
+        variant: link
+      events:
+        onClick:
+          - action: navigate
+            params:
+              to: /

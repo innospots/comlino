@@ -10,7 +10,6 @@ create table "adm_api_key" (
   "name" varchar(128) not null,
   "key_hash" varchar(128) not null,
   "prefix" varchar(16) not null,
-  "scopes" jsonb null,
   "expires_at" timestamptz null,
   "last_used_at" timestamptz null,
   "revoked_at" timestamptz null
@@ -19,6 +18,7 @@ create table "adm_credential" (
   "credential_id" varchar(32) not null primary key,
   "created_at" timestamptz not null,
   "updated_at" timestamptz not null,
+  "application_id" varchar(64) not null,
   "user_id" varchar(32) not null,
   "type" varchar(32) not null default 'password',
   "identifier" varchar(256) not null,
@@ -262,7 +262,6 @@ create table "ptl_api_key" (
   "name" varchar(128) not null,
   "key_hash" varchar(128) not null,
   "prefix" varchar(16) not null,
-  "scopes" jsonb null,
   "expires_at" timestamptz null,
   "last_used_at" timestamptz null,
   "revoked_at" timestamptz null
@@ -271,6 +270,7 @@ create table "ptl_credential" (
   "credential_id" varchar(32) not null primary key,
   "created_at" timestamptz not null,
   "updated_at" timestamptz not null,
+  "application_id" varchar(64) not null,
   "user_id" varchar(32) not null,
   "type" varchar(32) not null default 'password',
   "identifier" varchar(256) not null,
@@ -454,6 +454,24 @@ create table "ptl_tenant" (
   "status" varchar(16) not null default 'ACTIVE',
   "attributes_json" jsonb null
 );
+create table "ptl_tenant_profile" (
+  "tenant_profile_id" varchar(32) not null primary key,
+  "created_at" timestamptz not null,
+  "updated_at" timestamptz not null,
+  "tenant_id" varchar(32) not null,
+  "display_name" varchar(128) null,
+  "avatar" varchar(512) null,
+  "description" varchar(1024) null,
+  "contact_name" varchar(128) null,
+  "contact_email" varchar(256) null,
+  "locale" varchar(16) null,
+  "timezone" varchar(64) null,
+  "legal_name" varchar(256) null,
+  "registration_no" varchar(128) null,
+  "industry" varchar(128) null,
+  "address" varchar(512) null,
+  "metadata_json" jsonb null
+);
 create table "ptl_user" (
   "user_id" varchar(32) not null primary key,
   "created_at" timestamptz not null,
@@ -484,7 +502,7 @@ create table "ptl_workspace" (
 create index "adm_api_key_user_id_index" on "adm_api_key" ("user_id");
 create unique index "adm_api_key_key_hash_unique" on "adm_api_key" ("key_hash");
 create index "adm_credential_user_id_index" on "adm_credential" ("user_id");
-create unique index "adm_credential_type_identifier_unique" on "adm_credential" ("type", "identifier");
+create unique index "adm_credential_application_id_type_identifier_unique" on "adm_credential" ("application_id", "type", "identifier");
 create index "adm_login_log_application_id_index" on "adm_login_log" ("application_id");
 create index "adm_login_log_occurred_at_index" on "adm_login_log" ("occurred_at");
 create unique index "adm_login_log_event_id_unique" on "adm_login_log" ("event_id");
@@ -519,11 +537,11 @@ create index "cm_resource_realm_index" on "cm_resource" ("realm");
 create index "cm_resource_status_index" on "cm_resource" ("status");
 create unique index "cm_resource_application_id_realm_code_unique" on "cm_resource" ("application_id", "realm", "code");
 create unique index "cm_security_event_event_id_unique" on "cm_security_event" ("event_id");
-create unique index "cm_setting_application_id_scope_key_key_unique" on "cm_setting" ("application_id", "scope_key", "key");
+create unique index "cm_setting_application_id_realm_scope_key_key_unique" on "cm_setting" ("application_id", "realm", "scope_key", "key");
 create index "ptl_api_key_user_id_index" on "ptl_api_key" ("user_id");
 create unique index "ptl_api_key_key_hash_unique" on "ptl_api_key" ("key_hash");
 create index "ptl_credential_user_id_index" on "ptl_credential" ("user_id");
-create unique index "ptl_credential_type_identifier_unique" on "ptl_credential" ("type", "identifier");
+create unique index "ptl_credential_application_id_type_identifier_unique" on "ptl_credential" ("application_id", "type", "identifier");
 create index "ptl_invitation_tenant_id_index" on "ptl_invitation" ("tenant_id");
 create unique index "ptl_invitation_token_hash_unique" on "ptl_invitation" ("token_hash");
 create index "ptl_login_log_application_id_index" on "ptl_login_log" ("application_id");
@@ -555,6 +573,8 @@ create unique index "ptl_session_session_hash_unique" on "ptl_session" ("session
 create index "ptl_tenant_application_id_index" on "ptl_tenant" ("application_id");
 create index "ptl_tenant_status_index" on "ptl_tenant" ("status");
 create unique index "ptl_tenant_application_id_code_unique" on "ptl_tenant" ("application_id", "code");
+create index "ptl_tenant_profile_tenant_id_index" on "ptl_tenant_profile" ("tenant_id");
+create unique index "ptl_tenant_profile_tenant_id_unique" on "ptl_tenant_profile" ("tenant_id");
 create index "ptl_user_application_id_index" on "ptl_user" ("application_id");
 create unique index "ptl_user_application_id_username_normalized_unique" on "ptl_user" ("application_id", "username_normalized");
 create index "ptl_workspace_tenant_id_index" on "ptl_workspace" ("tenant_id");

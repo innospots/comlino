@@ -1,10 +1,11 @@
 import { Context } from 'cordis'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CacheService } from '@comlino/core/cache'
 import { Executor } from '@comlino/core'
+import { CordisEventBus } from '@comlino/core/events'
 import { LocalStorageProvider, assertSafeObjectKey } from '@comlino/core/storage'
 import { SchedulerService } from '@comlino/core/scheduler'
 
@@ -68,6 +69,17 @@ describe('local storage', () => {
     await expect(storage.put(Buffer.from('x'), '../escape')).rejects.toThrow()
     expect(() => assertSafeObjectKey('a//b')).toThrow()
   })
+
+  it('rejects ranges on empty objects and writes through symlinked directories', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'comlino-storage-'))
+    const outside = await mkdtemp(join(tmpdir(), 'comlino-storage-outside-'))
+    dirs.push(root, outside)
+    await symlink(outside, join(root, 'linked'))
+    const storage = new LocalStorageProvider(root)
+    await storage.put(Buffer.alloc(0), 'empty.bin')
+    await expect(storage.get('empty.bin', { start: 0, end: 1 })).rejects.toThrow(/empty/)
+    await expect(storage.put(Buffer.from('x'), 'linked/escape.txt')).rejects.toThrow(/Unsafe/)
+  })
 })
 
 describe('scheduler', () => {
@@ -93,6 +105,28 @@ describe('scheduler', () => {
     await scheduler.stop()
   })
 
+  it('passes explicit actor/scope and waits for handlers during stop', async () => {
+    let seen: { actorId: string; scopeType: string } | undefined
+    let finished = false
+    const scheduler = new SchedulerService(new Context())
+    scheduler.schedule({
+      id: 'context',
+      everyMs: 1000,
+      runOnStart: true,
+      actor: { id: 'system', kind: 'system' },
+      scope: { type: 'system' },
+      handler: async (context) => {
+        seen = { actorId: context.actor.id, scopeType: context.scope.type }
+        await new Promise((resolve) => setTimeout(resolve, 25))
+        finished = true
+      }
+    })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(seen).toEqual({ actorId: 'system', scopeType: 'system' })
+    await scheduler.stop()
+    expect(finished).toBe(true)
+  })
+
   it('rejects duplicate ids and invalid definitions', () => {
     const scheduler = new SchedulerService(new Context())
     const definition = {
@@ -106,6 +140,30 @@ describe('scheduler', () => {
     expect(() => scheduler.schedule(definition)).toThrow(/Duplicate/)
     expect(() => scheduler.schedule({ ...definition, id: 'y', everyMs: undefined })).toThrow(/Exactly one/)
     void scheduler.stop()
+  })
+})
+
+describe('domain events', () => {
+  it('surfaces handler failures to the publisher', async () => {
+    const bus = new CordisEventBus()
+    bus.subscribe('example.event', () => {
+      throw new Error('handler failed')
+    })
+    await expect(
+      bus.publish({
+        id: 'event-1',
+        type: 'example.event',
+        version: 1,
+        occurredAt: new Date(),
+        applicationId: 'app',
+        scope: { type: 'system' },
+        actor: { id: 'u1', kind: 'user' },
+        correlationId: 'corr-1',
+        payload: {}
+      })
+    ).rejects.toThrow('handler failed')
+    await bus.drain()
+    bus.clear()
   })
 })
 

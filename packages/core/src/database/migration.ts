@@ -5,8 +5,9 @@
  * A failed MySQL DDL statement is marked DIRTY instead of being blindly retried.
  */
 import { createHash } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { mkdir, open, readdir, readFile, unlink } from 'node:fs/promises'
+import { hostname } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import type { DatabaseService } from './service.js'
 import type { DatabaseConfig } from '../config/index.js'
 
@@ -116,6 +117,7 @@ export function splitSqlStatements(sql: string): string[] {
   const statements: string[] = []
   let current = ''
   let quote: "'" | '"' | '`' | undefined
+  let dollarTag: string | undefined
   let lineComment = false
   let blockComment = false
   for (let index = 0; index < sql.length; index++) {
@@ -132,6 +134,16 @@ export function splitSqlStatements(sql: string): string[] {
         current += '/'
         index++
         blockComment = false
+      }
+      continue
+    }
+    if (dollarTag) {
+      if (sql.startsWith(dollarTag, index)) {
+        current += dollarTag
+        index += dollarTag.length - 1
+        dollarTag = undefined
+      } else {
+        current += char
       }
       continue
     }
@@ -161,6 +173,15 @@ export function splitSqlStatements(sql: string): string[] {
       quote = char
       current += char
       continue
+    }
+    if (char === '$') {
+      const match = /^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/.exec(sql.slice(index))
+      if (match) {
+        dollarTag = match[0]
+        current += dollarTag
+        index += dollarTag.length - 1
+        continue
+      }
     }
     if (char === ';') {
       const trimmed = current.trim()
@@ -267,19 +288,23 @@ export class MigrationRunner {
   }
 
   async run(options: MigrationRunOptions): Promise<MigrationRunResult> {
-    await this.ensureTable()
-    const files = await this.catalog.scan(options.dialect)
-    const ordered = orderFiles(files, options.order)
-    const existing = new Map(
-      (await this.records(options.dialect)).map((record) => [
-        `${record.extensionId}:${record.migrationId}`,
-        record
-      ])
-    )
-    const result: MigrationRunResult = { applied: [], skipped: [], failed: [] }
-    const locked = options.lock === false ? true : await this.acquireLock(options.dialect)
-    if (!locked) throw new MigrationError('Could not acquire migration lock')
+    const lockRequested = options.lock !== false
+    const locked = lockRequested ? await this.acquireLock(options.dialect) : false
+    if (lockRequested && !locked) throw new MigrationError('Could not acquire migration lock')
     try {
+      // Acquire the lock before inspecting or creating the migration table:
+      // otherwise two instances can both read an empty history and execute
+      // the same logical migration.
+      await this.ensureTable()
+      const files = await this.catalog.scan(options.dialect)
+      const ordered = orderFiles(files, options.order)
+      const existing = new Map(
+        (await this.records(options.dialect)).map((record) => [
+          `${record.extensionId}:${record.migrationId}`,
+          record
+        ])
+      )
+      const result: MigrationRunResult = { applied: [], skipped: [], failed: [] }
       for (const file of ordered) {
         const key = `${file.extensionId}:${file.id}`
         const record = existing.get(key)
@@ -330,10 +355,10 @@ export class MigrationRunner {
           }
         }
       }
+      return result
     } finally {
-      await this.releaseLock(options.dialect).catch(() => undefined)
+      if (lockRequested) await this.releaseLock(options.dialect).catch(() => undefined)
     }
-    return result
   }
 
   private async executeFile(file: MigrationFile): Promise<void> {
@@ -386,12 +411,52 @@ export class MigrationRunner {
     }
   }
 
-  private async acquireLock(dialect: SqlDialect): Promise<boolean> {
+  private sqliteLockPath(): string | undefined {
+    if (this.database.driver !== 'sqlite') return undefined
+    if (this.database.connection.filename === ':memory:') return undefined
+    return `${this.database.connection.filename}.migration.lock`
+  }
+
+  private async acquireLock(dialect: SqlDialect, retryStale = true): Promise<boolean> {
     const connection = this.db.raw.em.getConnection()
     try {
+      if (dialect === 'sqlite') {
+        const path = this.sqliteLockPath()
+        if (!path) return true
+        await mkdir(dirname(path), { recursive: true })
+        try {
+          const handle = await open(path, 'wx', 0o600)
+          try {
+            await handle.writeFile(`${process.pid} ${hostname()}\n`)
+          } finally {
+            await handle.close()
+          }
+          return true
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+          if (!retryStale) return false
+          const [pidText, host] = (await readFile(path, 'utf8').catch(() => '')).trim().split(/\s+/)
+          const pid = Number(pidText)
+          if (host !== hostname() || !Number.isInteger(pid) || pid < 1) return false
+          try {
+            process.kill(pid, 0)
+            return false
+          } catch (probeError) {
+            if ((probeError as NodeJS.ErrnoException).code !== 'ESRCH') return false
+            await unlink(path).catch(() => undefined)
+            return this.acquireLock(dialect, false)
+          }
+        }
+      }
       if (dialect === 'mysql') {
-        await connection.execute(`select get_lock('comlino_migration', 10)`)
-      } else if (dialect === 'postgresql') {
+        const rows = (await connection.execute(`select get_lock('comlino_migration', 10)`)) as
+          | Array<Record<string, unknown>>
+          | Record<string, unknown>
+        const row = Array.isArray(rows) ? rows[0] : rows
+        const value = row && typeof row === 'object' ? Object.values(row)[0] : row
+        return Number(value) === 1
+      }
+      if (dialect === 'postgresql') {
         await connection.execute(`select pg_advisory_lock(492186721)`)
       }
       return true
@@ -402,6 +467,11 @@ export class MigrationRunner {
 
   private async releaseLock(dialect: SqlDialect): Promise<void> {
     const connection = this.db.raw.em.getConnection()
+    if (dialect === 'sqlite') {
+      const path = this.sqliteLockPath()
+      if (path) await unlink(path)
+      return
+    }
     if (dialect === 'mysql') await connection.execute(`select release_lock('comlino_migration')`)
     if (dialect === 'postgresql') await connection.execute(`select pg_advisory_unlock(492186721)`)
   }

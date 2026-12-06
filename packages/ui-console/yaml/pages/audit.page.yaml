@@ -1,12 +1,139 @@
 dsl: '1.0'
 page:
   id: comlino.console.audit
-  title: Audit
+  title: 操作审计
+access:
+  type: resource
+  resource: audit.operation:list
+state:
+  actorId: ""
+  action: ""
+  success: ""
+  pageNo: 1
+  pageSize: 20
+dataSources:
+  audit:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/audit/operations
+      params:
+        actorId: ${state.actorId}
+        action: ${state.action}
+        success: ${state.success}
+        page: ${state.pageNo}
+        pageSize: ${state.pageSize}
 body:
   type: Page
-  props:
-    title: Audit
   children:
-    - type: Table
+    - type: Breadcrumb
       props:
-        dataSource: /api/audit/operations
+        items:
+          - label: 企业设置
+          - label: 操作审计
+    - type: Typography
+      props:
+        variant: h3
+        text: 操作审计
+    - type: Card
+      children:
+        - type: Form
+          props:
+            name: auditSearch
+            layout: inline
+            initialValues:
+              actorId: ${state.actorId}
+              action: ${state.action}
+              success: "${state.success == '' ? '__ALL__' : state.success}"
+          events:
+            onSubmit:
+              - action: setState
+                params:
+                  actorId: ${event.actorId}
+                  action: ${event.action}
+                  success: "${event.success == '__ALL__' ? '' : event.success}"
+                  pageNo: 1
+              - action: reload
+                params:
+                  dataSource: audit
+          children:
+            - type: Field
+              props:
+                label: 操作者
+              children:
+                - type: Input
+                  props:
+                    name: actorId
+            - type: Field
+              props:
+                label: 动作
+              children:
+                - type: Input
+                  props:
+                    name: action
+            - type: Field
+              props:
+                label: 结果
+              children:
+                - type: Select
+                  props:
+                    name: success
+                    placeholder: 全部
+                    options:
+                      - label: 全部
+                        value: ""
+                      - label: 成功
+                        value: "true"
+                      - label: 失败
+                        value: "false"
+            - type: Field
+              props:
+                label: " "
+              children:
+                - type: Button
+                  props:
+                    text: 查询
+                    submit: true
+                    htmlType: submit
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.audit.items}
+            loading: ${dataStatus.audit.loading}
+            columns:
+              - title: 时间
+                dataIndex: occurredAt
+              - title: 操作者
+                dataIndex: actorId
+              - title: 动作
+                dataIndex: action
+              - title: 资源
+                dataIndex: resource
+              - title: 结果
+                dataIndex: resultCode
+              - title: 成功
+                dataIndex: success
+        - type: Pagination
+          props:
+            total: ${data.audit.total}
+            page: ${state.pageNo}
+            pageSize: ${state.pageSize}
+            pageSizeOptions: [10, 20, 50]
+            align: right
+            className: mt-3
+          events:
+            onChange:
+              - action: setState
+                params:
+                  pageNo: ${event}
+              - action: reload
+                params:
+                  dataSource: audit
+            onPageSizeChange:
+              - action: setState
+                params:
+                  pageSize: ${event}
+              - action: reload
+                params:
+                  dataSource: audit

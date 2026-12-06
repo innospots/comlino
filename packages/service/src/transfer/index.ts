@@ -13,7 +13,7 @@ export interface CsvColumn<T> {
   format?: (value: unknown, row: T) => unknown
 }
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/
+const FORMULA_PREFIX = /^[\s]*[=+\-@]/
 
 /** Escape a CSV cell and neutralise spreadsheet formula injection. */
 export function escapeCsv(value: unknown): string {
@@ -90,6 +90,7 @@ export function parseCsv(text: string): string[][] {
     }
     field += char
   }
+  if (quoted) throw new Error('Unclosed quoted CSV field')
   if (field.length > 0 || row.length > 0) {
     row.push(field)
     rows.push(row)
@@ -101,6 +102,7 @@ export function parseCsv(text: string): string[][] {
 export function csvToRecords(rows: ReadonlyArray<ReadonlyArray<string>>): Array<Record<string, string>> {
   const [header, ...body] = rows
   if (!header) return []
+  if (new Set(header).size !== header.length) throw new Error('Duplicate CSV header')
   return body
     .filter((row) => row.some((cell) => cell !== ''))
     .map((row) => Object.fromEntries(header.map((key, index) => [key, row[index] ?? ''])))

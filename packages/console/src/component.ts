@@ -24,7 +24,10 @@ import { ProjectService } from './project/service.js'
 import { ResourceService } from './resource/service.js'
 import { SettingsService } from './settings/service.js'
 import { TenantService, type TenantInitializer } from './tenant/service.js'
+import type { TenantType } from './tenant/entities.js'
+import { TenantProfileService } from './tenant/profile-service.js'
 import { createOwnerInitializer } from './tenant/initializer.js'
+import { resolveConsoleCapabilities, type ConsoleCapabilities } from './capabilities.js'
 import { WorkspaceService } from './workspace/service.js'
 import {
   registerAuditEndpoints,
@@ -38,6 +41,7 @@ import {
   registerResourceEndpoint,
   registerSettingsEndpoints,
   registerTenantEndpoints,
+  registerTenantProfileEndpoints,
   registerWorkspaceEndpoints
 } from './endpoints.js'
 
@@ -53,6 +57,7 @@ declare module 'cordis' {
     organizations: OrganizationService
     workspaces: WorkspaceService
     projects: ProjectService
+    tenantProfiles: TenantProfileService
     audit: AuditService
     files: FileService
   }
@@ -64,6 +69,43 @@ export interface ConsoleComponentOptions {
   realm: 'admin' | 'portal'
   snapshot?: ContributionSnapshot
   tenantInitializer?: TenantInitializer
+  /** Optional modules and tenant provisioning mode. */
+  capabilities?: ConsoleCapabilities
+  /** Fixed tenant settings for single mode. */
+  tenant?: { code?: string; name?: string; type?: TenantType }
+}
+
+const organizationComponent: ComlinoComponentDefinition = {
+  id: 'console.organizations',
+  provides: ['organizations'],
+  inject: ['database', 'api'],
+  apply(ctx) {
+    const organizations = new OrganizationService({ db: getDb(ctx) })
+    registerOrganizationEndpoints(getApi(ctx), organizations)
+    return ctx.provide('organizations', organizations)
+  }
+}
+
+const workspaceComponent: ComlinoComponentDefinition = {
+  id: 'console.workspaces',
+  provides: ['workspaces'],
+  inject: ['database', 'api'],
+  apply(ctx) {
+    const workspaces = new WorkspaceService({ db: getDb(ctx) })
+    registerWorkspaceEndpoints(getApi(ctx), workspaces)
+    return ctx.provide('workspaces', workspaces)
+  }
+}
+
+const projectComponent: ComlinoComponentDefinition = {
+  id: 'console.projects',
+  provides: ['projects'],
+  inject: ['database', 'api'],
+  apply(ctx) {
+    const projects = new ProjectService({ db: getDb(ctx) })
+    registerProjectEndpoints(getApi(ctx), projects)
+    return ctx.provide('projects', projects)
+  }
 }
 
 function getDb(ctx: Context): DatabaseService {
@@ -75,7 +117,9 @@ function getApi(ctx: Context): ApiRegistry {
 }
 
 function getSnapshot(ctx: Context, fallback?: ContributionSnapshot): ContributionSnapshot {
-  return fallback ?? (ctx.get('contributions') as ContributionSnapshot)
+  const snapshot = fallback ?? (ctx.get('contributions') as ContributionSnapshot | undefined)
+  if (!snapshot) throw new Error('Console requires a frozen contribution snapshot')
+  return snapshot
 }
 
 /**
@@ -84,7 +128,8 @@ function getSnapshot(ctx: Context, fallback?: ContributionSnapshot): Contributio
  * registry, never through Fastify directly.
  */
 export function createConsoleComponents(options: ConsoleComponentOptions): ComlinoComponentDefinition[] {
-  return [
+  const capabilities = resolveConsoleCapabilities(options.capabilities)
+  const components: ComlinoComponentDefinition[] = [
     {
       id: 'console.audit',
       provides: ['audit'],
@@ -102,15 +147,18 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
     {
       id: 'console.tenants',
       provides: ['tenants'],
-      inject: ['database', 'security', 'api'],
+      inject: ['database', 'security', 'contributions', 'api'],
       apply(ctx) {
         const snapshot = getSnapshot(ctx, options.snapshot)
         const tenants = new TenantService({
           applicationId: options.applicationId,
           db: getDb(ctx),
-          initializer: options.tenantInitializer ?? createOwnerInitializer(snapshot, options.applicationId)
+          initializer: options.tenantInitializer ?? createOwnerInitializer(snapshot, options.applicationId),
+          onAuthorizationChanged: () => (ctx.get('iam') as IamService | undefined)?.invalidate()
         })
-        registerTenantEndpoints(getApi(ctx), tenants, ctx.get('security') as SecurityService)
+        registerTenantEndpoints(getApi(ctx), tenants, ctx.get('security') as SecurityService, {
+          allowCreate: options.realm === 'portal' && capabilities.tenantMode === 'multi'
+        })
         return ctx.provide('tenants', tenants)
       }
     },
@@ -134,10 +182,11 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
     {
       id: 'console.identity',
       provides: ['identity'],
-      inject: ['database', 'security', 'audit', 'api'],
+      inject: ['database', 'security', 'audit', 'tenants', 'api', ...(capabilities.tenantProfile ? ['tenantProfiles'] : [])],
       apply(ctx) {
         const audit = ctx.get('audit') as AuditService
         const security = ctx.get('security') as SecurityService
+        const tenants = ctx.get('tenants') as TenantService
         const identity = new IdentityService(
           {
             applicationId: options.applicationId,
@@ -145,6 +194,21 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
             entities: identityEntitiesFor(options.realm),
             passwords: security.passwords,
             tokens: security.tokens,
+            onUserReady: async (user) => {
+              const provisioned = await tenants.provisionUser({
+                userId: user.id,
+                displayName: user.displayName,
+                mode: capabilities.tenantMode,
+                fixed: options.tenant
+              })
+              const profileMode = capabilities.tenantMode === 'personal' || capabilities.tenantMode === 'single'
+              if (capabilities.tenantProfile && profileMode && provisioned.tenantId) {
+                const profiles = ctx.get('tenantProfiles') as
+                  | { ensure(tenantId: string, input: { displayName?: string }): Promise<unknown> }
+                  | undefined
+                await profiles?.ensure(provisioned.tenantId, { displayName: user.displayName })
+              }
+            },
             onAudit: async (event) => {
               if (event.action === 'LOGIN' || event.action === 'LOGIN_FAILED' || event.action === 'LOGOUT') {
                 await audit.recordLogin({
@@ -176,13 +240,14 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
     {
       id: 'console.resources',
       provides: ['resources'],
-      inject: ['database', 'contributions', 'api'],
+      inject: ['database', 'contributions', 'iam', 'api'],
       async apply(ctx) {
         const resources = new ResourceService({
           applicationId: options.applicationId,
           realm: options.realm,
           db: getDb(ctx),
-          snapshot: getSnapshot(ctx, options.snapshot)
+          snapshot: getSnapshot(ctx, options.snapshot),
+          onSynced: () => (ctx.get('iam') as IamService).invalidate()
         })
         await resources.sync()
         registerResourceEndpoint(getApi(ctx), resources)
@@ -236,49 +301,41 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
       }
     },
     {
-      id: 'console.organizations',
-      provides: ['organizations'],
-      inject: ['database', 'api'],
-      apply(ctx) {
-        const organizations = new OrganizationService({ db: getDb(ctx) })
-        registerOrganizationEndpoints(getApi(ctx), organizations)
-        return ctx.provide('organizations', organizations)
-      }
-    },
-    {
-      id: 'console.workspaces',
-      provides: ['workspaces'],
-      inject: ['database', 'api'],
-      apply(ctx) {
-        const workspaces = new WorkspaceService({ db: getDb(ctx) })
-        registerWorkspaceEndpoints(getApi(ctx), workspaces)
-        return ctx.provide('workspaces', workspaces)
-      }
-    },
-    {
-      id: 'console.projects',
-      provides: ['projects'],
-      inject: ['database', 'api'],
-      apply(ctx) {
-        const projects = new ProjectService({ db: getDb(ctx) })
-        registerProjectEndpoints(getApi(ctx), projects)
-        return ctx.provide('projects', projects)
-      }
-    },
-    {
       id: 'console.files',
       provides: ['files'],
-      inject: ['database', 'storage', 'api'],
+      inject: ['database', 'storage', 'settings', 'api'],
       apply(ctx) {
+        const settings = ctx.get('settings') as SettingsService
         const files = new FileService({
           applicationId: options.applicationId,
           realm: options.realm,
           db: getDb(ctx),
-          storage: ctx.get('storage') as StorageService
+          storage: ctx.get('storage') as StorageService,
+          maxBytes: async () => {
+            const value = await settings.get('console.file.maxBytes')
+            return typeof value === 'number' ? value : 512 * 1024 * 1024
+          }
         })
         registerFileEndpoints(getApi(ctx), files)
         return ctx.provide('files', files)
       }
     }
   ]
+
+  if (capabilities.tenantProfile) {
+    components.push({
+      id: 'console.tenant-profile',
+      provides: ['tenantProfiles'],
+      inject: ['database', 'api'],
+      apply(ctx) {
+        const profiles = new TenantProfileService({ applicationId: options.applicationId, db: getDb(ctx) })
+        registerTenantProfileEndpoints(getApi(ctx), profiles)
+        return ctx.provide('tenantProfiles', profiles)
+      }
+    })
+  }
+  if (capabilities.organization) components.push(organizationComponent)
+  if (capabilities.workspace) components.push(workspaceComponent)
+  if (capabilities.project) components.push(projectComponent)
+  return components
 }

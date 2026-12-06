@@ -1,0 +1,17 @@
+pages:
+  - id: comlino.admin.operations
+    path: /admin/operations
+    title: 运营管理
+    resource: operations.tenant:list
+  - id: comlino.admin.tenants
+    path: /admin/tenants
+    title: 租户管理
+    resource: operations.tenant:list
+  - id: comlino.admin.users
+    path: /admin/users
+    title: Portal 用户
+    resource: operations.user:list
+  - id: comlino.admin.audit
+    path: /admin/audit
+    title: Portal 操作审计
+    resource: operations.audit:list

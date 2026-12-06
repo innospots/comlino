@@ -8,6 +8,7 @@
 import type { Context } from 'cordis'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import type { Principal, Scope } from '@comlino/base'
 import type { ComlinoComponentDefinition, ContributionSnapshot } from '@comlino/core/runtime'
 import type { ConfigService } from '@comlino/core/config'
 import type { I18nService } from '@comlino/core/i18n'
@@ -49,15 +50,17 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       await loader.load(root)
       for (const module of options.modules ?? []) await loader.registerModule(module)
       // Resolve configured Pactor module packages from the application root.
+      // A missing package is left to the build report; an installed package with
+      // invalid resources must fail startup rather than silently disappear.
       for (const moduleId of config.config.web?.modules ?? []) {
+        let moduleRoot: string
         try {
           const require = createRequire(join(config.root, 'package.json'))
-          const packageJson = require.resolve(`${moduleId}/package.json`)
-          await loader.registerModule({ id: moduleId, root: dirname(packageJson) })
+          moduleRoot = dirname(require.resolve(`${moduleId}/package.json`))
         } catch {
-          // A missing UI package does not change server-side authorization; the
-          // build step reports the missing module explicitly.
+          continue
         }
+        await loader.registerModule({ id: moduleId, root: moduleRoot })
       }
       const snapshot = ctx.get('contributions') as ContributionSnapshot | undefined
       const pageResources = options.pageResources ?? new Map(
@@ -72,9 +75,9 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
         }
       }
       const permissions = {
-        effectiveResourceCodes: async (principal: never, scope: never) => {
+        effectiveResourceCodes: async (principal: Principal, scope: Scope) => {
           const service = ctx.get('iam') as
-            | { effectiveResourceCodes(principal: never, scope: never): Promise<Set<string>> }
+            | { effectiveResourceCodes(principal: Principal, scope: Scope): Promise<Set<string>> }
             | undefined
           return service ? service.effectiveResourceCodes(principal, scope) : new Set<string>()
         }

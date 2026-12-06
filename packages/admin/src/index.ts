@@ -1,3 +1,10 @@
+/**
+ * Admin preset composition.
+ *
+ * Combines the Admin-realm Console domains, controlled operations services,
+ * native Pactor web routes and the declared HTTP adapter. Admin and Portal are
+ * separate processes and identity domains; this preset never calls Portal HTTP.
+ */
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpComponentOptions } from '@comlino/service'
 import { webComponent } from '@comlino/web'
@@ -5,50 +12,73 @@ import {
   consoleContributionSource,
   consoleEntities,
   createConsoleComponents,
-  type ConsoleComponentOptions
+  resolveConsoleCapabilities,
+  type ConsoleCapabilities,
+  type ConsoleComponentOptions,
+  type ResolvedConsoleCapabilities
 } from '@comlino/console'
 import { createAdminOperationsComponents, ADMIN_OPERATION_ENTITIES } from './operations.js'
 
+/** Options for the Admin preset. */
 export interface AdminPresetOptions {
+  /** Stable application id; must match config.application.id. */
   applicationId: string
+  /** Start the HTTP listener; tests usually pass false. */
   listen?: boolean
+  /** Optional OpenAPI/docs routes. */
   docs?: HttpComponentOptions['docs']
+  /** Enable multipart upload parsing; defaults to true. */
   multipart?: boolean
+  /** Optional CSRF verifier for cookie-authenticated requests. */
   csrf?: HttpComponentOptions['csrf']
+  /** HTTP request body limit in bytes. */
   bodyLimit?: number
+  /** Override the tenant owner initializer for shared tenant services. */
   tenantInitializer?: ConsoleComponentOptions['tenantInitializer']
+  /** Optional Console modules beyond the default full compatibility set. */
+  capabilities?: ConsoleCapabilities
 }
 
-const CONSOLE_SERVICES = [
-  'identity',
-  'iam',
-  'tenants',
-  'resources',
-  'navigation',
-  'dictionaries',
-  'settings',
-  'organizations',
-  'workspaces',
-  'projects',
-  'audit',
-  'files'
-]
+/** Components, entities and contributions produced by the Admin preset. */
+export interface AdminPreset {
+  components: ComlinoComponentDefinition[]
+  entities: Function[]
+  source: ReturnType<typeof consoleContributionSource>
+}
+
+/** Console services that must be ready before HTTP starts. */
+function requiredServices(capabilities: ResolvedConsoleCapabilities): string[] {
+  const services = [
+    'identity',
+    'iam',
+    'tenants',
+    'resources',
+    'navigation',
+    'dictionaries',
+    'settings',
+    'audit',
+    'files'
+  ]
+  if (capabilities.tenantProfile) services.push('tenantProfiles')
+  if (capabilities.organization) services.push('organizations')
+  if (capabilities.workspace) services.push('workspaces')
+  if (capabilities.project) services.push('projects')
+  return services
+}
 
 /**
  * Admin preset: operational identity domain plus read/controlled access to
  * Portal business data through shared Console domain services. It never calls
  * the Portal HTTP service and never shares tokens/keys with Portal.
  */
-export function createAdminPreset(options: AdminPresetOptions): {
-  components: ComlinoComponentDefinition[]
-  entities: Function[]
-  source: ReturnType<typeof consoleContributionSource>
-} {
+export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
   const consoleComponents = createConsoleComponents({
     applicationId: options.applicationId,
     realm: 'admin',
-    tenantInitializer: options.tenantInitializer
+    tenantInitializer: options.tenantInitializer,
+    capabilities: options.capabilities
   })
+  const resolved = resolveConsoleCapabilities(options.capabilities)
   return {
     components: [
       ...consoleComponents,
@@ -61,13 +91,14 @@ export function createAdminPreset(options: AdminPresetOptions): {
         multipart: options.multipart ?? true,
         csrf: options.csrf,
         bodyLimit: options.bodyLimit,
-        after: ['web', ...CONSOLE_SERVICES, 'operations'],
+        after: ['web', ...requiredServices(resolved), 'operations'],
         authorizationService: 'iam',
-        authService: 'identity'
+        authService: 'identity',
+        auditService: 'audit'
       })
     ],
-    entities: [...consoleEntities('admin'), ...ADMIN_OPERATION_ENTITIES],
-    source: consoleContributionSource('admin')
+    entities: [...consoleEntities('admin', options.capabilities), ...ADMIN_OPERATION_ENTITIES],
+    source: consoleContributionSource('admin', options.capabilities)
   }
 }
 

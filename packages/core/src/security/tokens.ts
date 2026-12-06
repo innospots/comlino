@@ -35,14 +35,31 @@ function fromB64url(value: string): Buffer {
   return Buffer.from(value, 'base64url')
 }
 
+/** Additional keys accepted during a bounded rotation window. */
+export interface TokenServiceOptions {
+  /** Previous signing keys, tried after the current key. */
+  verificationKeys?: ReadonlyArray<Buffer>
+  /** Previous digest keys, tried after the current key. */
+  digestKeys?: ReadonlyArray<Buffer>
+}
+
 /**
  * Session/API token helpers. Tokens are high-entropy random values; only a
  * keyed digest is persisted. Internal bearer tokens are HMAC-signed and
  * verified in constant time.
  */
 export class TokenService {
-  constructor(private readonly signingKey: Buffer, private readonly digestKey: Buffer = signingKey) {
+  private readonly verificationKeys: ReadonlyArray<Buffer>
+  private readonly digestKeys: ReadonlyArray<Buffer>
+
+  constructor(
+    private readonly signingKey: Buffer,
+    private readonly digestKey: Buffer = signingKey,
+    options: TokenServiceOptions = {}
+  ) {
     if (signingKey.length < 32) throw new Error('Signing key must be at least 32 bytes')
+    this.verificationKeys = [signingKey, ...(options.verificationKeys ?? [])]
+    this.digestKeys = [digestKey, ...(options.digestKeys ?? [])]
   }
 
   randomToken(bytes = 32): string {
@@ -61,13 +78,15 @@ export class TokenService {
   }
 
   digestToken(token: string): string {
-    return createHmac('sha256', this.digestKey).update(token).digest('base64url')
+    return this.digestWithKey(this.digestKey, token)
   }
 
   verifyToken(token: string, digest: string): boolean {
-    const actual = Buffer.from(this.digestToken(token))
     const expected = Buffer.from(digest)
-    return actual.length === expected.length && timingSafeEqual(actual, expected)
+    return this.digestKeys.some((key) => {
+      const actual = Buffer.from(this.digestWithKey(key, token))
+      return actual.length === expected.length && timingSafeEqual(actual, expected)
+    })
   }
 
   /** Sign a short-lived internal bearer token (not a public OAuth JWT). */
@@ -88,12 +107,12 @@ export class TokenService {
     const parts = token.split('.')
     if (parts.length !== 3) throw new Error('Malformed token')
     const [header, body, signature] = parts as [string, string, string]
-    const expected = createHmac('sha256', this.signingKey).update(`${header}.${body}`).digest('base64url')
     const actualBuffer = Buffer.from(signature)
-    const expectedBuffer = Buffer.from(expected)
-    if (actualBuffer.length !== expectedBuffer.length || !timingSafeEqual(actualBuffer, expectedBuffer)) {
-      throw new Error('Invalid token signature')
-    }
+    const signatureValid = this.verificationKeys.some((key) => {
+      const expected = Buffer.from(createHmac('sha256', key).update(`${header}.${body}`).digest('base64url'))
+      return actualBuffer.length === expected.length && timingSafeEqual(actualBuffer, expected)
+    })
+    if (!signatureValid) throw new Error('Invalid token signature')
     let parsedHeader: { alg?: string; typ?: string }
     try {
       parsedHeader = JSON.parse(fromB64url(header).toString('utf8')) as { alg?: string; typ?: string }
@@ -109,6 +128,10 @@ export class TokenService {
     }
     if (!payload.exp || payload.exp * 1000 <= now) throw new Error('Token expired')
     return payload
+  }
+
+  private digestWithKey(key: Buffer, token: string): string {
+    return createHmac('sha256', key).update(token).digest('base64url')
   }
 
   static sha256(value: string | Buffer): string {

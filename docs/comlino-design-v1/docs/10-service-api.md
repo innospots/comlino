@@ -16,9 +16,9 @@ ctx.api.register({ id:'crm.customer.list', method:'GET', path:'/api/crm/customer
 flowchart TD
   A[Request ID / ALS / transport limits] --> B[CORS preflight or normal request]
   B --> C[Authentication + realm]
-  C --> D[Parse and validate input]
-  D --> E[Resolve scope / membership]
-  E --> F[Resource authorization / field policy]
+  C --> D[Resolve scope / membership]
+  D --> E[Resource authorization / field policy]
+  E --> F[Parse and validate input]
   F --> G[Service policy / Scoped repository]
   G --> H[DTO whitelist / masking / serialize]
   H --> I[Audit outcome + access log]
@@ -29,7 +29,7 @@ flowchart TD
   G -.-> X
   X --> I
 ```
-Fastify hooks: onRequest 初始化 request context、认证及限制；preParsing body limit，preValidation/preHandler 校验后解析依赖参数的 scope/resource；handler 调用 service；preSerialization/onSend 执行 DTO 与 masking；onError/response completion/abort 统一日志审计，once guard 避免重复。异常处理器必须覆盖认证失败、校验失败、未找到和 handler 错误；已发送响应不能改 HTTP 状态。SSE/WS 单独适配。业务拦截器可以附加限制，不可覆盖强制安全顺序。授权前不执行有副作用 handler。验证通过的 schema 不等于授权。
+Fastify hooks: onRequest 初始化 request context 和 request/trace id；认证、scope 选择授权和 schema 校验在统一 handler 内按强制顺序执行；handler 调用 service；onSend 执行安全响应头和 DTO/masking；onError/response completion/abort 统一日志审计，once guard 避免重复。异常处理器必须覆盖认证失败、校验失败、未找到和 handler 错误；已发送响应不能改 HTTP 状态。SSE/WS 单独适配。业务拦截器可以附加限制，不可覆盖强制安全顺序。授权前不执行有副作用 handler。验证通过的 schema 不等于授权。
 
 ## 协议
 |协议|约束|

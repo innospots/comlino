@@ -7,6 +7,7 @@
  */
 import { createHash, sign, verify } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { loadManifest, type ExtensionManifest } from '../manifest/index.js'
@@ -29,6 +30,14 @@ export interface ArtifactSignature {
   signature: string
 }
 
+/** Original acquisition source retained for lock/audit provenance. */
+export interface ArtifactSource {
+  type: 'local' | 'git' | 'npm' | 'zip' | 'tgz'
+  uri: string
+  commit?: string
+  integrity?: string
+}
+
 /** Immutable installed artifact metadata and manifest. */
 export interface InstalledArtifact {
   id: string
@@ -40,6 +49,31 @@ export interface InstalledArtifact {
   manifest: ExtensionManifest
   integrity: IntegrityManifest
   installedAt: Date
+  /** Acquisition provenance; absent on older artifacts. */
+  source?: ArtifactSource
+}
+
+const ARTIFACT_ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/
+const ARTIFACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
+const ARTIFACT_DIGEST = /^sha256:[0-9a-f]{64}$/
+
+function assertArtifactCoordinate(id: string, version: string, digest?: string): void {
+  if (!ARTIFACT_ID.test(id)) throw new ArchiveSecurityError(`Invalid artifact id: ${id}`)
+  if (!ARTIFACT_VERSION.test(version)) throw new ArchiveSecurityError(`Invalid artifact version: ${version}`)
+  if (digest !== undefined && !ARTIFACT_DIGEST.test(digest)) {
+    throw new ArchiveSecurityError(`Invalid artifact digest: ${digest}`)
+  }
+}
+
+function assertArtifactSource(source: ArtifactSource | undefined): void {
+  if (!source) return
+  if (!['local', 'git', 'npm', 'zip', 'tgz'].includes(source.type)) {
+    throw new ArchiveSecurityError(`Invalid artifact source type: ${source.type}`)
+  }
+  if (!source.uri || source.uri.includes('\0')) throw new ArchiveSecurityError('Artifact source URI is required')
+  if (source.type === 'git' && !/^[0-9a-f]{40,64}$/.test(source.commit ?? '')) {
+    throw new ArchiveSecurityError('Git artifacts require an immutable commit')
+  }
 }
 
 /** Digest the canonical file-hash map as sha256:<hex>. */
@@ -114,8 +148,15 @@ export class ArtifactStore {
   async commit(
     staging: string,
     manifest: ExtensionManifest,
-    options: { expectedDigest?: string; signature?: ArtifactSignature; integrity?: IntegrityManifest } = {}
+    options: {
+      expectedDigest?: string
+      signature?: ArtifactSignature
+      integrity?: IntegrityManifest
+      source?: ArtifactSource
+    } = {}
   ): Promise<InstalledArtifact> {
+    assertArtifactCoordinate(manifest.id, manifest.version)
+    assertArtifactSource(options.source)
     const detected = await detectPackageRoot(staging)
     const integrity = options.integrity ?? (await verifyIntegrity(detected))
     const digest = integrity.digest
@@ -137,10 +178,12 @@ export class ArtifactStore {
       const existing = await stat(final)
       if (existing.isDirectory()) {
         await rm(staging, { recursive: true, force: true })
-        return this.read(manifest.id, manifest.version, digest) as Promise<InstalledArtifact>
+        const artifact = await this.read(manifest.id, manifest.version, digest)
+        if (!artifact) throw new ArchiveSecurityError(`Committed artifact is unreadable: ${manifest.id}@${manifest.version}`)
+        return artifact
       }
-    } catch {
-      /* not committed yet */
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     }
     await mkdir(resolve(this.root, manifest.id, manifest.version), { recursive: true })
     // Persist the integrity file inside the final artifact before the rename.
@@ -154,19 +197,22 @@ export class ArtifactStore {
       path: final,
       manifest,
       integrity,
-      installedAt: new Date()
+      installedAt: new Date(),
+      source: options.source
     }
     await writeAtomic(join(final, 'artifact.json'), `${JSON.stringify({
       id: artifact.id,
       version: artifact.version,
       digest: artifact.digest,
-      installedAt: artifact.installedAt.toISOString()
+      installedAt: artifact.installedAt.toISOString(),
+      ...(artifact.source ? { source: artifact.source } : {})
     }, null, 2)}\n`)
     return artifact
   }
 
   /** Read and integrity-check one installed artifact. */
   async read(id: string, version: string, digest?: string): Promise<InstalledArtifact | undefined> {
+    assertArtifactCoordinate(id, version, digest)
     const versionDir = resolve(this.root, id, version)
     let dirs: string[]
     try {
@@ -177,28 +223,32 @@ export class ArtifactStore {
     const candidates = digest ? [digest.replace(/^sha256:/, '')] : dirs
     for (const candidate of candidates) {
       const path = join(versionDir, candidate)
-      try {
-        const { manifest } = await loadManifest(path)
-        const integrity = await verifyIntegrity(path)
-        const info = await readFile(join(path, 'artifact.json'), 'utf8').catch(() => undefined)
-        return {
-          id,
-          version,
-          digest: integrity.digest,
-          path,
-          manifest,
-          integrity,
-          installedAt: info ? new Date(JSON.parse(info).installedAt) : new Date()
-        }
-      } catch {
-        continue
+      if (!existsSync(path)) continue
+      const { manifest } = await loadManifest(path)
+      const integrity = await verifyIntegrity(path)
+      const info = await readFile(join(path, 'artifact.json'), 'utf8').catch(() => undefined)
+      const metadata = info ? (JSON.parse(info) as { installedAt?: string; source?: ArtifactSource }) : {}
+      assertArtifactSource(metadata.source)
+      return {
+        id,
+        version,
+        digest: integrity.digest,
+        path,
+        manifest,
+        integrity,
+        installedAt: metadata.installedAt ? new Date(metadata.installedAt) : new Date(),
+        source: metadata.source
       }
     }
     return undefined
   }
 
-  /** List all artifacts, optionally filtered by extension id. */
-  async list(id?: string): Promise<InstalledArtifact[]> {
+  /**
+   * List all artifacts, optionally filtered by extension id. `strict: false`
+   * skips unreadable/tampered artifacts for diagnostics; deployment paths should
+   * keep the default fail-closed behavior.
+   */
+  async list(id?: string, options: { strict?: boolean } = {}): Promise<InstalledArtifact[]> {
     const result: InstalledArtifact[] = []
     let ids: string[]
     try {
@@ -215,8 +265,12 @@ export class ArtifactStore {
         continue
       }
       for (const version of versions) {
-        const artifact = await this.read(extensionId, version)
-        if (artifact) result.push(artifact)
+        try {
+          const artifact = await this.read(extensionId, version)
+          if (artifact) result.push(artifact)
+        } catch (error) {
+          if (options.strict !== false) throw error
+        }
       }
     }
     return result.sort((a, b) => a.id.localeCompare(b.id) || a.version.localeCompare(b.version))
@@ -229,6 +283,7 @@ export class ArtifactStore {
 
   /** Remove an artifact directory; never touches business data. */
   async remove(id: string, version: string, digest: string): Promise<boolean> {
+    assertArtifactCoordinate(id, version, digest)
     const path = resolve(this.root, id, version, digest.replace(/^sha256:/, ''))
     try {
       await rm(path, { recursive: true, force: true })

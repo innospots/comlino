@@ -108,7 +108,18 @@ export function normalizePageQuery(input: PageQueryInput = {}, options: PageQuer
   const allowed = new Set(options.allowedSorts)
   const sort = [...parseSort(input.sort, allowed)]
   if (sort.length === 0) {
-    sort.push(...(options.defaultSort ?? [{ field: 'id', direction: 'asc' }]))
+    const defaults = options.defaultSort ?? [{ field: 'id', direction: 'asc' }]
+    if (options.defaultSort) {
+      for (const entry of defaults) {
+        if (!allowed.has(entry.field)) {
+          throw invalid('sort', 'SORT_NOT_ALLOWED', `Default sort field "${entry.field}" is not allowed`)
+        }
+        if (entry.direction !== 'asc' && entry.direction !== 'desc') {
+          throw invalid('sort', 'INVALID_DIRECTION', `Default sort direction for ${entry.field} must be asc or desc`)
+        }
+      }
+    }
+    sort.push(...defaults)
   }
   if (!sort.some((entry) => entry.field === 'id') && allowed.has('id')) {
     sort.push({ field: 'id', direction: 'asc' })

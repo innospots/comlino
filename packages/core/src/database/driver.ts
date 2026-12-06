@@ -117,13 +117,20 @@ async function finalizeOrm(orm: any): Promise<void> {
 }
 
 function dedupeEntities(entities: ReadonlyArray<EntityClassLike>): EntityClassLike[] {
-  const seen = new Set<string>()
+  const seen = new Map<string, EntityClassLike>()
   const result: EntityClassLike[] = []
   for (const entity of entities) {
     if (typeof entity !== 'function') throw new Error('ORM entities must be classes')
     const name = entity.name
-    if (seen.has(name)) continue
-    seen.add(name)
+    const existing = seen.get(name)
+    if (existing === entity) continue
+    if (existing) {
+      throw new Error(
+        `Duplicate entity class name "${name}" from different modules; ` +
+          'give the classes distinct names so MikroORM metadata cannot silently drop one'
+      )
+    }
+    seen.set(name, entity)
     result.push(entity)
   }
   return result

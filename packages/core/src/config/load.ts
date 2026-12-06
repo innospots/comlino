@@ -394,7 +394,8 @@ function deepFreeze<T>(value: T): T {
 export class ConfigService {
   constructor(
     readonly config: ApplicationConfig,
-    readonly root: string
+    readonly root: string,
+    private readonly dataDirValue: string = resolve(root, 'data')
   ) {}
 
   get profile(): AppProfile {
@@ -410,7 +411,7 @@ export class ConfigService {
   }
 
   get dataDir(): string {
-    return resolve(this.root, 'data')
+    return this.dataDirValue
   }
 
   get<T>(path: string): T | undefined {

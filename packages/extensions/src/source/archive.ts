@@ -5,7 +5,7 @@
  * archive bombs. Integrity is SHA-256 over canonical file hashes; atomic writes are
  * used for deployment state files.
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -341,7 +341,7 @@ export async function verifyIntegrity(root: string, expectedDigest?: string): Pr
 /** Write a file atomically (temp + rename) for lock/desired state. */
 export async function writeAtomic(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  const temp = `${path}.tmp-${process.pid}-${Date.now()}`
+  const temp = `${path}.tmp-${process.pid}-${randomUUID()}`
   await writeFile(temp, content, { mode: 0o600 })
   const { rename } = await import('node:fs/promises')
   await rename(temp, path)

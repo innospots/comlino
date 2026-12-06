@@ -1,7 +1,7 @@
 /**
  * Workspace service scoped by tenant.
  */
-import { ConflictError, NotFoundError } from '@comlino/base'
+import { CommonCodes, ConflictError, NotFoundError, ValidationError } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import { WorkspaceEntity } from './entity.js'
 
@@ -13,14 +13,26 @@ export class WorkspaceService {
   }
 
   /** Create a tenant-scoped workspace. */
-  async create(input: { tenantId: string; code: string; name: string; actorId?: string }): Promise<{ id: string; code: string; name: string; tenantId: string; status: string }> {
+  async create(input: { tenantId: string; code: string; name: string; actorId?: string }): Promise<{
+    id: string
+    code: string
+    name: string
+    tenantId: string
+    status: string
+  }> {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}$/.test(input.code)) {
+      throw new ValidationError([{ field: 'code', code: 'INVALID', message: 'invalid code' }], CommonCodes.INVALID_ARGUMENT)
+    }
+    if (!input.name?.trim()) {
+      throw new ValidationError([{ field: 'name', code: 'REQUIRED', message: 'name is required' }], CommonCodes.INVALID_ARGUMENT)
+    }
     return this.options.db.withEntityManager(async (em) => {
       const existing = await em.findOne(WorkspaceEntity, { tenantId: input.tenantId, code: input.code } as never)
       if (existing) throw new ConflictError(undefined, { field: 'code' })
       const workspace = em.create(WorkspaceEntity, {
         tenantId: input.tenantId,
         code: input.code,
-        name: input.name,
+        name: input.name.trim(),
         status: 'ACTIVE',
         createdBy: input.actorId ?? 'system',
         updatedBy: input.actorId ?? 'system'

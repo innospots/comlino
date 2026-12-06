@@ -5,11 +5,9 @@
  * audit declaration. Domain rules stay in services; this file only maps
  * transport requests to service calls.
  */
-import { randomUUID } from 'node:crypto'
 import {
   AuthorizationError,
   NotFoundError,
-  normalizePageQuery,
   type AuthorizationContext,
   type RequestContext
 } from '@comlino/base'
@@ -24,6 +22,7 @@ import type { DictionaryService } from './dictionary/service.js'
 import type { SettingsService } from './settings/service.js'
 import type { TenantService } from './tenant/service.js'
 import type { OrganizationService } from './organization/service.js'
+import type { TenantProfileService } from './tenant/profile-service.js'
 import type { WorkspaceService } from './workspace/service.js'
 import type { ProjectService } from './project/service.js'
 import type { AuditService } from './audit/service.js'
@@ -50,6 +49,168 @@ const REGISTER_SCHEMA = {
   additionalProperties: false
 }
 
+const ROLE_UPDATE_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    description: { type: 'string' },
+    status: { type: 'string', enum: ['ACTIVE', 'DISABLED'] }
+  },
+  additionalProperties: false
+}
+const GRANTS_SCHEMA = {
+  type: 'object',
+  required: ['grants'],
+  properties: {
+    grants: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['resourceKey'],
+        properties: {
+          resourceKey: { type: 'string' },
+          effect: { type: 'string', enum: ['ALLOW', 'DENY'] },
+          dataPolicyId: { type: 'string' },
+          fieldPolicy: { type: 'object' }
+        },
+        additionalProperties: false
+      }
+    }
+  },
+  additionalProperties: false
+}
+const BINDING_SCHEMA = {
+  type: 'object',
+  required: ['roleId', 'subjectType', 'subjectId', 'scope'],
+  properties: {
+    roleId: { type: 'string', minLength: 1 },
+    subjectType: { type: 'string', enum: ['user', 'membership', 'organization', 'service'] },
+    subjectId: { type: 'string', minLength: 1 },
+    scope: {
+      type: 'object',
+      required: ['type'],
+      properties: {
+        type: { type: 'string', enum: ['system', 'platform', 'tenant', 'organization', 'workspace', 'project'] },
+        tenantId: { type: 'string' },
+        organizationId: { type: 'string' },
+        workspaceId: { type: 'string' },
+        projectId: { type: 'string' }
+      },
+      additionalProperties: false
+    },
+    validFrom: { type: 'string', format: 'date-time' },
+    validUntil: { type: 'string', format: 'date-time' }
+  },
+  additionalProperties: false
+}
+const NAVIGATION_UPDATE_SCHEMA = {
+  type: 'object',
+  properties: {
+    labelOverride: { type: 'string' },
+    sortOrder: { type: 'integer' },
+    enabled: { type: 'boolean' },
+    parentCode: { type: ['string', 'null'] }
+  },
+  additionalProperties: false
+}
+const DICTIONARY_SCHEMA = {
+  type: 'object',
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['value', 'labelI18n'],
+        properties: {
+          value: { type: 'string', minLength: 1 },
+          labelI18n: { type: 'object', additionalProperties: { type: 'string' } },
+          sortOrder: { type: 'integer' }
+        },
+        additionalProperties: false
+      }
+    }
+  },
+  additionalProperties: false
+}
+const SETTING_UPDATE_SCHEMA = {
+  type: 'object',
+  required: ['value', 'scope'],
+  properties: {
+    scope: { type: 'string', enum: ['app', 'tenant'] },
+    value: {}
+  },
+  additionalProperties: false
+}
+const PREFERENCE_UPDATE_SCHEMA = {
+  type: 'object',
+  required: ['value'],
+  properties: { value: {} },
+  additionalProperties: false
+}
+const TENANT_TRANSFER_SCHEMA = {
+  type: 'object',
+  required: ['userId'],
+  properties: { userId: { type: 'string', minLength: 1 } },
+  additionalProperties: false
+}
+const INVITATION_CREATE_SCHEMA = {
+  type: 'object',
+  required: ['identity'],
+  properties: {
+    identity: { type: 'string', minLength: 1 },
+    roleTemplateRef: { type: 'string' }
+  },
+  additionalProperties: false
+}
+const INVITATION_ACCEPT_SCHEMA = {
+  type: 'object',
+  required: ['token'],
+  properties: { token: { type: 'string', minLength: 1 } },
+  additionalProperties: false
+}
+const PROFILE_UPDATE_SCHEMA = {
+  type: 'object',
+  properties: {
+    displayName: { type: 'string' },
+    avatar: { type: 'string' },
+    description: { type: 'string' },
+    contactName: { type: 'string' },
+    contactEmail: { type: 'string' },
+    locale: { type: 'string' },
+    timezone: { type: 'string' },
+    legalName: { type: 'string' },
+    registrationNo: { type: 'string' },
+    industry: { type: 'string' },
+    address: { type: 'string' },
+    metadata: { type: 'object' }
+  },
+  additionalProperties: false
+}
+const ORGANIZATION_CREATE_SCHEMA = {
+  type: 'object',
+  required: ['code', 'name'],
+  properties: {
+    code: { type: 'string' },
+    name: { type: 'string' },
+    parentId: { type: 'string' }
+  },
+  additionalProperties: false
+}
+const ORGANIZATION_MEMBER_SCHEMA = {
+  type: 'object',
+  required: ['userId'],
+  properties: { userId: { type: 'string', minLength: 1 } },
+  additionalProperties: false
+}
+const WORKSPACE_CREATE_SCHEMA = {
+  type: 'object',
+  required: ['code', 'name'],
+  properties: { code: { type: 'string' }, name: { type: 'string' } },
+  additionalProperties: false
+}
+const PROJECT_CREATE_SCHEMA = WORKSPACE_CREATE_SCHEMA
+
 function authorizationOf(request: RouteRequest): AuthorizationContext {
   if (!request.authorization) throw new AuthorizationError()
   return request.authorization
@@ -61,6 +222,31 @@ function tenantOf(context: RequestContext): string | undefined {
 
 function queryOf(request: RouteRequest): Record<string, unknown> {
   return (request.query ?? {}) as Record<string, unknown>
+}
+
+function sessionTokenOf(headers: Record<string, string | string[] | undefined>): string | undefined {
+  const authorization = headerValue(headers, 'authorization')
+  const bearer = authorization?.replace(/^Bearer\s+/i, '')
+  if (bearer) return bearer
+  const cookie = headerValue(headers, 'cookie')
+  return cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('comlino_session='))
+    ?.slice('comlino_session='.length)
+}
+
+/** Reject tenant-specific mutations without a selected tenant or with a mismatched id. */
+function assertTenant(context: RequestContext, id: string): string {
+  const selected = tenantOf(context)
+  if (!selected || selected !== id) throw new NotFoundError()
+  return id
+}
+
+function requireTenant(context: RequestContext): string {
+  const tenant = tenantOf(context)
+  if (!tenant) throw new NotFoundError()
+  return tenant
 }
 
 /** Register `/api/auth/*` routes. */
@@ -91,8 +277,7 @@ export function registerIdentityEndpoints(api: ApiRegistry, identity: IdentitySe
     path: '/api/auth/logout',
     access: { type: 'authenticated' },
     handler: async (request) => {
-      const header = headerValue(request.headers, 'authorization')
-      const token = header?.replace(/^Bearer\s+/i, '')
+      const token = sessionTokenOf(request.headers)
       if (token) await identity.logout(token)
       return { loggedOut: true }
     }
@@ -169,6 +354,36 @@ export function registerIdentityEndpoints(api: ApiRegistry, identity: IdentitySe
       return { revoked: true }
     }
   })
+
+  api.register({
+    id: 'iam.users.list',
+    method: 'GET',
+    path: '/api/iam/users',
+    access: { type: 'resource', resource: 'iam.user:list', scope: 'tenant' },
+    handler: (request) => identity.listUsers(tenantOf(request.context))
+  })
+  api.register({
+    id: 'iam.users.read',
+    method: 'GET',
+    path: '/api/iam/users/:id',
+    access: { type: 'resource', resource: 'iam.user:read', scope: 'tenant' },
+    handler: (request) =>
+      identity.getUser((request.params as { id: string }).id, tenantOf(request.context))
+  })
+  api.register({
+    id: 'iam.users.disable',
+    method: 'POST',
+    path: '/api/iam/users/:id/disable',
+    access: { type: 'resource', resource: 'iam.user:disable', scope: 'tenant' },
+    handler: async (request) => {
+      await identity.disableUser(
+        request.context.principal,
+        (request.params as { id: string }).id,
+        tenantOf(request.context)
+      )
+      return { disabled: true }
+    }
+  })
 }
 
 /** Register `/api/iam/*` routes. */
@@ -202,9 +417,10 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService): void {
     method: 'PATCH',
     path: '/api/iam/roles/:id',
     access: { type: 'resource', resource: 'iam.role:update', scope: 'tenant' },
+    schema: { body: ROLE_UPDATE_SCHEMA },
     handler: async (request) => {
       const { id } = request.params as { id: string }
-      await iam.updateRole(id, request.body as never)
+      await iam.updateRole(id, request.body as never, tenantOf(request.context))
       return { updated: true }
     }
   })
@@ -215,7 +431,7 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService): void {
     access: { type: 'resource', resource: 'iam.role:delete', scope: 'tenant' },
     handler: async (request) => {
       const { id } = request.params as { id: string }
-      await iam.deleteRole(id)
+      await iam.deleteRole(id, tenantOf(request.context))
       return { deleted: true }
     }
   })
@@ -224,15 +440,16 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService): void {
     method: 'GET',
     path: '/api/iam/roles/:id/grants',
     access: { type: 'resource', resource: 'iam.role:read', scope: 'tenant' },
-    handler: (request) => iam.listGrants((request.params as { id: string }).id)
+    handler: (request) => iam.listGrants((request.params as { id: string }).id, tenantOf(request.context))
   })
   api.register({
     id: 'iam.roles.grants.set',
     method: 'PUT',
     path: '/api/iam/roles/:id/grants',
     access: { type: 'resource', resource: 'iam.role:grant', scope: 'tenant' },
+    schema: { body: GRANTS_SCHEMA },
     handler: async (request) => {
-      await iam.setGrants((request.params as { id: string }).id, (request.body as { grants: never[] }).grants ?? [])
+      await iam.setGrants((request.params as { id: string }).id, (request.body as { grants: never[] }).grants ?? [], tenantOf(request.context))
       return { updated: true }
     }
   })
@@ -241,7 +458,7 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService): void {
     method: 'GET',
     path: '/api/iam/bindings',
     access: { type: 'resource', resource: 'iam.binding:list', scope: 'tenant' },
-    handler: (request) => iam.listBindings(queryOf(request).roleId as string | undefined)
+    handler: (request) => iam.listBindings(queryOf(request).roleId as string | undefined, tenantOf(request.context))
   })
   api.register({
     id: 'iam.bindings.create',
@@ -249,7 +466,8 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService): void {
     path: '/api/iam/bindings',
     access: { type: 'resource', resource: 'iam.binding:create', scope: 'tenant' },
     successStatus: 201,
-    handler: (request) => iam.createBinding(request.body as never)
+    schema: { body: BINDING_SCHEMA },
+    handler: (request) => iam.createBinding(request.body as never, tenantOf(request.context))
   })
   api.register({
     id: 'iam.bindings.revoke',
@@ -257,7 +475,7 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService): void {
     path: '/api/iam/bindings/:id',
     access: { type: 'resource', resource: 'iam.binding:revoke', scope: 'tenant' },
     handler: async (request) => {
-      await iam.revokeBinding((request.params as { id: string }).id)
+      await iam.revokeBinding((request.params as { id: string }).id, tenantOf(request.context))
       return { revoked: true }
     }
   })
@@ -292,6 +510,7 @@ export function registerNavigationEndpoints(api: ApiRegistry, navigation: Naviga
     method: 'PATCH',
     path: '/api/system/navigation/:code',
     access: { type: 'resource', resource: 'system.navigation:update', scope: 'tenant' },
+    schema: { body: NAVIGATION_UPDATE_SCHEMA },
     handler: async (request) => {
       await navigation.update((request.params as { code: string }).code, request.body as never)
       return { updated: true }
@@ -313,6 +532,7 @@ export function registerDictionaryEndpoints(api: ApiRegistry, dictionaries: Dict
     method: 'PUT',
     path: '/api/system/dictionaries/:namespace/:code',
     access: { type: 'resource', resource: 'system.dictionary:manage', scope: 'tenant' },
+    schema: { body: DICTIONARY_SCHEMA },
     handler: async (request) => {
       const params = request.params as { namespace: string; code: string }
       const body = request.body as { items: Array<{ value: string; labelI18n: Record<string, string>; sortOrder?: number }> }
@@ -342,6 +562,7 @@ export function registerSettingsEndpoints(api: ApiRegistry, settings: SettingsSe
     method: 'PUT',
     path: '/api/system/settings/:key',
     access: { type: 'resource', resource: 'system.setting:update', scope: 'tenant' },
+    schema: { body: SETTING_UPDATE_SCHEMA },
     handler: async (request) => {
       const body = request.body as { value: unknown; scope: 'app' | 'tenant' }
       await settings.set({
@@ -366,6 +587,7 @@ export function registerSettingsEndpoints(api: ApiRegistry, settings: SettingsSe
     method: 'PUT',
     path: '/api/profile/preferences/:key',
     access: { type: 'resource', resource: 'profile.setting:update', scope: 'tenant' },
+    schema: { body: PREFERENCE_UPDATE_SCHEMA },
     handler: async (request) => {
       await settings.set({
         key: (request.params as { key: string }).key,
@@ -384,7 +606,8 @@ export function registerSettingsEndpoints(api: ApiRegistry, settings: SettingsSe
 export function registerTenantEndpoints(
   api: ApiRegistry,
   tenants: TenantService,
-  security: SecurityService
+  security: SecurityService,
+  options: { allowCreate?: boolean } = {}
 ): void {
   api.register({
     id: 'tenant.tenants.list',
@@ -409,13 +632,14 @@ export function registerTenantEndpoints(
         properties: {
           name: { type: 'string' },
           code: { type: 'string' },
-          type: { type: 'string', enum: ['PERSONAL', 'TEAM', 'ENTERPRISE'] }
+          type: { type: 'string', enum: ['PERSONAL', 'TEAM', 'ORGANIZATION', 'ENTERPRISE', 'OTHER'] }
         },
         additionalProperties: false
       }
     },
     handler: (request) => {
-      const body = request.body as { name: string; code: string; type?: 'PERSONAL' | 'TEAM' | 'ENTERPRISE' }
+      if (options.allowCreate === false) throw new NotFoundError()
+      const body = request.body as { name: string; code: string; type?: 'PERSONAL' | 'TEAM' | 'ORGANIZATION' | 'ENTERPRISE' | 'OTHER' }
       return tenants.create({ ...body, ownerUserId: request.context.principal.id, actorId: request.context.principal.id })
     }
   })
@@ -424,12 +648,7 @@ export function registerTenantEndpoints(
     method: 'GET',
     path: '/api/tenants/:id',
     access: { type: 'resource', resource: 'tenant.tenant:read', scope: 'tenant' },
-    handler: (request) => {
-      const id = (request.params as { id: string }).id
-      const selected = tenantOf(request.context)
-      if (selected && selected !== id) throw new NotFoundError()
-      return tenants.get(id)
-    }
+    handler: (request) => tenants.get(assertTenant(request.context, (request.params as { id: string }).id))
   })
   api.register({
     id: 'tenant.tenants.disable',
@@ -437,7 +656,7 @@ export function registerTenantEndpoints(
     path: '/api/tenants/:id/disable',
     access: { type: 'resource', resource: 'tenant.tenant:disable', scope: 'tenant' },
     handler: async (request) => {
-      await tenants.disable((request.params as { id: string }).id, request.context.principal.id)
+      await tenants.disable(assertTenant(request.context, (request.params as { id: string }).id), request.context.principal.id)
       return { disabled: true }
     }
   })
@@ -446,10 +665,12 @@ export function registerTenantEndpoints(
     method: 'POST',
     path: '/api/tenants/:id/owner',
     access: { type: 'resource', resource: 'tenant.tenant:transfer', scope: 'tenant' },
+    schema: { body: TENANT_TRANSFER_SCHEMA },
     handler: async (request) => {
+      const body = request.body as { userId: string }
       await tenants.transferOwner(
-        (request.params as { id: string }).id,
-        (request.body as { userId: string }).userId,
+        assertTenant(request.context, (request.params as { id: string }).id),
+        body.userId,
         request.context.principal.id
       )
       return { transferred: true }
@@ -460,7 +681,7 @@ export function registerTenantEndpoints(
     method: 'GET',
     path: '/api/tenants/:id/members',
     access: { type: 'resource', resource: 'tenant.membership:list', scope: 'tenant' },
-    handler: (request) => tenants.memberships((request.params as { id: string }).id)
+    handler: (request) => tenants.memberships(assertTenant(request.context, (request.params as { id: string }).id))
   })
   api.register({
     id: 'tenant.members.invite',
@@ -468,8 +689,9 @@ export function registerTenantEndpoints(
     path: '/api/tenants/:id/invitations',
     access: { type: 'resource', resource: 'tenant.membership:invite', scope: 'tenant' },
     successStatus: 201,
+    schema: { body: INVITATION_CREATE_SCHEMA },
     handler: async (request) => {
-      const tenantId = (request.params as { id: string }).id
+      const tenantId = assertTenant(request.context, (request.params as { id: string }).id)
       const body = request.body as { identity: string; roleTemplateRef?: string }
       const token = security.tokens.randomToken(32)
       const invitation = await tenants.invite(
@@ -489,6 +711,7 @@ export function registerTenantEndpoints(
     method: 'POST',
     path: '/api/invitations/accept',
     access: { type: 'authenticated' },
+    schema: { body: INVITATION_ACCEPT_SCHEMA },
     handler: async (request) => {
       const token = (request.body as { token: string }).token
       return tenants.acceptInvitation({
@@ -504,9 +727,28 @@ export function registerTenantEndpoints(
     access: { type: 'resource', resource: 'tenant.membership:remove', scope: 'tenant' },
     handler: async (request) => {
       const params = request.params as { id: string; userId: string }
-      await tenants.removeMember(params.id, params.userId, request.context.principal.id)
+      await tenants.removeMember(assertTenant(request.context, params.id), params.userId, request.context.principal.id)
       return { removed: true }
     }
+  })
+}
+
+/** Register `/api/tenants/:id/profile` routes. */
+export function registerTenantProfileEndpoints(api: ApiRegistry, profiles: TenantProfileService): void {
+  api.register({
+    id: 'tenant.profile.read',
+    method: 'GET',
+    path: '/api/tenants/:id/profile',
+    access: { type: 'resource', resource: 'tenant.profile:read', scope: 'tenant' },
+    handler: (request) => profiles.get(assertTenant(request.context, (request.params as { id: string }).id))
+  })
+  api.register({
+    id: 'tenant.profile.update',
+    method: 'PUT',
+    path: '/api/tenants/:id/profile',
+    access: { type: 'resource', resource: 'tenant.profile:update', scope: 'tenant' },
+    schema: { body: PROFILE_UPDATE_SCHEMA },
+    handler: (request) => profiles.upsert(assertTenant(request.context, (request.params as { id: string }).id), request.body as never)
   })
 }
 
@@ -517,7 +759,7 @@ export function registerOrganizationEndpoints(api: ApiRegistry, organizations: O
     method: 'GET',
     path: '/api/organizations',
     access: { type: 'resource', resource: 'organization.organization:list', scope: 'tenant' },
-    handler: (request) => organizations.list(tenantOf(request.context)!)
+    handler: (request) => organizations.list(requireTenant(request.context))
   })
   api.register({
     id: 'organization.organizations.create',
@@ -525,9 +767,10 @@ export function registerOrganizationEndpoints(api: ApiRegistry, organizations: O
     path: '/api/organizations',
     access: { type: 'resource', resource: 'organization.organization:create', scope: 'tenant' },
     successStatus: 201,
+    schema: { body: ORGANIZATION_CREATE_SCHEMA },
     handler: (request) => {
       const body = request.body as { code: string; name: string; parentId?: string }
-      return organizations.create({ ...body, tenantId: tenantOf(request.context)!, actorId: request.context.principal.id })
+      return organizations.create({ ...body, tenantId: requireTenant(request.context), actorId: request.context.principal.id })
     }
   })
   api.register({
@@ -535,9 +778,10 @@ export function registerOrganizationEndpoints(api: ApiRegistry, organizations: O
     method: 'POST',
     path: '/api/organizations/:id/members',
     access: { type: 'resource', resource: 'organization.member:add', scope: 'tenant' },
+    schema: { body: ORGANIZATION_MEMBER_SCHEMA },
     handler: async (request) => {
       await organizations.addMember({
-        tenantId: tenantOf(request.context)!,
+        tenantId: requireTenant(request.context),
         organizationId: (request.params as { id: string }).id,
         userId: (request.body as { userId: string }).userId
       })
@@ -553,7 +797,7 @@ export function registerWorkspaceEndpoints(api: ApiRegistry, workspaces: Workspa
     method: 'GET',
     path: '/api/workspaces',
     access: { type: 'resource', resource: 'workspace.workspace:list', scope: 'tenant' },
-    handler: (request) => workspaces.list(tenantOf(request.context)!)
+    handler: (request) => workspaces.list(requireTenant(request.context))
   })
   api.register({
     id: 'workspace.workspaces.create',
@@ -561,9 +805,10 @@ export function registerWorkspaceEndpoints(api: ApiRegistry, workspaces: Workspa
     path: '/api/workspaces',
     access: { type: 'resource', resource: 'workspace.workspace:create', scope: 'tenant' },
     successStatus: 201,
+    schema: { body: WORKSPACE_CREATE_SCHEMA },
     handler: (request) => {
       const body = request.body as { code: string; name: string }
-      return workspaces.create({ ...body, tenantId: tenantOf(request.context)!, actorId: request.context.principal.id })
+      return workspaces.create({ ...body, tenantId: requireTenant(request.context), actorId: request.context.principal.id })
     }
   })
 }
@@ -576,7 +821,7 @@ export function registerProjectEndpoints(api: ApiRegistry, projects: ProjectServ
     path: '/api/workspaces/:workspaceId/projects',
     access: { type: 'resource', resource: 'project.project:list', scope: 'workspace' },
     handler: (request) =>
-      projects.list(tenantOf(request.context)!, (request.params as { workspaceId: string }).workspaceId)
+      projects.list(requireTenant(request.context), (request.params as { workspaceId: string }).workspaceId)
   })
   api.register({
     id: 'project.projects.create',
@@ -584,11 +829,12 @@ export function registerProjectEndpoints(api: ApiRegistry, projects: ProjectServ
     path: '/api/workspaces/:workspaceId/projects',
     access: { type: 'resource', resource: 'project.project:create', scope: 'workspace' },
     successStatus: 201,
+    schema: { body: PROJECT_CREATE_SCHEMA },
     handler: (request) => {
       const body = request.body as { code: string; name: string }
       return projects.create({
         ...body,
-        tenantId: tenantOf(request.context)!,
+        tenantId: requireTenant(request.context),
         workspaceId: (request.params as { workspaceId: string }).workspaceId,
         actorId: request.context.principal.id
       })
@@ -605,8 +851,11 @@ export function registerAuditEndpoints(api: ApiRegistry, audit: AuditService): v
     access: { type: 'resource', resource: 'audit.operation:list', scope: 'tenant' },
     handler: (request) => {
       const query = queryOf(request)
+      const selected = tenantOf(request.context)
+      const requested = query.tenantId as string | undefined
+      if (selected && requested && selected !== requested) throw new NotFoundError()
       return audit.listOperations({
-        tenantId: (query.tenantId as string | undefined) ?? tenantOf(request.context),
+        tenantId: selected ?? requested,
         actorId: query.actorId as string | undefined,
         action: query.action as string | undefined,
         success: query.success === undefined ? undefined : query.success === 'true' || query.success === true,
@@ -679,11 +928,12 @@ export function registerFileEndpoints(api: ApiRegistry, files: FileService): voi
     access: { type: 'resource', resource: 'cm.file:upload', scope: 'tenant' },
     successStatus: 201,
     handler: async (request) => {
-      const raw = request.raw as { file?: () => Promise<{ filename: string; mimetype: string; toBuffer(): Promise<Buffer> } | undefined> }
+      const raw = request.raw as {
+        file?: () => Promise<{ filename: string; mimetype: string; file: AsyncIterable<Uint8Array> } | undefined>
+      }
       const part = await raw.file?.()
       if (!part) throw new NotFoundError(undefined, { reason: 'file part missing' })
-      const buffer = await part.toBuffer()
-      return files.upload(authorizationOf(request), buffer, { name: part.filename, mime: part.mimetype })
+      return files.upload(authorizationOf(request), part.file, { name: part.filename, mime: part.mimetype })
     }
   })
   api.register({
@@ -708,5 +958,3 @@ export function registerFileEndpoints(api: ApiRegistry, files: FileService): voi
     }
   })
 }
-
-export { randomUUID, normalizePageQuery }

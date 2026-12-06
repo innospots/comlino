@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-import { runCli } from '../dist/index.js'
+/**
+ * Executable wrapper: run the built CLI and propagate CliError exit codes.
+ */
+import { runCli, CliError } from '../dist/index.js'
 
 runCli().catch((error) => {
   // eslint-disable-next-line no-console
   console.error(error instanceof Error ? error.message : error)
-  process.exitCode = 1
+  process.exitCode = error instanceof CliError ? error.exitCode : 1
 })

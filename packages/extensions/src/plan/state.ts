@@ -46,6 +46,7 @@ export interface LockedExtension {
     integrity?: string
   }
   targets: Realm[]
+  /** Required dependency id -> exact selected version. */
   dependencies: Record<string, string>
 }
 

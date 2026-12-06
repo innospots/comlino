@@ -34,7 +34,12 @@ export function apiComponent(options: ApiComponentOptions = {}): ComlinoComponen
     async apply(ctx) {
       const registry = new ApiRegistry()
       const dispose = ctx.provide('api', registry)
-      if (options.configure) await options.configure(registry, ctx)
+      try {
+        if (options.configure) await options.configure(registry, ctx)
+      } catch (error) {
+        dispose()
+        throw error
+      }
       return () => dispose()
     }
   }
@@ -48,12 +53,16 @@ export interface HttpComponentOptions {
   authorizationPort?: AuthorizationPort
   /** Optional audit sink; defaults to NoopAuditPort when omitted. */
   audit?: AuditPort
+  /** Service name exposing `asAuditPort()`; used when `audit` is omitted. */
+  auditService?: string
   docs?: HttpServerOptions['docs']
   multipart?: boolean
   static?: HttpServerOptions['static']
   bodyLimit?: number
   requestTimeoutMs?: number
   listen?: boolean
+  /** Optional Content-Security-Policy header value. */
+  csp?: HttpServerOptions['csp']
   csrf?: HttpServerOptions['csrf']
   /** Additional services that must be ready before the listener starts. */
   after?: ReadonlyArray<string>
@@ -68,11 +77,13 @@ export interface HttpComponentOptions {
  * the API registry and verifies every mounted route is declared before listen.
  */
 export function httpComponent(options: HttpComponentOptions = {}): ComlinoComponentDefinition {
+  const injected = new Set(['config', 'logging', 'i18n', 'readiness', 'api', ...(options.after ?? [])])
+  if (options.auditService) injected.add(options.auditService)
   return {
     id: 'service.http',
     provides: ['http'],
     priority: 1000,
-    inject: ['config', 'logging', 'i18n', 'readiness', 'api', ...(options.after ?? [])],
+    inject: [...injected],
     async apply(ctx: Context) {
       const config = ctx.get('config') as ConfigService
       const logging = ctx.get('logging') as LoggingService
@@ -89,6 +100,12 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
             | { authProvider?: AuthProvider }
             | undefined
         )?.authProvider
+      let audit = options.audit
+      if (!audit && options.auditService) {
+        const provider = ctx.get(options.auditService) as { asAuditPort?: () => AuditPort } | undefined
+        if (!provider?.asAuditPort) throw new Error(`Audit service ${options.auditService} does not expose asAuditPort()`)
+        audit = provider.asAuditPort()
+      }
       if (!authorizationPort) throw new Error('Authorization port is not configured')
       const server = new HttpServer({
         applicationId: config.config.application.id,
@@ -100,13 +117,14 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
         readiness,
         authProvider,
         authorizationPort,
-        audit: options.audit,
+        audit,
         docs: options.docs,
         multipart: options.multipart,
         static: options.static,
         bodyLimit: options.bodyLimit,
         requestTimeoutMs: options.requestTimeoutMs,
         listen: options.listen,
+        csp: options.csp,
         csrf: options.csrf
       })
       const dispose = ctx.provide('http', server)
@@ -115,6 +133,7 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
         if (options.listen !== false) await server.listen()
       } catch (error) {
         dispose()
+        await server.close().catch(() => undefined)
         throw error
       }
       const removeCheck = readiness.add({

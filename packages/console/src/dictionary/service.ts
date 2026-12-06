@@ -1,7 +1,8 @@
 /**
  * Dictionary definitions and tenant overrides.
  */
-import { ConflictError, NotFoundError } from '@comlino/base'
+import { randomUUID } from 'node:crypto'
+import { ConflictError, type ExecutionContext } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { DictionaryEntity, DictionaryItemEntity } from './entity.js'
@@ -33,9 +34,12 @@ export class DictionaryService {
 
   /** Synchronize system dictionary definitions and items. */
   async sync(): Promise<{ inserted: number; updated: number }> {
-    return this.options.db.withEntityManager(async (em) => {
+    return this.options.db.transaction(this.systemContext(), async (em) => {
       let inserted = 0
       let updated = 0
+      const activeKeys = new Set(
+        this.options.snapshot.dictionaries.map((definition) => `${definition.namespace}.${definition.code}`)
+      )
       for (const definition of this.options.snapshot.dictionaries) {
         const existing = await em.findOne(DictionaryEntity, {
           applicationId: this.options.applicationId,
@@ -58,16 +62,20 @@ export class DictionaryService {
           inserted++
         } else {
           dictionary.labelKey = definition.labelKey
+          dictionary.status = 'ACTIVE'
+          dictionary.system = true
           updated++
         }
+        const existingItems = await em.find(DictionaryItemEntity, { dictionaryId: dictionary.dictionaryId } as never)
+        const byValue = new Map(existingItems.map((item) => [item.value, item]))
+        const declaredValues = new Set(definition.items.map((item) => item.value))
         for (const item of definition.items) {
-          const existingItem = await em.findOne(DictionaryItemEntity, {
-            dictionaryId: dictionary.dictionaryId,
-            value: item.value
-          } as never)
+          const active = item.status !== 'inactive'
+          const existingItem = byValue.get(item.value)
           if (existingItem) {
             existingItem.labelKey = item.labelKey
             existingItem.sortOrder = item.sortOrder ?? existingItem.sortOrder
+            existingItem.status = active ? 'ACTIVE' : 'INACTIVE'
           } else {
             em.persist(
               em.create(DictionaryItemEntity, {
@@ -76,11 +84,22 @@ export class DictionaryService {
                 labelKey: item.labelKey,
                 labelI18n: {},
                 sortOrder: item.sortOrder ?? 0,
-                status: item.status === 'inactive' ? 'INACTIVE' : 'ACTIVE'
+                status: active ? 'ACTIVE' : 'INACTIVE'
               } as never)
             )
           }
         }
+        for (const item of existingItems) {
+          if (!declaredValues.has(item.value)) item.status = 'INACTIVE'
+        }
+      }
+      const systemDictionaries = await em.find(DictionaryEntity, {
+        applicationId: this.options.applicationId,
+        scopeKey: 'app',
+        system: true
+      } as never)
+      for (const dictionary of systemDictionaries) {
+        if (!activeKeys.has(`${dictionary.namespace}.${dictionary.code}`)) dictionary.status = 'DISABLED'
       }
       await em.flush()
       return { inserted, updated }
@@ -93,15 +112,18 @@ export class DictionaryService {
     const dictionaries = await this.options.db.withEntityManager((em) =>
       em.find(DictionaryEntity, {
         applicationId: this.options.applicationId,
+        status: 'ACTIVE',
         $or: [{ scopeKey: 'app' }, { scopeKey }]
       } as never, { orderBy: { namespace: 'asc', code: 'asc' } as never })
     )
-    const result: DictionaryView[] = []
-    const seen = new Set<string>()
+    const selected = new Map<string, DictionaryEntity>()
     for (const dictionary of dictionaries) {
       const key = `${dictionary.namespace}.${dictionary.code}`
-      if (seen.has(key) && dictionary.scopeKey !== scopeKey) continue
-      seen.add(key)
+      const current = selected.get(key)
+      if (!current || dictionary.scopeKey === scopeKey) selected.set(key, dictionary)
+    }
+    const result: DictionaryView[] = []
+    for (const dictionary of selected.values()) {
       const items = await this.options.db.withEntityManager((em) =>
         em.find(DictionaryItemEntity, { dictionaryId: dictionary.dictionaryId, status: 'ACTIVE' } as never, {
           orderBy: { sortOrder: 'asc' } as never
@@ -135,8 +157,20 @@ export class DictionaryService {
     items: Array<{ value: string; labelI18n: Record<string, string>; sortOrder?: number }>
     actorId?: string
   }): Promise<{ id: string }> {
+    if (!Array.isArray(input.items)) {
+      throw new ConflictError(undefined, { reason: 'dictionary items must be an array' })
+    }
+    const values = new Set<string>()
+    for (const item of input.items) {
+      if (!item.value) throw new ConflictError(undefined, { reason: 'dictionary value is required' })
+      if (values.has(item.value)) throw new ConflictError(undefined, { reason: `duplicate dictionary value ${item.value}` })
+      if (!item.labelI18n || typeof item.labelI18n !== 'object' || Array.isArray(item.labelI18n)) {
+        throw new ConflictError(undefined, { reason: 'dictionary labelI18n must be an object' })
+      }
+      values.add(item.value)
+    }
     const scopeKey = input.tenantId ? `tenant:${input.tenantId}` : 'app'
-    return this.options.db.withEntityManager(async (em) => {
+    return this.options.db.transaction(this.systemContext(), async (em) => {
       let dictionary = await em.findOne(DictionaryEntity, {
         applicationId: this.options.applicationId,
         scopeKey,
@@ -161,7 +195,6 @@ export class DictionaryService {
       }
       await em.nativeDelete(DictionaryItemEntity, { dictionaryId: dictionary.dictionaryId } as never)
       for (const item of input.items) {
-        if (!item.value) throw new ConflictError(undefined, { reason: 'dictionary value is required' })
         em.persist(
           em.create(DictionaryItemEntity, {
             dictionaryId: dictionary.dictionaryId,
@@ -177,16 +210,18 @@ export class DictionaryService {
     })
   }
 
-  /** Reserved operation; currently validates that the tenant override exists. */
-  async moveTenantOverride(input: { tenantId: string; namespace: string; code: string }): Promise<void> {
-    const source = await this.options.db.withEntityManager((em) =>
-      em.findOne(DictionaryEntity, {
-        applicationId: this.options.applicationId,
-        scopeKey: `tenant:${input.tenantId}`,
-        namespace: input.namespace,
-        code: input.code
-      } as never)
-    )
-    if (!source) throw new NotFoundError()
+  private systemContext(): ExecutionContext {
+    return {
+      applicationId: this.options.applicationId,
+      realm: 'portal',
+      requestId: randomUUID(),
+      traceId: randomUUID(),
+      executionId: randomUUID(),
+      principal: { id: 'system', kind: 'system' },
+      actor: { id: 'system', kind: 'system' },
+      scope: { type: 'system' },
+      locale: 'en-US',
+      timezone: 'UTC'
+    }
   }
 }

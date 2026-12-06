@@ -16,6 +16,18 @@ const KEY = Buffer.alloc(32, 1).toString('base64')
 const AUTH_KEY = Buffer.alloc(32, 2).toString('base64')
 
 describe('admin preset', () => {
+  it('supports optional Console capabilities without breaking operations', () => {
+    const preset = createAdminPreset({
+      applicationId: 'admin-app',
+      listen: false,
+      capabilities: { organization: false, workspace: false, project: false }
+    })
+    const ids = preset.components.map((component) => component.id)
+    expect(ids).not.toContain('console.organizations')
+    expect(ids).not.toContain('console.workspaces')
+    expect(ids).not.toContain('console.projects')
+  })
+
   it('bootstraps an operator role and exposes controlled operations APIs', async () => {
     const root = await mkdtemp(join(tmpdir(), 'comlino-admin-'))
     dirs.push(root)
@@ -91,6 +103,10 @@ describe('admin preset', () => {
       })
       expect(users.statusCode).toBe(200)
       expect(users.json().data.total).toBe(0)
+      const audit = app.ctx.get('audit') as {
+        listOperations(filter: { action: string }): Promise<{ total: number }>
+      }
+      expect((await audit.listOperations({ action: 'operations.tenants.list' })).total).toBeGreaterThan(0)
     } finally {
       await app.stop()
     }

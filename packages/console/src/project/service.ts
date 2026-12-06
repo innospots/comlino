@@ -1,9 +1,10 @@
 /**
  * Project service scoped by tenant + workspace.
  */
-import { ConflictError, NotFoundError } from '@comlino/base'
+import { CommonCodes, ConflictError, NotFoundError, ValidationError } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import { ProjectEntity } from './entity.js'
+import { WorkspaceEntity } from '../workspace/entity.js'
 
 /** Tenant- and workspace-scoped project CRUD. */
 export class ProjectService {
@@ -13,8 +14,24 @@ export class ProjectService {
   }
 
   /** Create a project under a workspace. */
-  async create(input: { tenantId: string; workspaceId: string; code: string; name: string; actorId?: string }): Promise<{ id: string; code: string; name: string }> {
+  async create(input: { tenantId: string; workspaceId: string; code: string; name: string; actorId?: string }): Promise<{
+    id: string
+    code: string
+    name: string
+  }> {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}$/.test(input.code)) {
+      throw new ValidationError([{ field: 'code', code: 'INVALID', message: 'invalid code' }], CommonCodes.INVALID_ARGUMENT)
+    }
+    if (!input.name?.trim()) {
+      throw new ValidationError([{ field: 'name', code: 'REQUIRED', message: 'name is required' }], CommonCodes.INVALID_ARGUMENT)
+    }
     return this.options.db.withEntityManager(async (em) => {
+      const workspace = await em.findOne(WorkspaceEntity, {
+        tenantId: input.tenantId,
+        workspaceId: input.workspaceId,
+        status: 'ACTIVE'
+      } as never)
+      if (!workspace) throw new NotFoundError()
       const existing = await em.findOne(ProjectEntity, {
         tenantId: input.tenantId,
         workspaceId: input.workspaceId,
@@ -25,7 +42,7 @@ export class ProjectService {
         tenantId: input.tenantId,
         workspaceId: input.workspaceId,
         code: input.code,
-        name: input.name,
+        name: input.name.trim(),
         status: 'ACTIVE',
         createdBy: input.actorId ?? 'system',
         updatedBy: input.actorId ?? 'system'

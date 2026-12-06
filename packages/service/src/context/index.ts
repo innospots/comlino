@@ -6,7 +6,17 @@
  * value matches the strict pattern.
  */
 import { randomUUID } from 'node:crypto'
-import { parseScope, validateTimezone, type Principal, type Realm, type Scope } from '@comlino/base'
+import {
+  CommonCodes,
+  ScopeCodes,
+  ScopeError,
+  ValidationError,
+  parseScope,
+  validateTimezone,
+  type Principal,
+  type Realm,
+  type Scope
+} from '@comlino/base'
 import type { RequestContext } from '@comlino/base'
 
 /** Untrusted scope selector inputs from headers/query. */
@@ -49,9 +59,10 @@ export function parseScopeSelector(input: ScopeSelectorInput): Scope {
     try {
       const parsed = value.startsWith('{') ? JSON.parse(value) : parseCompactScope(value)
       return parseScope(parsed)
-    } catch {
-      // Invalid explicit selectors fail closed below.
-      return parseScope(value)
+    } catch (error) {
+      throw new ScopeError(ScopeCodes.INVALID_SCOPE, {
+        reason: error instanceof Error ? error.message : 'invalid scope selector'
+      })
     }
   }
   const tenantId = input.tenantHeader ?? (typeof input.query?.tenantId === 'string' ? input.query.tenantId : undefined)
@@ -68,16 +79,22 @@ function parseCompactScope(value: string): unknown {
   const [type, ...rest] = value.split(':')
   switch (type) {
     case 'system':
+      if (rest.length !== 0) throw new Error('Invalid system scope selector')
       return { type: 'system' }
     case 'platform':
+      if (rest.length !== 0) throw new Error('Invalid platform scope selector')
       return { type: 'platform' }
     case 'tenant':
+      if (rest.length !== 1) throw new Error('Invalid tenant scope selector')
       return { type: 'tenant', tenantId: rest[0] }
     case 'organization':
+      if (rest.length !== 2) throw new Error('Invalid organization scope selector')
       return { type: 'organization', tenantId: rest[0], organizationId: rest[1] }
     case 'workspace':
+      if (rest.length !== 2) throw new Error('Invalid workspace scope selector')
       return { type: 'workspace', tenantId: rest[0], workspaceId: rest[1] }
     case 'project':
+      if (rest.length !== 3) throw new Error('Invalid project scope selector')
       return { type: 'project', tenantId: rest[0], workspaceId: rest[1], projectId: rest[2] }
     default:
       throw new Error('Unknown scope selector')
@@ -106,6 +123,15 @@ export interface CreateRequestContextInput {
 
 /** Build a validated request context from trusted pieces. */
 export function createRequestContext(input: CreateRequestContextInput): RequestContext {
+  let timezone: string
+  try {
+    timezone = validateTimezone(input.timezone)
+  } catch {
+    throw new ValidationError(
+      [{ field: 'timezone', code: 'INVALID_TIMEZONE', message: 'timezone must be a valid IANA timezone' }],
+      CommonCodes.INVALID_ARGUMENT
+    )
+  }
   return Object.freeze({
     applicationId: input.applicationId,
     realm: input.realm,
@@ -114,7 +140,7 @@ export function createRequestContext(input: CreateRequestContextInput): RequestC
     principal: Object.freeze({ ...input.principal }),
     scope: Object.freeze({ ...input.scope }),
     locale: input.locale,
-    timezone: validateTimezone(input.timezone),
+    timezone,
     ip: input.ip,
     userAgent: input.userAgent
   })

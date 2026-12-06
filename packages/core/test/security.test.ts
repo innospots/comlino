@@ -1,9 +1,11 @@
+import { Context } from 'cordis'
 import { describe, expect, it } from 'vitest'
 import {
   CryptoService,
   InMemorySecretStore,
   PasswordHasher,
   SecretService,
+  SecurityService,
   StaticKeyProvider,
   TokenService,
   applyFieldPolicy,
@@ -53,11 +55,16 @@ describe('crypto', () => {
       { keyId: 'master', version: 2, key: Buffer.alloc(32, 9), status: 'active' }
     ])
     const service = new CryptoService(provider)
-    const old = new CryptoService(
+    const oldService = new CryptoService(
       new StaticKeyProvider([{ keyId: 'master', version: 1, key, status: 'active' }])
-    ).encrypt('old', aad)
+    )
+    const old = oldService.encrypt('old', aad)
     expect(service.decrypt(old, aad).toString()).toBe('old')
     expect(service.encrypt('new', aad).keyVersion).toBe(2)
+    const oldDigest = oldService.digest('token', 'session')
+    expect(service.verifyDigest('token', oldDigest, 'session')).toBe(true)
+    expect(service.verifyDigest('token', service.digest('token', 'session'), 'session')).toBe(true)
+    expect(service.verifyDigest('other', oldDigest, 'session')).toBe(false)
   })
 })
 
@@ -90,6 +97,49 @@ describe('tokens', () => {
     expect(() => service.verifyAndDecode(token.slice(0, -2) + 'xx')).toThrow(/signature/)
     const expired = service.sign({ sub: 'u1', realm: 'portal', applicationId: 'app' }, -1)
     expect(() => service.verifyAndDecode(expired)).toThrow(/expired/)
+  })
+
+  it('accepts previous signing and digest keys during rotation', () => {
+    const oldKey = Buffer.alloc(32, 4)
+    const oldDigestKey = Buffer.alloc(32, 5)
+    const old = new TokenService(oldKey, oldDigestKey)
+    const pair = old.createToken(60_000)
+    const signed = old.sign({ sub: 'u1', realm: 'portal', applicationId: 'app' }, 60)
+    const rotated = new TokenService(Buffer.alloc(32, 6), Buffer.alloc(32, 7), {
+      verificationKeys: [oldKey],
+      digestKeys: [oldDigestKey]
+    })
+    expect(rotated.verifyToken(pair.token, pair.digest)).toBe(true)
+    expect(rotated.verifyAndDecode(signed).sub).toBe('u1')
+  })
+})
+
+describe('security service keys', () => {
+  it('fails closed when the auth key is not a 32-byte base64 value', () => {
+    const staticKey = { keyId: 'master', version: 1, key: key.toString('base64') }
+    expect(
+      () =>
+        new SecurityService(new Context(), {
+          staticKey,
+          authKeyRef: 'AUTH_KEY',
+          env: { AUTH_KEY: 'not-a-valid-32-byte-key' }
+        })
+    ).toThrow(/base64|32 bytes/)
+  })
+
+  it('fails closed when the environment key version is not a positive integer', () => {
+    const reference = 'COMLINO_TEST_KEY'
+    const env = {
+      [reference]: key.toString('base64'),
+      [`${reference}_VERSION`]: 'not-a-number'
+    }
+    expect(
+      () =>
+        new SecurityService(new Context(), {
+          keyProvider: { type: 'environment', reference },
+          env
+        })
+    ).toThrow(/VERSION/)
   })
 })
 
@@ -126,9 +176,10 @@ describe('secret service', () => {
     const scope = { applicationId: 'app', realm: 'portal', tenantId: 't1', scopeKey: 'tenant:t1' }
     const ref = await service.store({ ...scope, purpose: 'datasource-password', value: 'p@ss' })
     expect(ref).toMatch(/^sec_/)
-    const metadata = await service.describe(ref)
+    const metadata = await service.describe(ref, { ...scope, purpose: 'datasource-password' })
     expect(metadata?.configured).toBe(true)
     expect(JSON.stringify(metadata)).not.toContain('p@ss')
+    await expect(service.describe(ref, { ...scope, purpose: 'other-purpose' })).rejects.toThrow(/AUTH.FORBIDDEN/)
 
     const plaintext = await service.use(
       ref,
@@ -155,5 +206,45 @@ describe('secret service', () => {
     const value = await service.use(ref, { ...scope, purpose: 'api-key' }, (buffer) => buffer.toString())
     expect(value).toBe('v2')
     await expect(service.use('sec_missing', { ...scope, purpose: 'api-key' }, () => 1)).rejects.toThrow()
+  })
+
+  it('binds rotation and deletion to the original purpose and field', async () => {
+    const service = new SecretService(crypto(), new InMemorySecretStore())
+    const scope = { applicationId: 'app', realm: 'portal', tenantId: 't1', scopeKey: 'tenant:t1' }
+    const ref = await service.store({ ...scope, purpose: 'api-key', value: 'v1' })
+    await expect(service.rotate(ref, { ...scope, purpose: 'other', value: 'v2' })).rejects.toThrow(/AUTH.FORBIDDEN/)
+    await expect(service.rotate(ref, { ...scope, purpose: 'api-key', field: 'other', value: 'v2' })).rejects.toThrow(
+      /AUTH.FORBIDDEN/
+    )
+    expect(await service.rotate(ref, { ...scope, purpose: 'api-key', value: 'v2' })).toBe(2)
+    expect(await service.use(ref, { ...scope, purpose: 'api-key' }, (buffer) => buffer.toString())).toBe('v2')
+    await expect(service.delete(ref, { ...scope, purpose: 'other' })).rejects.toThrow(/AUTH.FORBIDDEN/)
+    expect(await service.delete(ref, { ...scope, purpose: 'api-key' })).toBe(true)
+  })
+
+  it('supports a custom AAD-bound field without making the secret undecryptable', async () => {
+    const service = new SecretService(crypto(), new InMemorySecretStore())
+    const scope = { applicationId: 'app', realm: 'portal', tenantId: 't1', scopeKey: 'tenant:t1' }
+    const ref = await service.store({
+      ...scope,
+      purpose: 'api-key',
+      recordId: 'business-record-1',
+      field: 'clientSecret',
+      value: 'custom'
+    })
+    expect(await service.use(ref, { ...scope, purpose: 'api-key' }, (buffer) => buffer.toString())).toBe('custom')
+    expect(
+      await service.rotate(ref, {
+        ...scope,
+        purpose: 'api-key',
+        recordId: 'business-record-1',
+        field: 'clientSecret',
+        value: 'next'
+      })
+    ).toBe(2)
+    await expect(
+      service.rotate(ref, { ...scope, purpose: 'api-key', recordId: 'different-record', value: 'bad' })
+    ).rejects.toThrow(/AUTH.FORBIDDEN/)
+    expect(await service.use(ref, { ...scope, purpose: 'api-key' }, (buffer) => buffer.toString())).toBe('next')
   })
 })

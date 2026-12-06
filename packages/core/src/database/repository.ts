@@ -9,9 +9,11 @@ import type { EntityClass, FilterQuery, Loaded } from '@mikro-orm/core'
 import { OptimisticLockError, UniqueConstraintViolationException } from '@mikro-orm/core'
 import {
   AuthorizationError,
+  CommonCodes,
   ConflictError,
   NotFoundError,
   ResourceCodes,
+  ValidationError,
   isAuthorizationContext,
   type AuthorizationContext,
   type PageQuery,
@@ -42,6 +44,8 @@ export interface RepositoryOptions<T extends object> {
   updatableFields?: ReadonlyArray<string>
   /** Fields accepted by create; scope/audit fields are always filled by the repo. */
   creatableFields?: ReadonlyArray<string>
+  /** Optional sort whitelist enforced by find/page as a defence in depth. */
+  allowedSorts?: ReadonlyArray<string>
   softDeleteField?: string
   versionField?: string
 }
@@ -129,6 +133,7 @@ export class BaseRepository<T extends object> {
   protected readonly scopeFields: ScopeFieldMap
   protected readonly updatableFields: ReadonlySet<string>
   protected readonly creatableFields: ReadonlySet<string> | undefined
+  protected readonly allowedSorts: ReadonlySet<string> | undefined
   protected readonly softDeleteField: string | undefined
   protected readonly versionField: string | undefined
 
@@ -139,6 +144,7 @@ export class BaseRepository<T extends object> {
     this.scopeFields = options.scopeFields ?? {}
     this.updatableFields = new Set(options.updatableFields ?? [])
     this.creatableFields = options.creatableFields ? new Set(options.creatableFields) : undefined
+    this.allowedSorts = options.allowedSorts ? new Set(options.allowedSorts) : undefined
     const props = db.raw.getMetadata().get(this.entity).props
     const hasProp = (name: string) => props.some((property) => property.name === name)
     if (!hasProp(this.idField)) {
@@ -195,6 +201,7 @@ export class BaseRepository<T extends object> {
 
   async find(context: AuthorizationContext, where: FilterQuery<T> = {}, options: { limit?: number; offset?: number; orderBy?: Record<string, 'asc' | 'desc'> } = {}): Promise<Loaded<T>[]> {
     this.authorize(context)
+    this.assertSortFields(Object.keys(options.orderBy ?? {}))
     return this.uow((em) =>
       em.find(this.entity, this.mandatoryFilter(context, where) as never, {
         limit: options.limit,
@@ -208,6 +215,7 @@ export class BaseRepository<T extends object> {
   async page(context: AuthorizationContext, query: PageQuery, where: FilterQuery<T> = {}): Promise<PageResult<Loaded<T>>> {
     this.authorize(context)
     const orderBy = Object.fromEntries(query.sort?.map((sort) => [sort.field, sort.direction]) ?? []) as Record<string, 'asc' | 'desc'>
+    this.assertSortFields(Object.keys(orderBy))
     const [items, total] = await this.uow((em) =>
       em.findAndCount(this.entity, this.mandatoryFilter(context, where) as never, {
         limit: query.pageSize,
@@ -265,7 +273,10 @@ export class BaseRepository<T extends object> {
       return await this.uow(async (em) => {
         const entity = await em.findOne(this.entity, { ...this.mandatoryFilter(context), [this.idField]: id } as never)
         if (!entity) throw new NotFoundError()
-        if (options.expectedVersion !== undefined && this.versionField) {
+        if (options.expectedVersion !== undefined) {
+          if (!this.versionField) {
+            throw new Error('expectedVersion was supplied but this repository has no version field')
+          }
           const current = (entity as Record<string, unknown>)[this.versionField]
           if (current !== options.expectedVersion) {
             throw new ConflictError(ResourceCodes.VERSION_CONFLICT)
@@ -299,6 +310,18 @@ export class BaseRepository<T extends object> {
       }
       return true
     })
+  }
+
+  private assertSortFields(fields: ReadonlyArray<string>): void {
+    if (!this.allowedSorts) return
+    for (const field of fields) {
+      if (!this.allowedSorts.has(field)) {
+        throw new ValidationError(
+          [{ field: 'sort', code: 'SORT_NOT_ALLOWED', message: `Sorting by "${field}" is not allowed` }],
+          CommonCodes.INVALID_ARGUMENT
+        )
+      }
+    }
   }
 
   protected prepareCreate(context: AuthorizationContext, data: Record<string, unknown>): Record<string, unknown> {

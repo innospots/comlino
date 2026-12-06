@@ -138,6 +138,17 @@ export class StatusRegistry {
   }
 
   private add(definition: StatusCode): void {
+    if (!definition || typeof definition.code !== 'string') {
+      throw new TypeError('Status code definition must have a string code')
+    }
+    const [namespace, name, ...rest] = definition.code.split('.')
+    if (!namespace || !name || rest.length > 0 || !STATUS_NAMESPACE_PATTERN.test(namespace) || !STATUS_NAME_PATTERN.test(name)) {
+      throw new TypeError(`Invalid status code: ${definition.code}`)
+    }
+    if (!Number.isInteger(definition.httpStatus) || definition.httpStatus < 100 || definition.httpStatus > 599) {
+      throw new TypeError(`Invalid HTTP status for ${definition.code}`)
+    }
+    if (!definition.messageKey) throw new TypeError(`Missing messageKey for ${definition.code}`)
     const existing = this.codes.get(definition.code)
     if (existing) {
       throw new Error(`Duplicate status code: ${definition.code}`)

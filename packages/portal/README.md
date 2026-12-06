@@ -1,27 +1,198 @@
 # @comlino/portal
 
-## 功能
+`@comlino/portal` 是 **Portal 端的应用 preset**。
 
-Portal 终端用户端 preset：自助注册、创建/加入租户、租户上下文切换，以及共享 Console 领域。
+它不是新的框架，也不是一套 UI，而是把 Portal 需要的组件预先组合好：
 
-`createPortalPreset()` 会组装：
+- Portal 身份域：注册、登录、Session、API Key
+- 租户、成员、邀请、owner
+- IAM 角色、资源授权、Scope
+- 组织、工作空间、项目
+- 菜单、字典、设置、审计、文件
+- Pactor Web 运行时
+- Fastify HTTP 服务和运行时 API
 
-- `@comlino/console` 的 Portal 版本领域（`ptl_` 用户/角色/凭证/Session/Navigation/Audit）。
-- 共享 tenant/membership/organization/workspace/project、资源、字典、设置、文件领域。
-- Portal contribution source（资源、导航、页面、设置、字典、`@comlino/ui-console` Module）。
-- `apiComponent`、`webComponent`、`httpComponent`。
-- 默认 multipart 上传、文档路由。
+一句话：
 
-Portal 内置流程：
+> **`createPortalPreset()` 返回“Portal 应用需要的一组组件、实体和贡献”，
+> 真正的配置、数据库、安全、扩展和前端 UI 仍由应用提供。**
 
-- `POST /api/auth/register` 自助注册。
-- `POST /api/tenants` 已登录用户创建租户；同事务创建 owner membership + owner 角色/Grant/Binding。
-- `POST /api/invitations/accept` 接受邀请并加入租户。
-- 请求通过 `x-comlino-tenant`/`x-comlino-workspace`/`x-comlino-project` 选择 Scope；
-  IAM 每次重新校验 membership、父关系和角色绑定。
-- 支持 `tenant.tenant:transfer` 转移 owner；禁止移除最后 owner。
+> **实现状态**
+>
+> `createPortalPreset()` 现在支持 `profile`、`capabilities` 和 `tenant` 配置：
+>
+> - `saas`：多租户 + workspace + project + TenantProfile
+> - `single`：固定 tenant + workspace + TenantProfile
+> - `personal`：个人 tenant + TenantProfile
+> - `custom`：显式组合能力
+>
+> 不传 `profile` 时仍使用完整兼容装配（tenant/organization/workspace/project）。
+> `organization` 作为旧兼容能力保留，但 profiles 默认关闭；目标方向仍是不把
+> organization 作为隔离层。
 
-## 使用
+---
+
+## 1. 先看它解决什么问题
+
+如果不用 preset，一个 Portal 应用需要手动组装：
+
+```text
+Console 领域组件
++ Portal 的 Console 贡献
++ Portal 的 ORM 实体
++ API Registry
++ Pactor Web
++ Fastify HTTP
++ 启动顺序和依赖
+```
+
+`createPortalPreset()` 把这些重复工作收拢到一处：
+
+```ts
+const preset = createPortalPreset({
+  applicationId: 'example-saas',
+  listen: true
+})
+```
+
+得到：
+
+```ts
+preset.components // 所有 Cordis 组件
+preset.entities   // Portal 需要的 ORM 实体
+preset.source     // Portal contribution source
+```
+
+---
+
+## 2. 它包含什么
+
+### 2.1 组件
+
+| 组件 | 作用 |
+|---|---|
+| Console Portal 领域 | identity、IAM、tenant、resource、navigation、dictionary、settings、organization、workspace、project、audit、file |
+| `apiComponent()` | 提供 `ctx.api`，注册 API 声明 |
+| `webComponent()` | Pactor bootstrap、页面、sitemap、module |
+| `httpComponent()` | Fastify 监听、认证、授权、校验、Result、静态资源 |
+
+`httpComponent` 默认：
+
+- `after: ['web', ...console services]`，确保领域和 Web 先启动；
+- `multipart: true`，支持文件上传；
+- `authService: 'identity'`；
+- `authorizationService: 'iam'`；
+- `auditService: 'audit'`，HTTP 路由审计使用 Console AuditPort。
+
+### 2.2 实体
+
+`preset.entities` 包含 Portal 需要的 Console 实体：
+
+```ts
+consoleEntities('portal', capabilities)
+```
+
+基础能力包括：
+
+- Portal 用户、凭证、Session、API Key
+- Portal 角色和 RoleBinding
+- Grant、DataPolicy
+- Tenant、Membership、Invitation
+- Resource、Navigation、Dictionary、Setting
+- Audit、File
+
+`organization`、`workspace`、`project`、`tenantProfile` 仅在对应能力启用时加入。
+
+### 2.3 贡献
+
+`preset.source` 来自：
+
+```ts
+consoleContributionSource('portal')
+```
+
+声明：
+
+- 状态码和消息
+- 资源目录
+- 设置和字典
+- 默认菜单
+- `console.home` 页面
+- `@comlino/ui-console` Module
+
+贡献会在应用启动前冻结，资源/菜单/字典同步到数据库。
+
+### 2.4 当前 preset 与目标 preset 的区别
+
+| 能力 | 不传 profile | profile 配置 |
+|---|---|---|
+| 身份/IAM | 包含 | 包含 |
+| Tenant | 包含 | 按模式启用 |
+| Organization | 包含（兼容） | profiles 默认关闭 |
+| Workspace | 包含 | 可选 |
+| Project | 包含 | 可选 |
+| TenantProfile | 不启用 | 可选，个人/团队/组织都可使用 |
+| 能力组合 | 未传 | `profile` 或 `capabilities` |
+
+### 2.5 能力组合
+
+配置示例：
+
+```ts
+createPortalPreset({
+  applicationId: 'my-app',
+  profile: 'single',
+  tenant: {
+    code: 'default',
+    name: 'My Team',
+    type: 'TEAM'
+  },
+  capabilities: {
+    tenantProfile: true,     // 个人/团队/组织都可以有资料
+    workspace: true,
+    project: false
+  }
+})
+```
+
+能力说明：
+
+| 能力 | 说明 |
+|---|---|
+| `profile` / `capabilities.tenantMode` | `personal`、`single`、`multi` |
+| `tenantProfile` | Tenant 的 1:1 资料扩展，不是 Scope |
+| `workspace` | 是否装配工作空间组件/表/路由 |
+| `project` | 是否装配项目组件/表/路由 |
+
+原则：
+
+- Tenant 仍是唯一稳定的数据隔离边界；
+- Organization 是旧兼容能力，profiles 默认关闭；
+- 目标模型会移除 Organization Scope，机构资料放在 TenantProfile；
+- Personal、Team、Organization、Enterprise 都使用同一个 Tenant 模型；
+- 不启用的能力不创建对应组件、实体、菜单和路由。
+
+---
+
+## 3. 它不包含什么
+
+| 不包含 | 由谁提供 |
+|---|---|
+| 配置加载 | `@comlino/core` 的 `bootstrapApplication` 或 `ConfigService` |
+| 数据库连接/迁移 | `@comlino/core` + `comlino db migrate` |
+| 日志、i18n、安全、存储 | `@comlino/core` 标准组件 |
+| Admin 领域 | `@comlino/admin`，Portal 不 import Admin |
+| 前端页面/UI | `@comlino/ui-portal` + Pactor |
+| 扩展加载 | `@comlino/extensions` 的 `loadDeployment()` |
+| 生产建表 | 独立 migration job |
+
+Portal 只负责 **Portal 的组件组合**。
+
+---
+
+## 4. 快速开始
+
+### 4.1 推荐：`bootstrapApplication`
 
 ```ts
 import { bootstrapApplication } from '@comlino/core'
@@ -39,32 +210,529 @@ const app = await bootstrapApplication({
   sources: [preset.source],
   components: preset.components,
   core: {
-    database: { entities: preset.entities },
+    database: {
+      entities: preset.entities
+    },
     security: {
-      keyProvider: { type: 'environment', reference: 'COMLINO_MASTER_KEY' },
+      keyProvider: {
+        type: 'environment',
+        reference: 'COMLINO_MASTER_KEY'
+      },
       authKeyRef: 'PORTAL_AUTH_KEY'
     }
   }
 })
 ```
 
-## 如何挂载
+`bootstrapApplication` 会：
 
-- 直接 `bootstrapApplication`（推荐）；或手动 `new ComlinoApplication({ components: preset.components, sources: [preset.source], ... })`。
-- 必须提供 `config.web.resourceRoot`，因为 preset 会挂载 `webComponent`。
-- `preset.components` 已包含 `apiComponent`、`webComponent`、`httpComponent`，不要再重复添加。
-- 默认开启 multipart；如需关闭可传 `multipart: false`。
-- Admin 和 Portal 可以共享同一个物理数据库，但必须使用不同身份域、Auth Key 和数据库账号。
-- 开发环境可 `createSchema: true`；生产必须由迁移任务建表。
+1. 读取 `application.yaml` / `application.<profile>.yaml`；
+2. 创建 `ComlinoApplication`；
+3. 收集 contribution；
+4. 启动组件；
+5. 建立 readiness。
 
-## 示例
+### 4.2 手动装配
 
-完整示例见 `examples/admin-portal/apps/portal/src/server/main.ts`。
+```ts
+import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
+import { ComlinoApplication } from '@comlino/core/runtime'
+import { createPortalPreset } from '@comlino/portal'
 
-## 测试
+const appRoot = process.cwd()
+const config = await loadApplicationConfig({ root: appRoot })
 
-```bash
-pnpm vitest run packages/console/test tests/plugin-integration.test.ts
+const preset = createPortalPreset({
+  applicationId: config.application.id,
+  listen: true
+})
+
+const app = new ComlinoApplication({
+  applicationId: config.application.id,
+  realm: 'portal',
+  target: 'portal',
+  config: new ConfigService(config, appRoot),
+  sources: [preset.source],
+  components: preset.components,
+  core: {
+    database: {
+      entities: preset.entities
+    },
+    security: {
+      keyProvider: {
+        type: 'environment',
+        reference: 'COMLINO_MASTER_KEY'
+      },
+      authKeyRef: 'PORTAL_AUTH_KEY'
+    }
+  }
+})
+
+await app.start()
 ```
 
-覆盖 Portal 注册登录、租户创建、owner 授权、跨租户拒绝以及安装扩展后的路由访问。
+---
+
+## 5. 如何和扩展一起使用
+
+Portal 本身不加载扩展。扩展由应用在启动前加载：
+
+```ts
+import { loadDeployment } from '@comlino/extensions'
+import { createPortalPreset } from '@comlino/portal'
+
+const preset = createPortalPreset({
+  applicationId: config.application.id,
+  listen: true
+})
+
+const deployment = await loadDeployment({
+  root: process.cwd(),
+  target: 'portal',
+  database: config.database?.driver ?? 'sqlite',
+  allowUnsigned: true // 仅开发
+})
+
+const app = new ComlinoApplication({
+  // ...
+  sources: [
+    preset.source,
+    ...deployment.sources
+  ],
+  components: [
+    ...preset.components,
+    ...deployment.components
+  ],
+  core: {
+    database: {
+      entities: preset.entities
+    }
+  }
+})
+```
+
+说明：
+
+- `deployment.sources` 追加扩展的资源、页面、菜单等贡献；
+- `deployment.components` 追加扩展的运行组件；
+- 扩展实体通过 contribution snapshot 自动加入 ORM；
+- Portal 主工程不需要 import 扩展源码。
+
+---
+
+## 6. Portal 的业务流程
+
+Portal 的业务能力来自 `@comlino/console`，preset 只负责装配。
+
+### 6.1 注册和登录
+
+```http
+POST /api/auth/register
+POST /api/auth/login
+```
+
+登录成功后返回 Session token 和 CSRF token。请求使用：
+
+```http
+Authorization: Bearer <token>
+```
+
+或 Cookie `comlino_session`。
+
+### 6.2 创建租户
+
+```http
+POST /api/tenants
+```
+
+仅在 `multi` 模式开放；`personal` / `single` 模式下该接口返回 404。
+已登录用户可以创建租户。服务会在同一个事务中：
+
+```text
+创建 Tenant
+创建 owner Membership
+创建 owner Role
+给 owner 授予 Portal 资源
+创建 owner RoleBinding
+```
+
+失败会整体回滚。
+
+### 6.3 选择租户/空间/项目
+
+通过 header 选择 Scope：
+
+```http
+x-comlino-tenant: t1
+x-comlino-workspace: w1
+x-comlino-project: p1
+```
+
+IAM 会重新校验：
+
+- 用户是否属于该 tenant；
+- 父子关系是否成立；
+- 角色绑定是否有效；
+- 是否有对应 grant。
+
+客户端不能自己声明一个 tenant 就获得权限。
+
+### 6.4 邀请和成员
+
+```http
+POST /api/tenants/:id/invitations
+POST /api/invitations/accept
+```
+
+邀请 token 的哈希写入数据库，接受时校验过期时间和状态。
+
+### 6.5 owner
+
+```http
+POST /api/tenants/:id/owner
+```
+
+可以转移 owner；不能移除最后一个 owner。
+
+### 6.6 Tenant 模式和 TenantProfile（已实现能力）
+
+通过 `profile` / `capabilities` 选择租户模式；不传 profile 时保留旧的完整兼容装配。
+
+#### personal
+
+```text
+User
+  └─ Personal Tenant
+       ├─ Owner Membership
+       └─ TenantProfile（basic）
+```
+
+注册时自动创建个人 Tenant，不展示租户创建/切换。
+
+#### single
+
+```text
+Deployment
+  └─ Fixed Tenant
+       ├─ 所有用户自动成为成员
+       └─ TenantProfile（basic）
+```
+
+整个部署只有一个固定 Tenant。首次注册时幂等创建（不是应用启动时建表/建租户），
+后续用户自动加入；不提供租户创建和切换。首个注册用户成为 owner，后续成员默认
+只有 membership，角色授权仍需配置。
+
+#### multi
+
+```text
+Tenant A
+Tenant B
+Tenant C
+```
+
+保留当前企业 SaaS 流程：用户创建/加入/切换租户。
+
+#### TenantProfile
+
+`TenantProfile` 是所有 Tenant 类型通用的可选 1:1 资料，不是组织专属：
+
+```text
+ptl_tenant_profile
+  tenantId
+  displayName
+  avatar
+  description
+  contactName
+  contactEmail
+  locale
+  timezone
+  metadataJson
+  legalName        nullable
+  registrationNo   nullable
+  industry         nullable
+  address          nullable
+```
+
+- `PERSONAL`：displayName/avatar；
+- `TEAM`：团队名称、简介；
+- `ORGANIZATION` / `ENTERPRISE`：法人名称、注册号、行业、地址；
+- `OTHER`：通用字段或 metadata。
+
+`personal` 和 `single` 在用户注册/登录时只做 `ensure`：仅当资料不存在时用用户
+displayName 初始化，已有资料不会被登录覆盖。
+
+Organization 不再作为 Scope；组织/企业信息只存在 TenantProfile。
+
+---
+
+## 7. 配置项
+
+`createPortalPreset()` 的配置：
+
+| 选项 | 默认 | 说明 |
+|---|---|---|
+| `applicationId` | 必填 | 必须和 `config.application.id` 一致 |
+| `listen` | `true` | 是否启动 HTTP 监听 |
+| `docs` | 未开启 | OpenAPI/docs 路由 |
+| `multipart` | `true` | 是否启用文件上传解析 |
+| `csrf` | 未配置 | Cookie 请求的 CSRF 校验器 |
+| `bodyLimit` | HTTP 默认 | 请求体大小限制 |
+| `tenantInitializer` | Console owner initializer | 自定义租户初始化 |
+| `profile` | 未设置 | `saas` / `single` / `personal` / `custom` |
+| `capabilities` | 由 profile 决定 | 显式能力覆盖；`custom` 未声明的可选模块默认关闭 |
+| `tenant` | 未设置 | single 模式固定 tenant 配置 |
+
+#### profile 配置
+
+| 选项 | 说明 |
+|---|---|
+| `capabilities.tenantMode` | `personal` / `single` / `multi` |
+| `tenant.code` | single 模式的固定 Tenant code |
+| `tenant.name` | single 模式的固定 Tenant 名称 |
+| `tenant.type` | `PERSONAL` / `TEAM` / `ORGANIZATION` / `ENTERPRISE` / `OTHER` |
+| `capabilities.tenantProfile` | 是否启用 TenantProfile |
+| `capabilities.organization` | 是否启用旧 organization 兼容模块 |
+| `capabilities.workspace` | 是否启用 workspace |
+| `capabilities.project` | 是否启用 project |
+
+### 7.1 必要配置
+
+Portal preset 会挂载 `webComponent`，所以应用配置必须包含：
+
+```yaml
+web:
+  enabled: true
+  mode: development
+  resourceRoot: ./apps/portal/src/server/yaml
+  publicRoot: ./apps/portal/public
+  hmr: false
+  modules: []
+```
+
+`resourceRoot` 不存在时，`webComponent` 会拒绝启动。
+
+### 7.2 生产配置
+
+- `web.hmr: false`
+- Cookie `secure: true`
+- 使用独立 `PORTAL_AUTH_KEY`
+- 使用独立数据库账号
+- 不在生产使用 `createSchema: true`
+- 由独立 migration job 执行 `comlino db migrate`
+
+---
+
+## 8. 对接方式
+
+### 8.1 和 Admin 共用数据库
+
+可以共享同一个物理数据库，但必须：
+
+- 使用不同进程；
+- 使用不同 `realm`；
+- 使用不同身份域；
+- 使用不同 Auth Key；
+- 使用不同数据库账号；
+- 不共享内存 pool、Token 或 Session。
+
+Portal 进程只装配 Portal 组件；不要在一个进程里同时启动 Admin preset。
+
+### 8.2 和 Pactor 对接
+
+`webComponent()` 提供：
+
+```text
+GET /api/runtime/bootstrap
+GET /api/runtime/pages/:id
+GET /api/runtime/sitemap
+GET /api/runtime/modules
+```
+
+Pactor 客户端通过 bootstrap 获得用户、权限、菜单、语言、时区、模块；
+服务端 YAML 不会作为静态文件暴露。
+
+### 8.3 和扩展对接
+
+```ts
+sources: [preset.source, ...deployment.sources]
+components: [...preset.components, ...deployment.components]
+```
+
+扩展的资源、菜单、页面和 API 会自动加入，不需要改 Portal 主工程。
+
+### 8.4 和自定义领域对接
+
+可以在 Portal preset 外追加组件：
+
+```ts
+components: [
+  ...preset.components,
+  myCrmComponent()
+]
+```
+
+但不要重复添加：
+
+- `apiComponent()`
+- `webComponent()`
+- `httpComponent()`
+
+它们已经包含在 `preset.components` 中。
+
+---
+
+## 9. 自定义租户初始化
+
+默认 owner initializer 会授予所有 Portal 资源，但排除 `operations.*`。
+
+需要额外初始化时：
+
+```ts
+const preset = createPortalPreset({
+  applicationId: 'my-app',
+  tenantInitializer: {
+    async required(em, input) {
+      // 与租户创建同事务；不能调用远程服务
+    },
+    async optional(input) {
+      // 事务提交后执行；必须幂等
+    }
+  }
+})
+```
+
+注意：
+
+- `required` 失败会导致租户创建回滚；
+- `optional` 失败不会回滚租户，但必须可重试；
+- 如果需要自定义 owner 转移的 IAM 行为，实现 `transferOwner(em, input)`，否则 owner RoleBinding 不会自动迁移；
+- 不要在 `required` / `transferOwner` 中调用远程 HTTP 服务。
+
+---
+
+## 10. 引用方式
+
+包只有一个根入口：
+
+```ts
+import { createPortalPreset } from '@comlino/portal'
+```
+
+也可以引用类型：
+
+```ts
+import type {
+  PortalPreset,
+  PortalPresetOptions
+} from '@comlino/portal'
+```
+
+不提供 `@comlino/portal/xxx` 子路径；Portal 是组合层，不是领域包。
+
+---
+
+## 11. 模块与依赖
+
+```text
+@comlino/portal
+  ├─ @comlino/console   Portal 领域组件/实体/贡献
+  ├─ @comlino/service   API Registry + Fastify HTTP
+  ├─ @comlino/web       Pactor 运行时
+  └─ @comlino/core      应用、配置、数据库、日志、安全
+```
+
+`@comlino/portal` 不直接包含：
+
+- Admin 领域代码；
+- React/Pactor 客户端；
+- 数据库迁移执行器；
+- 扩展安装/解析器。
+
+---
+
+## 12. 测试
+
+```bash
+pnpm vitest run packages/portal/test
+pnpm vitest run packages/console/test
+pnpm vitest run tests/plugin-integration.test.ts
+```
+
+`packages/portal/test` 覆盖：
+
+- 默认完整兼容装配；
+- `personal` / `single` / `saas` profile 的组件和实体过滤；
+- `custom` profile 的显式最小默认值和显式覆盖；
+- personal 注册自动创建 tenant/profile，登录不会覆盖用户自定义 profile；
+- single 固定 tenant 幂等 provision、后续成员加入和基础 profile 保持。
+
+Console/集成测试继续覆盖：
+
+- 注册/登录；
+- 创建租户和 owner 授权；
+- 跨租户隔离；
+- 扩展安装后路由访问；
+- 未认证拒绝。
+
+---
+
+## 13. 当前边界
+
+1. Portal preset 只组合 Portal 端；不要用它启动 Admin。
+2. 一个 Portal 应用只有一个 HTTP 监听；`listen: false` 仅用于测试。
+3. `preset.components` 已包含 API/Web/HTTP，不要重复添加。
+4. `bootstrapApplication` 的 `applicationId` 来自配置；preset 的 `applicationId` 必须与之一致。
+5. Portal 不执行迁移；生产建表由独立 migration job 完成。
+6. Portal 不加载扩展；扩展由应用在启动前通过 `loadDeployment` 加载。
+7. 前端 UI 不在本包；页面资源由 `webComponent` 和 Pactor 提供。
+8. 默认 owner 初始化器授予所有 Portal 资源；如需收紧权限，应替换 `tenantInitializer`。
+9. 多进程共享数据库时，不共享 Session、Token、内存缓存或数据库连接池。
+10. 生产不要开启 `web.hmr` 或使用未签名扩展。
+11. 不传 `profile` 时仍保留完整兼容装配。
+12. `organization` 作为兼容能力仍可能启用；profiles 默认不启用。
+13. TenantProfile 已实现，但只在启用 `tenantProfile` 时注册实体/路由。
+14. personal/single 模式已实现自动 provision；single 的后续成员默认只加入 membership，角色授权仍需配置。
+
+---
+
+## 14. 常见问题
+
+### “Portal 是 UI 吗？”
+
+不是。Portal 是应用组合层；UI 在 `@comlino/ui-portal` / Pactor。
+
+### “Portal 包含 Admin 吗？”
+
+不包含。Admin 使用 `@comlino/admin`，两端应作为独立进程部署。
+
+### “Portal 会自动建表吗？”
+
+开发环境的示例可能使用 `createSchema`；生产必须使用迁移任务。
+
+### “Portal 会自动加载扩展吗？”
+
+不会。应用需要调用 `loadDeployment()`，再把 `sources` 和 `components` 合并。
+
+### “Portal 有自己的用户表吗？”
+
+有 Portal realm 的用户/凭证/Session/API Key 表；不会和 Admin 共用身份域。
+
+### “Portal 能改配置吗？”
+
+能读取 Console 设置，但配置加载、环境变量和 Secret 仍由 `@comlino/core` 管理。
+
+### “单团队模式需要多个租户吗？”
+
+不需要。使用 `profile: 'single'`，整个部署固定一个 Tenant。
+
+### “个人产品也需要 Tenant 吗？”
+
+需要。个人产品使用 `profile: 'personal'`，每个用户自动拥有一个个人 Tenant；底层仍是统一隔离模型。
+
+### “组织是独立隔离层吗？”
+
+不是。Organization 是 Tenant 类型；组织/企业资料放在 TenantProfile，不是 Scope。
+
+### “现在能直接用 personal/single 配置吗？”
+
+可以，使用 `profile: 'personal'` 或 `profile: 'single'`；不传 profile 时仍是旧的完整兼容装配。

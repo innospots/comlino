@@ -11,6 +11,7 @@ import type { ContributionSnapshot, ContributionSource } from '@comlino/core/run
 import type { TenantInitializer } from './tenant/service.js'
 export { createOwnerInitializer } from './tenant/initializer.js'
 import { createConsoleComponents, type ConsoleComponentOptions } from './component.js'
+import { resolveConsoleCapabilities, type ConsoleCapabilities } from './capabilities.js'
 import { ConsoleCodes, CONSOLE_DICTIONARIES, CONSOLE_MESSAGES, CONSOLE_NAVIGATION, CONSOLE_RESOURCES, CONSOLE_SETTINGS } from './contracts.js'
 import { AdminLoginLogEntity, PortalLoginLogEntity, SecurityEventEntity } from './audit/entity.js'
 import { AdminOperationLogEntity, PortalOperationLogEntity } from './audit/entity.js'
@@ -23,11 +24,12 @@ import { OrganizationEntity, OrganizationMemberEntity } from './organization/ent
 import { ProjectEntity } from './project/entity.js'
 import { ResourceEntity } from './resource/entity.js'
 import { SettingEntity } from './settings/entity.js'
-import { InvitationEntity, MembershipEntity, TenantRecord } from './tenant/entities.js'
+import { InvitationEntity, MembershipEntity, TenantProfileEntity, TenantRecord } from './tenant/entities.js'
 import { WorkspaceEntity } from './workspace/entity.js'
 
 /** Start-phase contributions for the shared Console preset. */
-export function consoleContributionSource(realm: Realm): ContributionSource {
+export function consoleContributionSource(realm: Realm, capabilities?: ConsoleCapabilities): ContributionSource {
+  const caps = resolveConsoleCapabilities(capabilities)
   const target = realm === 'standalone' ? 'portal' : realm
   return {
     extensionId: 'comlino.console',
@@ -38,14 +40,14 @@ export function consoleContributionSource(realm: Realm): ContributionSource {
       registrar.statusCodes(Object.values(ConsoleCodes))
       registrar.messages('console', CONSOLE_MESSAGES)
       registrar.resources(
-        CONSOLE_RESOURCES.filter((resource) => resource.targets.includes(target)).map((resource) => ({
+        CONSOLE_RESOURCES.filter((resource) => resource.targets.includes(target) && capabilityResource(resource.code, caps)).map((resource) => ({
           ...resource,
           targets: [target]
         }))
       )
       registrar.settings(CONSOLE_SETTINGS)
       registrar.dictionaries(CONSOLE_DICTIONARIES)
-      registrar.navigation(CONSOLE_NAVIGATION.filter((nav) => !nav.targets || nav.targets.includes(target)))
+      registrar.navigation(CONSOLE_NAVIGATION.filter((nav) => (!nav.targets || nav.targets.includes(target)) && capabilityResource(nav.code, caps)))
       registrar.modules([
         { id: 'comlino.console-ui', package: '@comlino/ui-console', targets: [target] }
       ])
@@ -62,7 +64,8 @@ export function consoleContributionSource(realm: Realm): ContributionSource {
 }
 
 /** All persistence entities required by a Console application. */
-export function consoleEntities(realm: 'admin' | 'portal'): Function[] {
+export function consoleEntities(realm: 'admin' | 'portal', capabilities?: ConsoleCapabilities): Function[] {
+  const caps = resolveConsoleCapabilities(capabilities)
   const identity = identityEntitiesFor(realm)
   const iam =
     realm === 'admin'
@@ -80,10 +83,10 @@ export function consoleEntities(realm: 'admin' | 'portal'): Function[] {
     TenantRecord,
     MembershipEntity,
     InvitationEntity,
-    OrganizationEntity,
-    OrganizationMemberEntity,
-    WorkspaceEntity,
-    ProjectEntity,
+    ...(caps.organization ? [OrganizationEntity, OrganizationMemberEntity] : []),
+    ...(caps.workspace ? [WorkspaceEntity] : []),
+    ...(caps.project ? [ProjectEntity] : []),
+    ...(caps.tenantProfile ? [TenantProfileEntity] : []),
     realm === 'admin' ? AdminOperationLogEntity : PortalOperationLogEntity,
     realm === 'admin' ? AdminLoginLogEntity : PortalLoginLogEntity,
     SecurityEventEntity,
@@ -94,6 +97,14 @@ export function consoleEntities(realm: 'admin' | 'portal'): Function[] {
     DictionaryItemEntity,
     SettingEntity
   ]
+}
+
+function capabilityResource(code: string, capabilities: ReturnType<typeof resolveConsoleCapabilities>): boolean {
+  if (code.startsWith('organization.') && !capabilities.organization) return false
+  if (code.startsWith('workspace.') && !capabilities.workspace) return false
+  if (code.startsWith('project.') && !capabilities.project) return false
+  if (code.startsWith('tenant.profile:') && !capabilities.tenantProfile) return false
+  return true
 }
 
 /** Components, entities and contributions for one Console realm. */
@@ -113,8 +124,8 @@ export function createConsolePreset(
 ): ConsolePreset {
   return {
     components: createConsoleComponents({ ...options, realm }),
-    entities: consoleEntities(realm),
-    source: consoleContributionSource(realm)
+    entities: consoleEntities(realm, options.capabilities),
+    source: consoleContributionSource(realm, options.capabilities)
   }
 }
 

@@ -154,7 +154,7 @@ describe('console portal application', () => {
     const app = await setup()
     try {
       const server = await http(app)
-      const { token } = await registerAndLogin(server, 'bob')
+      const { token, userId } = await registerAndLogin(server, 'bob')
       const tenant = await server.inject({
         method: 'POST',
         url: '/api/tenants',
@@ -179,6 +179,10 @@ describe('console portal application', () => {
       const roles = await server.inject({ method: 'GET', url: '/api/iam/roles', headers })
       expect(roles.statusCode).toBe(200)
       expect(roles.json().data.some((role: { code: string }) => role.code === 'owner')).toBe(true)
+
+      const users = await server.inject({ method: 'GET', url: '/api/iam/users', headers })
+      expect(users.statusCode).toBe(200)
+      expect(users.json().data.map((user: { id: string }) => user.id)).toContain(userId)
 
       const created = await server.inject({
         method: 'POST',
@@ -233,6 +237,20 @@ describe('console portal application', () => {
         headers: { authorization: `Bearer ${bob.token}`, 'x-comlino-tenant': bobTenant }
       })
       expect([403, 404]).toContain(crossTenant.statusCode)
+
+      const crossMembers = await server.inject({
+        method: 'GET',
+        url: `/api/tenants/${aliceTenant}/members`,
+        headers: { authorization: `Bearer ${bob.token}`, 'x-comlino-tenant': bobTenant }
+      })
+      expect(crossMembers.statusCode).toBe(404)
+
+      const crossAudit = await server.inject({
+        method: 'GET',
+        url: `/api/audit/operations?tenantId=${aliceTenant}`,
+        headers: { authorization: `Bearer ${bob.token}`, 'x-comlino-tenant': bobTenant }
+      })
+      expect(crossAudit.statusCode).toBe(404)
 
       const audit = app.ctx.get('audit') as {
         record(input: Record<string, unknown>): Promise<void>
@@ -297,6 +315,12 @@ describe('console portal application', () => {
       }
       const uploaded = await files.upload(authz, Buffer.from('hello file'), { name: 'hello.txt' })
       expect(uploaded.size).toBe(10)
+      const settings = app.ctx.get('settings') as {
+        set(input: { key: string; scopeKey: 'app'; value: unknown; actor: AuthorizationContext }): Promise<void>
+      }
+      await settings.set({ key: 'console.file.maxBytes', scopeKey: 'app', value: 1024, actor: authz })
+      const tooLarge = await files.upload(authz, Buffer.alloc(2048), { name: 'big.bin' }).catch((error) => error)
+      expect(String(tooLarge)).toMatch(/FILE_TOO_LARGE|file/i)
       const downloadAuthz = issueAuthorizationContext({ context, resource: 'cm.file:download', policyVersion: '1' })
       const download = await files.download(downloadAuthz, uploaded.id)
       const chunks: Buffer[] = []

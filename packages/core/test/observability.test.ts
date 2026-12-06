@@ -32,8 +32,20 @@ describe('i18n service', () => {
     const { service } = i18n()
     service.addMessages('zh-CN', { 'common.invalidArgument': '参数错误' })
     expect(service.resolveLocale({ acceptLanguage: 'en-US;q=0.9, zh-CN;q=1' }).locale).toBe('zh-CN')
+    expect(service.resolveLocale({ acceptLanguage: 'zh-CN' }).timezone).toBe('UTC')
     expect(service.checkStatusMessages([CommonCodes.INVALID_ARGUMENT])).toEqual([])
     expect(service.checkStatusMessages([CommonCodes.VALIDATION_FAILED])).toEqual(['common.validationFailed'])
+  })
+
+  it('uses the configured application timezone by default', () => {
+    const ctx = new Context()
+    const service = new I18nService(ctx, {
+      defaultLocale: 'zh-CN',
+      supportedLocales: ['zh-CN'],
+      timezone: 'Asia/Shanghai'
+    })
+    expect(service.resolveLocale({}).timezone).toBe('Asia/Shanghai')
+    expect(service.translate('common.ok')).toBe('common.ok')
   })
 })
 

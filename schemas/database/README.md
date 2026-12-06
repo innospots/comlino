@@ -7,7 +7,7 @@ DDL 与 DML 按数据库方言分开，避免把 SQLite 语法直接搬到 MySQL
 schemas/database/
   sqlite/
     ddl/
-      001_console_schema.sql       # 33 张 Console/共享表
+      001_console_schema.sql       # 34 张 Console/共享表
       002_framework_migration.sql  # cm_extension_migration
     dml/
       001_console_seed.sql         # 可选字典/设置示例种子
@@ -19,14 +19,14 @@ schemas/database/
 
 ## 表清单
 
-默认库包含 33 张业务/框架表 + 1 张迁移记录表：
+默认库包含 34 张业务/框架表 + 1 张迁移记录表：
 
 | 分组 | 表 |
 |---|---|
 | Admin 身份 | `adm_user`、`adm_credential`、`adm_session`、`adm_api_key` |
 | Portal 身份 | `ptl_user`、`ptl_credential`、`ptl_session`、`ptl_api_key` |
 | IAM | `adm_role`、`adm_role_binding`、`ptl_role`、`ptl_role_binding`、`cm_permission_grant`、`cm_data_policy` |
-| 租户/组织/空间 | `ptl_tenant`、`ptl_membership`、`ptl_invitation`、`ptl_organization`、`ptl_org_member`、`ptl_workspace`、`ptl_project` |
+| 租户/组织/空间 | `ptl_tenant`、`ptl_tenant_profile`、`ptl_membership`、`ptl_invitation`、`ptl_organization`、`ptl_org_member`、`ptl_workspace`、`ptl_project` |
 | 资源/字典/设置/文件 | `cm_resource`、`cm_dictionary`、`cm_dictionary_item`、`cm_setting`、`cm_file` |
 | 导航 | `adm_navigation`、`ptl_navigation` |
 | 审计 | `adm_operation_log`、`ptl_operation_log`、`adm_login_log`、`ptl_login_log`、`cm_security_event` |
@@ -41,7 +41,7 @@ schemas/database/
 - 没有跨领域物理外键；领域引用由服务层验证。
 - `adm_*` 只属于 Admin 身份域，`ptl_*` 只属于 Portal；共享目录/数据使用 `cm_*`。
 - 所有 scope 字段均有索引；唯一约束覆盖 `(application_id, realm, code)`、
-  `(application_id, scope_key, key)` 等关键键。
+  `(application_id, realm, scope_key, key)`、`(application_id, type, identifier)` 等关键键。
 - 时间字段统一 UTC；MySQL 使用 `datetime(3)`，PostgreSQL 使用 `timestamptz`，
   SQLite 使用 `datetime` 文本。
 - JSON 字段：SQLite `json`（TEXT affinity），MySQL `json`，PostgreSQL `jsonb`。

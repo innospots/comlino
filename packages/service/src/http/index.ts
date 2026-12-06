@@ -15,8 +15,7 @@ import fastifyStatic from '@fastify/static'
 import { resolve } from 'node:path'
 import {
   ANONYMOUS_PRINCIPAL,
-  CommonCodes,
-  isAuthorizationContext,
+  AuthorizationError,
   normalizeError,
   type AuthorizationContext,
   type Principal,
@@ -38,9 +37,16 @@ import {
 } from '../security/index.js'
 import { assertSchema } from '../validation/index.js'
 import { toHttpError, notFound } from '../exception/index.js'
-import { NoopAuditPort, accessLogEntry, resolveAuditTarget, type AuditPort } from '../observability/index.js'
+import {
+  NoopAuditPort,
+  accessLogEntry,
+  captureAuditFields,
+  resolveAuditTarget,
+  type AuditPort
+} from '../observability/index.js'
 import { buildOpenApi, renderDocsHtml } from '../openapi/index.js'
 import { formatSseEvent, SseChannel } from '../stream/index.js'
+import { contentDisposition } from '../transfer/index.js'
 
 /** Fastify adapter configuration and optional ports. */
 export interface HttpServerOptions {
@@ -76,6 +82,8 @@ export interface HttpServerOptions {
   requestTimeoutMs?: number
   /** Test hook: do not listen during prepare. */
   listen?: boolean
+  /** Optional CSP header value; omit to leave CSP to the deployment edge. */
+  csp?: string
   /** Optional double-submit CSRF verifier for cookie-authenticated requests. */
   csrf?: { verify(request: FastifyRequest): boolean | Promise<boolean> }
 }
@@ -107,10 +115,15 @@ export class HttpServer {
   private readonly guard: AccessGuard
   private readonly audit: AuditPort
   private prepared = false
+  private preparing?: Promise<void>
   private listening = false
   private readonly declared = new Set<string>()
+  private readonly staticPrefix?: string
 
   constructor(private readonly options: HttpServerOptions) {
+    this.staticPrefix = options.static
+      ? (options.static.prefix ?? '/').replace(/\/+$/, '') || '/'
+      : undefined
     this.app = Fastify({
       logger: false,
       bodyLimit: options.bodyLimit ?? 1024 * 1024,
@@ -129,7 +142,12 @@ export class HttpServer {
   /** Prepare routes, CORS, docs and Fastify readiness. Idempotent. */
   async prepare(): Promise<void> {
     if (this.prepared) return
+    this.preparing ??= this.prepareInternal()
+    await this.preparing
     this.prepared = true
+  }
+
+  private async prepareInternal(): Promise<void> {
     this.registerSystemRoutes()
     this.options.api.freeze()
     const corsConfig = this.options.config.config.server?.cors
@@ -139,8 +157,9 @@ export class HttpServer {
       }
       await this.app.register(cors, {
         origin(origin, callback) {
-          if (!origin) return callback(null, true)
-          if (corsConfig.origins.includes(origin)) return callback(null, true)
+          if (!origin || corsConfig.origins.includes('*') || corsConfig.origins.includes(origin)) {
+            return callback(null, true)
+          }
           return callback(new Error('Origin not allowed'), false)
         },
         credentials: corsConfig.credentials,
@@ -194,8 +213,9 @@ export class HttpServer {
 
   /** Stop listening and release Fastify resources. */
   async close(): Promise<void> {
-    if (!this.prepared) return
+    if (!this.prepared && !this.preparing) return
     this.listening = false
+    this.prepared = false
     await this.app.close()
   }
 
@@ -212,8 +232,7 @@ export class HttpServer {
       reply.header('x-content-type-options', 'nosniff')
       reply.header('x-frame-options', 'DENY')
       reply.header('referrer-policy', 'no-referrer')
-      const csp = headerValue(request.headers, 'x-comlino-csp')
-      void csp
+      if (this.options.csp) reply.header('content-security-policy', this.options.csp)
       return payload
     })
     this.app.addHook('onRoute', (route) => {
@@ -225,7 +244,8 @@ export class HttpServer {
       const requestId = state?.requestId ?? randomUUID()
       const locale = state?.context?.locale
       const result = notFound(requestId, this.options.i18n, locale)
-      const isApi = request.url.startsWith('/api/')
+      const requestPath = request.url.split('?')[0] ?? request.url
+      const isApi = requestPath === '/api' || requestPath.startsWith('/api/')
       if (!isApi && this.options.static?.spa && (request.method === 'GET' || request.method === 'HEAD')) {
         const acceptsHtml = String(headerValue(request.headers, 'accept') ?? '').includes('text/html')
         const excluded = ['/api', '/health', '/docs', '/assets', '/ws']
@@ -334,18 +354,7 @@ export class HttpServer {
     const headers = request.headers
     if (this.isCsrfProtected(request)) {
       const allowed = await this.options.csrf!.verify(request)
-      if (!allowed) {
-        reply.status(403).send({
-          success: false,
-          code: 'AUTH.FORBIDDEN',
-          message: this.options.i18n.translateStatus(
-            { code: 'AUTH.FORBIDDEN', httpStatus: 403, messageKey: 'auth.forbidden' },
-            undefined
-          ),
-          requestId: state.requestId
-        })
-        return reply
-      }
+      if (!allowed) throw new AuthorizationError()
     }
     const authRequest = {
       headers: headers as Record<string, string | string[] | undefined>,
@@ -384,7 +393,7 @@ export class HttpServer {
       principal,
       scope,
       locale: locale.locale,
-      timezone: headerValue(request.headers, 'x-comlino-timezone') ?? 'UTC',
+      timezone: headerValue(request.headers, 'x-comlino-timezone') ?? locale.timezone,
       requestId: state.requestId,
       traceId: state.traceId,
       ip: request.ip,
@@ -491,7 +500,10 @@ export class HttpServer {
           fileName?: string
         }
         if (streamResult.contentType) reply.type(streamResult.contentType)
-        if (streamResult.fileName) reply.header('content-disposition', `attachment; filename="${streamResult.fileName}"`)
+        if (streamResult.fileName) {
+          if (typeof streamResult.fileName !== 'string') throw new Error('Stream fileName must be a string')
+          reply.header('content-disposition', contentDisposition(streamResult.fileName))
+        }
         return reply.send(streamResult.body)
       }
       if (result === undefined || result === null) return reply.status(204).send()
@@ -500,6 +512,9 @@ export class HttpServer {
     if (mode === 'native') {
       if (result && typeof result === 'object' && 'statusCode' in (result as Record<string, unknown>)) {
         const native = result as { statusCode: number; body: unknown; headers?: Record<string, string> }
+        if (!Number.isInteger(native.statusCode) || native.statusCode < 100 || native.statusCode > 599) {
+          throw new Error(`Invalid native response status: ${String(native.statusCode)}`)
+        }
         for (const [name, value] of Object.entries(native.headers ?? {})) reply.header(name, value)
         return reply.status(native.statusCode).send(native.body)
       }
@@ -510,9 +525,7 @@ export class HttpServer {
     reply.header('cache-control', 'no-store')
     // Field policies are enforced in the presentation boundary as well as in
     // repositories/DTOs; SECRET fields are omitted by default.
-    const data = authorization?.fields && Object.keys(authorization.fields).length > 0
-      ? applyFieldPolicy(result, authorization.fields)
-      : result
+    const data = authorization ? applyFieldPolicy(result, authorization.fields ?? {}) : result
     return reply.status(this.successStatus(route)).send({
       success: true,
       code: 'OK',
@@ -535,7 +548,8 @@ export class HttpServer {
       'x-request-id': request.comlino?.requestId ?? '',
       'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY',
-      'referrer-policy': 'no-referrer'
+      'referrer-policy': 'no-referrer',
+      ...(this.options.csp ? { 'content-security-policy': this.options.csp } : {})
     })
     const heartbeat = setInterval(() => {
       if (!reply.raw.writableEnded) reply.raw.write(': ping\n\n')
@@ -584,6 +598,7 @@ export class HttpServer {
       code: 'OK',
       durationMs,
       targetId: resolveAuditTarget(route.audit, request),
+      detail: captureAuditFields(route.audit, request),
       requestId: state.requestId,
       traceId: state.traceId
     })
@@ -608,6 +623,7 @@ export class HttpServer {
         code: normalized.status.code,
         durationMs: Math.round((performance.now() - state.startedAt) * 100) / 100,
         targetId: resolveAuditTarget(route.audit, request),
+        detail: captureAuditFields(route.audit, request),
         requestId: state.requestId,
         traceId: state.traceId
       })
@@ -619,8 +635,12 @@ export class HttpServer {
 
   private assertDeclared(method: string, url: string): void {
     const normalized = url.endsWith('/') && url.length > 1 ? url.slice(0, -1) : url
-    // Fastify static registers a framework-owned wildcard route.
-    if (this.options.static && (url === '/*' || url === '/assets/*' || normalized.startsWith('/assets/'))) return
+    // Fastify static registers a framework-owned wildcard route. Respect a
+    // custom static prefix instead of assuming `/assets`.
+    if (this.options.static && this.staticPrefix) {
+      const prefix = this.staticPrefix
+      if (url === `${prefix === '/' ? '' : prefix}/*` || (prefix !== '/' && normalized.startsWith(`${prefix}/`))) return
+    }
     const methods = method === 'HEAD' ? ['HEAD', 'GET'] : [method]
     const declared = methods.some((entry) => {
       const key = `${entry.toUpperCase()} ${normalized}`
@@ -644,5 +664,3 @@ export class HttpServer {
     }
   }
 }
-
-export { CommonCodes, isAuthorizationContext }
