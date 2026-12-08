@@ -83,10 +83,7 @@ export function assertClientBundleFresh(
   const mismatches = diffModules(manifest.modules, enabled)
   if (mismatches.length === 0) return
   throw new Error(
-    describeMismatch(
-      mismatches,
-      `build the frontend for ${manifest.target} (e.g. "pnpm --filter web build") in ${appRoot}`
-    )
+    describeMismatch(mismatches, `"pnpm build" in ${appRoot}`)
   )
 }
 

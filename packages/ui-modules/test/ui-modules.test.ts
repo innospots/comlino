@@ -399,6 +399,36 @@ describe('extension module discovery', () => {
     })
   })
 
+  it('keeps the artifact digest when the config and an extension name the same module', async () => {
+    // The application config declares the package (so the bundle gets its client
+    // code) and the extension declares it too (which is what ties it to an
+    // artifact). Only the extension entry carries a digest, and the digest is what
+    // detects a repack that kept the version — so the duplicate must not win with
+    // the digest-less config entry.
+    const root = await tempDir()
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0' }))
+    const moduleRoot = join(root, 'node_modules', 'profile-client')
+    await mkdir(join(moduleRoot, 'dist-module', 'client'), { recursive: true })
+    await writeFile(
+      join(moduleRoot, 'package.json'),
+      JSON.stringify({ name: 'profile-client', version: '0.9.0', exports: { './client': './dist-module/client/index.js' } })
+    )
+    await writeFile(
+      join(moduleRoot, 'dist-module', 'manifest.json'),
+      JSON.stringify({ schemaVersion: '1', id: 'pactor-app-profile', version: '0.9.0', basePath: '/profile' })
+    )
+    await writeFile(join(moduleRoot, 'dist-module', 'client', 'index.js'), 'export const extensions = {}\n')
+    await installExtension(root, { package: 'profile-client' })
+
+    const modules = await discoverFrontendModules({
+      root,
+      target: 'portal',
+      modules: ['profile-client']
+    })
+    expect(modules).toHaveLength(1)
+    expect(modules[0]?.digest).toMatch(/^sha256:[0-9a-f]{64}$/)
+  })
+
   it('bundles a path-referenced module from inside the artifact', async () => {
     const root = await tempDir()
     await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0' }))

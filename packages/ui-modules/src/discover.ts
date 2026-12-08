@@ -312,6 +312,15 @@ export async function discoverFrontendModules(options: DiscoverOptions): Promise
   const add = (module: ResolvedFrontendModule): void => {
     const previous = seen.get(module.id)
     if (previous) {
+      // The same module is reachable two ways: the application config names the
+      // package, and an enabled extension declares it. Only the extension entry
+      // carries the artifact digest, which is what detects a repack at the same
+      // version — so keep the richer entry instead of simply the first one.
+      if (previous.digest === undefined && module.digest !== undefined) {
+        seen.set(module.id, module)
+        resolved[resolved.indexOf(previous)] = module
+        return
+      }
       warn(
         `module "${module.id}" declared more than once (${previous.source}, ${module.source}); using the first`
       )

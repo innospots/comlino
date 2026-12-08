@@ -468,7 +468,7 @@ describe('client bundle gate', () => {
       message = (error as Error).message
     }
     expect(message).toContain('pactor-app-order@1.0.0 is enabled but missing from the bundle')
-    expect(message).toContain('pnpm --filter web build')
+    expect(message).toContain('pnpm build')
   })
 
   it('refuses to start when no bundle manifest exists', async () => {
@@ -476,6 +476,35 @@ describe('client bundle gate', () => {
     expect(() => assertClientBundleFresh(join(root, 'dist'), [], root)).toThrow(
       /Client bundle manifest is missing/
     )
+  })
+
+  it('refuses to start when a served module was repacked at the same version', async () => {
+    // A repack keeps the version but changes the bytes, so a version-only check
+    // would start a server against a bundle built from different code. The digest
+    // is what catches it.
+    const root = await tempDir()
+    const clientRoot = join(root, 'dist')
+    writeClientManifest(
+      clientRoot,
+      createClientManifest([{ id: 'pactor-app-profile', version: '0.1.0', digest: 'sha256:aa' }], 'portal')
+    )
+    expect(() =>
+      assertClientBundleFresh(
+        clientRoot,
+        [{ id: 'pactor-app-profile', version: '0.1.0' }],
+        root,
+        new Map([['pactor-app-profile', 'sha256:bb']])
+      )
+    ).toThrow(/artifact changed/)
+    // Same digest: nothing changed, so startup proceeds.
+    expect(() =>
+      assertClientBundleFresh(
+        clientRoot,
+        [{ id: 'pactor-app-profile', version: '0.1.0' }],
+        root,
+        new Map([['pactor-app-profile', 'sha256:aa']])
+      )
+    ).not.toThrow()
   })
 
   it('ignores modules with no resolved version (plain yaml packages)', async () => {

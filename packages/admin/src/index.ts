@@ -7,7 +7,7 @@
  */
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpComponentOptions } from '@comlino/service'
-import { webComponent } from '@comlino/web'
+import { webComponent, type WebComponentOptions } from '@comlino/web'
 import {
   consoleContributionSource,
   consoleEntities,
@@ -37,6 +37,8 @@ export interface AdminPresetOptions {
   tenantInitializer?: ConsoleComponentOptions['tenantInitializer']
   /** Optional Console modules beyond the default full compatibility set. */
   capabilities?: ConsoleCapabilities
+  /** Module id -> artifact digest, from the loaded deployment; see the web gate. */
+  moduleDigests?: WebComponentOptions['moduleDigests']
 }
 
 /** Components, entities and contributions produced by the Admin preset. */
@@ -84,7 +86,9 @@ export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
       ...consoleComponents,
       ...createAdminOperationsComponents({ applicationId: options.applicationId }),
       apiComponent(),
-      webComponent(),
+      webComponent(
+        options.moduleDigests !== undefined ? { moduleDigests: options.moduleDigests } : {}
+      ),
       httpComponent({
         listen: options.listen,
         docs: options.docs,

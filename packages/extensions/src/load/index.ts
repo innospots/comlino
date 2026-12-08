@@ -21,6 +21,15 @@ export interface LoadedDeployment {
   components: ComlinoComponentDefinition[]
   warnings: string[]
   optionalMissing: Array<{ id: string; range: string; requiredBy: string }>
+  /**
+   * Frontend module id -> artifact digest for every loaded artifact.
+   *
+   * Keyed by the **module** id, not the extension id: the client bundle records
+   * modules, while the lock records extensions, and a repack keeps the version
+   * but changes the bytes. `webComponent` needs this to tell whether the served
+   * modules are the ones the browser was built against.
+   */
+  moduleDigests: ReadonlyMap<string, string>
 }
 
 /**
@@ -68,7 +77,14 @@ export async function loadDeployment(options: {
       .map(([id]) => id)
   )
   if (enabledIds.size === 0) {
-    return { artifacts: [], sources: [], components: [], warnings: [], optionalMissing: [] }
+    return {
+      artifacts: [],
+      sources: [],
+      components: [],
+      warnings: [],
+      optionalMissing: [],
+      moduleDigests: new Map()
+    }
   }
   // The lock is authoritative for artifact identity, not just a post-check.
   //
@@ -123,12 +139,19 @@ export async function loadDeployment(options: {
   const sources: ContributionSource[] = []
   const components: ComlinoComponentDefinition[] = []
   const loaded: InstalledArtifact[] = []
+  // Frontend module id -> digest. Recorded per declared module rather than per
+  // extension so the web layer can compare it with the bundle manifest, which
+  // lists modules. A module declared by two extensions keeps the first.
+  const moduleDigests = new Map<string, string>()
   for (const resolved of resolution.order) {
     const artifact = resolved.artifact
     loaded.push(artifact)
     const declaredModules = (artifact.manifest.frontend?.modules ?? []).filter((entry) =>
       entry.targets.includes(options.target)
     )
+    for (const declared of declaredModules) {
+      if (!moduleDigests.has(declared.id)) moduleDigests.set(declared.id, artifact.digest)
+    }
     if (artifact.manifest.backend?.contributions) {
       sources.push(await loadContributionSource(artifact, options.target))
     }
@@ -147,7 +170,8 @@ export async function loadDeployment(options: {
     sources,
     components,
     warnings: resolution.warnings,
-    optionalMissing: resolution.optionalMissing
+    optionalMissing: resolution.optionalMissing,
+    moduleDigests
   }
 }
 

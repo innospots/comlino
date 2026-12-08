@@ -11,7 +11,7 @@ import {
   httpComponent,
   type HttpComponentOptions
 } from '@comlino/service'
-import { webComponent } from '@comlino/web'
+import { webComponent, type WebComponentOptions } from '@comlino/web'
 import {
   consoleContributionSource,
   consoleEntities,
@@ -62,6 +62,13 @@ export interface PortalPresetOptions {
   capabilities?: ConsoleCapabilities
   /** Fixed tenant settings for single mode. */
   tenant?: { code?: string; name?: string; type?: TenantType }
+  /**
+   * Module id -> artifact digest, from the loaded deployment.
+   *
+   * The client bundle gate compares these against the bundle's manifest; without
+   * them a repack at the same version would start against stale browser code.
+   */
+  moduleDigests?: WebComponentOptions['moduleDigests']
 }
 
 /** Components, entities and contributions produced by the Portal preset. */
@@ -136,7 +143,9 @@ export function createPortalPreset(options: PortalPresetOptions): PortalPreset {
         tenant: options.tenant
       }),
       apiComponent(),
-      webComponent(),
+      webComponent(
+        options.moduleDigests !== undefined ? { moduleDigests: options.moduleDigests } : {}
+      ),
       httpComponent({
         listen: options.listen,
         docs: options.docs,

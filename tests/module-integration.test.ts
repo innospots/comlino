@@ -177,9 +177,9 @@ menus:
       database: { memory: true, createSchema: true, entities: preset.entities }
     }
   })
-  if (options.start === false) return { app, root }
+  if (options.start === false) return { app, root, deployment }
   await app.start()
-  return { app, root }
+  return { app, root, deployment }
 }
 
 describe('extension-declared frontend modules', () => {
@@ -289,6 +289,16 @@ describe('extension-declared frontend modules', () => {
     } finally {
       await app.stop()
     }
+  })
+
+  it('reports each frontend module with the digest of the artifact that ships it', async () => {
+    // The client bundle records modules; the lock records extensions. The web gate
+    // can only compare them if the deployment exposes the module -> digest link,
+    // which is what detects a repack keeping the same version.
+    const { deployment } = await setup({ start: false })
+    const digest = deployment.moduleDigests.get('pactor-app-profile')
+    expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect(digest).toBe(deployment.artifacts[0]?.digest)
   })
 
   it('fails startup when the declared module id disagrees with the packed manifest', async () => {
