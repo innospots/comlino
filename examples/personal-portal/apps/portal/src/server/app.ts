@@ -69,6 +69,10 @@ export async function createPortalApp(options: PortalAppOptions = {}): Promise<C
     applicationId: config.application.id,
     listen: options.listen ?? true,
     profile: 'personal',
+    // Digests come from the deployment because the lock knows the artifact bytes
+    // while the bundle manifest knows what the browser was built with; the web
+    // gate compares both to catch a repack that kept the version.
+    moduleDigests: deployment.moduleDigests,
     ...(options.serveClient === true && clientRoot !== undefined
       ? { static: { root: clientRoot, spa: true, index: 'index.html' } }
       : {}),

@@ -15,12 +15,21 @@ server:
     credentials: false
   trustedProxies: []
 database:
-  driver: sqlite
+  # Production requires a server database; SQLite is rejected by config
+  # validation for prod. Values come from the environment so no credential
+  # ends up in a committed file.
+  driver: mysql
   connection:
-    filename: ./data/application.db
-  options:
-    journalMode: WAL
-    busyTimeoutMs: 5000
+    host: ${DB_HOST}
+    port: 3306
+    database: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+    tls: true
+  pool:
+    max: 10
+    idleTimeoutMs: 30000
+    connectTimeoutMs: 5000
 web:
   enabled: true
   mode: production

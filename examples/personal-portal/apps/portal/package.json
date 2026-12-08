@@ -8,7 +8,7 @@
     "setup:extension": "comlino extension install ../modules/profile/dist/example.profile-0.1.0.zip && comlino extension plan --out .plan.json && comlino extension apply .plan.json && rm -f .plan.json",
     "dev": "tsx --env-file-if-exists=../../.env src/server/dev.ts",
     "build": "vite build && tsc -p tsconfig.server.json",
-    "start": "NODE_ENV=production node --env-file-if-exists=../../.env dist/server/main.js",
+    "start": "COMLINO_PROFILE=prod node --env-file-if-exists=../../.env dist/server/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
