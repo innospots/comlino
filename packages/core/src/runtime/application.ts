@@ -103,6 +103,8 @@ export class ComlinoApplication {
   private readonly drainHooks: Array<() => void | Promise<void>> = []
   private readonly startErrors: Array<{ id: string; error: unknown }> = []
   private readonly startPending: Array<Promise<void>> = []
+  /** Rejects as soon as any component fails, so startup never hangs on dependents. */
+  private failStart: ((error: unknown) => void) | undefined
   private startedAtValue: Date | undefined
 
   constructor(options: ApplicationOptions) {
@@ -196,16 +198,33 @@ export class ComlinoApplication {
       const readiness = ctx.get('readiness') as ReadinessService
 
       const components = this.resolveComponents(ctx)
+      // A failed component never provides its services, so components that
+      // inject them stay pending forever. Race the readiness wait against the
+      // first failure so startup fails closed instead of hanging. The rejection
+      // handler is installed before any fiber starts to avoid a lost race.
+      const failed = new Promise<never>((_resolve, reject) => {
+        this.failStart = reject
+      })
+      void failed.catch(() => undefined)
       for (const definition of components) {
         const component = this.wrapComponent(definition)
         const fiber = ctx.use(component, definition.config)
         this.fibers.push({ id: definition.id, fiber, definition })
       }
-      await Promise.all(this.fibers.map((entry) => entry.fiber))
-      // Cordis fiber.await can resolve before an async component callback
-      // finishes; wait for our own apply promises to close that race.
-      await Promise.allSettled(this.startPending)
-      this.startPending.length = 0
+      try {
+        await Promise.race([
+          (async () => {
+            await Promise.all(this.fibers.map((entry) => entry.fiber))
+            // Cordis fiber.await can resolve before an async component callback
+            // finishes; wait for our own apply promises to close that race.
+            await Promise.allSettled(this.startPending)
+          })(),
+          failed
+        ])
+      } finally {
+        this.failStart = undefined
+        this.startPending.length = 0
+      }
       if (this.startErrors.length > 0) {
         throw this.startErrors[0]!.error
       }
@@ -390,6 +409,9 @@ export class ComlinoApplication {
           return typeof cleanup === 'function' ? cleanup : () => undefined
         } catch (error) {
           app.startErrors.push({ id: definition.id, error })
+          // Fail startup immediately: dependents of this component's services
+          // would otherwise wait forever for a provider that never arrives.
+          app.failStart?.(error)
           markFailed(error)
           throw error
         }

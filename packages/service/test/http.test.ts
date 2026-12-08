@@ -713,3 +713,70 @@ describe('development middleware', () => {
     }
   })
 })
+
+describe('module asset mounts', () => {
+  it('serves each asset root under its own prefix', async () => {
+    const { mkdir, writeFile, rm } = await import('node:fs/promises')
+    const first = await (await import('node:fs/promises')).mkdtemp(join(tmpdir(), 'comlino-asset-a-'))
+    const second = await (await import('node:fs/promises')).mkdtemp(join(tmpdir(), 'comlino-asset-b-'))
+    await mkdir(join(first, 'i18n'), { recursive: true })
+    await writeFile(join(first, 'i18n', 'zh-CN.yaml'), 'title: 个人资料\n')
+    await writeFile(join(second, 'logo.svg'), '<svg/>')
+    const { server } = await setup(undefined, {
+      assets: [
+        { prefix: '/modules/pactor-app-profile/0.1.0', root: first },
+        { prefix: '/modules/pactor-app-order/0.2.0', root: second }
+      ]
+    })
+    try {
+      const translation = await server.inject({ method: 'GET', url: '/modules/pactor-app-profile/0.1.0/i18n/zh-CN.yaml' })
+      expect(translation.statusCode).toBe(200)
+      expect(translation.body).toContain('个人资料')
+
+      const logo = await server.inject({ method: 'GET', url: '/modules/pactor-app-order/0.2.0/logo.svg' })
+      expect(logo.statusCode).toBe(200)
+      expect(logo.body).toBe('<svg/>')
+
+      expect((await server.inject({ method: 'GET', url: '/modules/pactor-app-profile/0.1.0/missing.txt' })).statusCode).toBe(404)
+      expect((await server.inject({ method: 'GET', url: '/modules/unknown/1.0.0/logo.svg' })).statusCode).toBe(404)
+    } finally {
+      await server.close()
+      await rm(first, { recursive: true, force: true })
+      await rm(second, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps the SPA fallback from swallowing asset paths', async () => {
+    const { mkdir, writeFile, rm } = await import('node:fs/promises')
+    const client = await (await import('node:fs/promises')).mkdtemp(join(tmpdir(), 'comlino-spa-'))
+    const modules = await (await import('node:fs/promises')).mkdtemp(join(tmpdir(), 'comlino-mod-'))
+    await writeFile(join(client, 'index.html'), '<html>app</html>')
+    await writeFile(join(modules, 'app.css'), '.a{}')
+    const { server } = await setup(
+      { root: client, spa: true, index: 'index.html' },
+      { assets: [{ prefix: '/modules/m/1.0.0', root: modules }] }
+    )
+    try {
+      const css = await server.inject({ method: 'GET', url: '/modules/m/1.0.0/app.css', headers: { accept: 'text/html' } })
+      expect(css.statusCode).toBe(200)
+      expect(css.body).toBe('.a{}')
+
+      const missing = await server.inject({ method: 'GET', url: '/modules/m/1.0.0/gone.css', headers: { accept: 'text/html' } })
+      expect(missing.statusCode).toBe(404)
+      expect(missing.body).not.toContain('app')
+
+      const deep = await server.inject({ method: 'GET', url: '/some/deep/link', headers: { accept: 'text/html' } })
+      expect(deep.body).toContain('app')
+    } finally {
+      await server.close()
+      await rm(client, { recursive: true, force: true })
+      await rm(modules, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a root asset prefix', async () => {
+    await expect(
+      setup(undefined, { assets: [{ prefix: '/', root: tmpdir() }] })
+    ).rejects.toThrow(/must not be the site root/)
+  })
+})

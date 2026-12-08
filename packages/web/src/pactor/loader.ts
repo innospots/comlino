@@ -9,6 +9,12 @@ import { lstat, readFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
+import {
+  hasPackedModule,
+  joinModulePath,
+  readPackedModule,
+  type PackedModule
+} from './module-pack.js'
 
 /** One Pactor UI node; props/events are passed through unchanged. */
 export interface PactorNode {
@@ -51,14 +57,44 @@ export interface SitemapEntry {
   title?: string
   /** If present, the entry is visible only when this resource is allowed. */
   resource?: string
+  /** Module that owns the page; unset for application-owned pages. */
+  moduleId?: string
+}
+
+/**
+ * One menu entry, shaped to feed `@pactor-app/router`'s MenuRegistry directly
+ * (id/type/title/icon/order/path/pageId/hidden/activeMenu/children).
+ *
+ * `resource` is the Comlino extension: a resource code that gates visibility.
+ * Menus never authorize: the page endpoint still checks access independently.
+ */
+export interface MenuEntry {
+  id: string
+  type: 'group' | 'page' | 'link'
+  title: string
+  icon?: string
+  /** Presentation order; taken from `order` or `sortOrder`. */
+  order?: number
+  path?: string
+  /** Global page id: `<moduleId>:<pageId>` for modules, plain id otherwise. */
+  pageId?: string
+  resource?: string
+  hidden?: boolean
+  activeMenu?: string
+  external?: boolean
+  disabled?: boolean
+  badge?: string | number
+  children?: MenuEntry[]
 }
 
 /** Resources collected by a loader. */
 export interface LoadedResources {
-  /** Loaded pages by page id. */
+  /** Loaded pages by global page id. */
   pages: Map<string, PactorPage>
   /** Filtered/native sitemap entries. */
   sitemap: SitemapEntry[]
+  /** Declared menus (application-owned sitemap only). */
+  menus: MenuEntry[]
   /** Layout definitions by id. */
   layouts: Map<string, unknown>
   /** Fragment definitions by id. */
@@ -189,23 +225,34 @@ function validateNode(node: Record<string, unknown>, path: string, depth: number
 
 async function walkYaml(root: string, directory: string, result: string[]): Promise<void> {
   const absolute = assertInside(root, directory)
-  const info = await lstat(absolute)
+  for (const file of await collectYamlFiles(absolute)) result.push(file)
+}
+
+/** Collect YAML files under a directory that is itself the walk root. */
+async function collectYamlFiles(directory: string): Promise<string[]> {
+  const absoluteRoot = resolve(directory)
+  const info = await lstat(absoluteRoot)
   if (info.isSymbolicLink() || !info.isDirectory()) {
-    throw new ResourceValidationError(`Resource directory is not a real directory: ${absolute}`, absolute)
+    throw new ResourceValidationError(`Resource directory is not a real directory: ${absoluteRoot}`, absoluteRoot)
   }
-  let entries
-  try {
-    entries = await readdir(absolute, { withFileTypes: true })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
-    throw error
+  const files: string[] = []
+  const walk = async (current: string): Promise<void> => {
+    let entries
+    try {
+      entries = await readdir(current, { withFileTypes: true })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw error
+    }
+    for (const entry of entries) {
+      const full = join(current, entry.name)
+      if (entry.isSymbolicLink()) throw new ResourceValidationError(`Symlink is not allowed in resources: ${full}`, full)
+      if (entry.isDirectory()) await walk(full)
+      else if (entry.isFile() && /\.(ya?ml)$/i.test(entry.name)) files.push(full)
+    }
   }
-  for (const entry of entries) {
-    const full = join(absolute, entry.name)
-    if (entry.isSymbolicLink()) throw new ResourceValidationError(`Symlink is not allowed in resources: ${full}`, full)
-    if (entry.isDirectory()) await walkYaml(root, full, result)
-    else if (entry.isFile() && /\.(ya?ml)$/i.test(entry.name)) result.push(full)
-  }
+  await walk(absoluteRoot)
+  return files
 }
 
 /**
@@ -217,7 +264,9 @@ export class PactorResourceLoader {
   private readonly layouts = new Map<string, unknown>()
   private readonly fragments = new Map<string, unknown>()
   private readonly sitemap: SitemapEntry[] = []
+  private menus: MenuEntry[] = []
   private readonly modules = new Map<string, { id: string; pages: string[] }>()
+  private readonly packed = new Map<string, PackedModule>()
 
   constructor(private readonly options: { allowPagesWithoutSitemap?: boolean } = {}) {}
 
@@ -268,13 +317,13 @@ export class PactorResourceLoader {
     await this.loadAuxiliary(absoluteRoot, 'fragments', this.fragments)
   }
 
-  private async loadSitemapFile(path: string): Promise<void> {
+  private async loadSitemapFile(path: string, options: { menus: boolean; moduleId?: string; basePath?: string } = { menus: true }): Promise<void> {
     await assertRegularFile(path, 'Sitemap')
     const parsed = parseYaml(await readFile(path, 'utf8')) as unknown
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new ResourceValidationError('Sitemap must be an object', path)
     }
-    const record = parsed as { pages?: unknown; entries?: unknown }
+    const record = parsed as { pages?: unknown; entries?: unknown; menus?: unknown }
     const rawEntries = record.pages ?? record.entries ?? []
     if (!Array.isArray(rawEntries)) throw new ResourceValidationError('Sitemap pages must be an array', path)
     const entries = rawEntries as Array<Record<string, unknown>>
@@ -296,16 +345,83 @@ export class PactorResourceLoader {
       if (resource !== undefined && !RESOURCE_CODE_PATTERN.test(resource)) {
         throw new ResourceValidationError(`Invalid sitemap resource code: ${resource}`, path)
       }
-      if (this.sitemap.some((existing) => existing.id === entry.id || existing.path === normalizedPath)) {
-        throw new ResourceValidationError(`Duplicate sitemap entry: ${entry.id} (${normalizedPath})`, path)
+      const moduleId = options.moduleId
+      const id = moduleId ? `${moduleId}:${entry.id}` : entry.id
+      const publicPath = options.basePath ? joinModulePath(options.basePath, normalizedPath) : normalizedPath
+      if (this.sitemap.some((existing) => existing.id === id || existing.path === publicPath)) {
+        throw new ResourceValidationError(`Duplicate sitemap entry: ${id} (${publicPath})`, path)
       }
       this.sitemap.push({
-        id: entry.id,
-        path: normalizedPath,
+        id,
+        path: publicPath,
         title: typeof entry.title === 'string' ? entry.title : undefined,
-        resource
+        resource,
+        ...(moduleId ? { moduleId } : {})
       })
     }
+    // Menus are application-owned: module sitemaps contribute pages only.
+    if (options.menus && record.menus !== undefined) {
+      if (!Array.isArray(record.menus)) throw new ResourceValidationError('Sitemap menus must be an array', path)
+      this.menus = this.parseMenus(record.menus as unknown[], path)
+    }
+  }
+
+  /** Validate and normalize a menu tree; ids must be unique across the tree. */
+  private parseMenus(raw: unknown[], path: string): MenuEntry[] {
+    const seen = new Set<string>()
+    const visit = (item: unknown, depth: number): MenuEntry => {
+      if (depth > 32) throw new ResourceValidationError('Menu tree is too deep', path)
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new ResourceValidationError('Menu entry must be an object', path)
+      }
+      const record = item as Record<string, unknown>
+      if (typeof record.id !== 'string' || !record.id.trim()) {
+        throw new ResourceValidationError('Menu entry requires an id', path)
+      }
+      if (seen.has(record.id)) throw new ResourceValidationError(`Duplicate menu id: ${record.id}`, path)
+      seen.add(record.id)
+      const type = record.type ?? 'page'
+      if (type !== 'group' && type !== 'page' && type !== 'link') {
+        throw new ResourceValidationError(`Menu type must be group/page/link: ${String(type)}`, path)
+      }
+      const title = typeof record.title === 'string' ? record.title : undefined
+      if (title === undefined) throw new ResourceValidationError(`Menu ${record.id} requires a title`, path)
+      const resource = typeof record.resource === 'string' ? record.resource : undefined
+      if (resource !== undefined && !RESOURCE_CODE_PATTERN.test(resource)) {
+        throw new ResourceValidationError(`Invalid menu resource code: ${resource}`, path)
+      }
+      const pageId = typeof record.pageId === 'string' ? record.pageId : undefined
+      const declaredPath = typeof record.path === 'string' ? record.path : undefined
+      const children = Array.isArray(record.children)
+        ? record.children.map((child) => visit(child, depth + 1))
+        : undefined
+      if (type === 'group' && (children === undefined || children.length === 0)) {
+        throw new ResourceValidationError(`Menu group ${record.id} requires children`, path)
+      }
+      const order =
+        typeof record.order === 'number'
+          ? record.order
+          : typeof record.sortOrder === 'number'
+            ? record.sortOrder
+            : undefined
+      return {
+        id: record.id,
+        type,
+        title,
+        ...(typeof record.icon === 'string' ? { icon: record.icon } : {}),
+        ...(order !== undefined ? { order } : {}),
+        ...(declaredPath !== undefined ? { path: normalizeSitemapPath(declaredPath, path) } : {}),
+        ...(pageId !== undefined ? { pageId } : {}),
+        ...(resource !== undefined ? { resource } : {}),
+        ...(record.hidden === true ? { hidden: true } : {}),
+        ...(typeof record.activeMenu === 'string' ? { activeMenu: record.activeMenu } : {}),
+        ...(record.external === true ? { external: true } : {}),
+        ...(record.disabled === true ? { disabled: true } : {}),
+        ...(typeof record.badge === 'string' || typeof record.badge === 'number' ? { badge: record.badge } : {}),
+        ...(children !== undefined ? { children } : {})
+      }
+    }
+    return raw.map((item) => visit(item, 0))
   }
 
   private async loadAuxiliary(root: string, name: 'layouts' | 'fragments', target: Map<string, unknown>): Promise<void> {
@@ -331,12 +447,23 @@ export class PactorResourceLoader {
     }
   }
 
-  /** Register a native Pactor module directory; resources are role-scoped by the app. */
-  /** Register a Pactor module root and collect its `.page.yaml` files. */
-  async registerModule(input: { id: string; root: string }): Promise<void> {
+  /**
+   * Register a Pactor module package root.
+   *
+   * A packed module (`dist-module/manifest.json`, emitted by `pactor module
+   * build`) is loaded through the Manifest V1 contract: pages namespaced as
+   * `<manifest.id>:<pageId>`, paths prefixed with `basePath`, assets mapped to
+   * `/modules/<id>/<version>/`. A plain resource package (e.g. `@comlino/ui-*`)
+   * falls back to scanning `yaml/` and `module/yaml/`.
+   */
+  async registerModule(input: { id: string; root: string; expectedId?: string }): Promise<void> {
     if (this.modules.has(input.id)) throw new ResourceValidationError(`Duplicate module id: ${input.id}`)
     const root = safeRoot(input.root)
     await assertDirectory(root, 'Pactor module root')
+    if (hasPackedModule(root)) {
+      await this.registerPackedModule(root, input.expectedId !== undefined ? { expectedId: input.expectedId } : {})
+      return
+    }
     const pageFiles: string[] = []
     for (const directory of [join(root, 'yaml'), join(root, 'module', 'yaml')]) {
       if (!existsSync(directory)) continue
@@ -354,8 +481,89 @@ export class PactorResourceLoader {
       join(root, 'yaml', 'sitemap.yaml'),
       join(root, 'module', 'yaml', 'sitemap.yaml')
     ].find((path) => existsSync(path))
-    if (moduleSitemap) await this.loadSitemapFile(moduleSitemap)
+    if (moduleSitemap) await this.loadSitemapFile(moduleSitemap, { menus: false })
     this.modules.set(input.id, { id: input.id, pages: pageFiles })
+  }
+
+  /**
+   * Load a packed module (Manifest V1). Pages keep their declaring id inside
+   * the module but are addressed globally as `<moduleId>:<pageId>`, matching
+   * the route table and `/api/pages/:id`.
+   */
+  async registerPackedModule(packageRoot: string, options: { expectedId?: string } = {}): Promise<PackedModule> {
+    const packed = await readPackedModule(packageRoot)
+    if (options.expectedId !== undefined && options.expectedId !== packed.id) {
+      throw new ResourceValidationError(
+        `Module id mismatch: declared "${options.expectedId}" but the packed manifest declares "${packed.id}"`,
+        packageRoot
+      )
+    }
+    if (this.modules.has(packed.id)) throw new ResourceValidationError(`Duplicate module id: ${packed.id}`)
+    const pageFiles: string[] = []
+    const files = await collectYamlFiles(packed.dslRoot)
+    // `manifest.sitemap` is relative to the manifest directory (dist-module),
+    // not to dslRoot: the descriptor is emitted as `dsl/sitemap.yaml`.
+    const sitemapFile = resolve(packed.moduleRoot, packed.manifest.sitemap)
+    for (const file of files.sort()) {
+      if (file === sitemapFile) continue
+      if (!/\.(?:page\.)?ya?ml$/i.test(file)) continue
+      if (/\.layout\.ya?ml$/i.test(file) || /\.fragment\.ya?ml$/i.test(file)) continue
+      if (/(^|[/\\])sitemap\.[^/\\]*ya?ml$/i.test(file)) continue
+      const page = validatePage(parseYaml(await readFile(file, 'utf8')), file)
+      const globalId = `${packed.id}:${page.page.id}`
+      if (this.pages.has(globalId)) throw new ResourceValidationError(`Duplicate page id: ${globalId}`, file)
+      this.pages.set(globalId, page)
+      pageFiles.push(globalId)
+    }
+    // Module sitemap contributes page routes only; menus stay application-owned.
+    // Pages absent from the module sitemap get a derived route so a module can
+    // ship DSL without maintaining a route table.
+    const routed = new Set<string>()
+    if (existsSync(sitemapFile)) {
+      const parsed = parseYaml(await readFile(sitemapFile, 'utf8')) as unknown
+      const record = (parsed ?? {}) as { pages?: unknown; entries?: unknown }
+      const entries = Array.isArray(record.pages) ? record.pages : Array.isArray(record.entries) ? record.entries : []
+      for (const entry of entries as unknown[]) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          throw new ResourceValidationError('Sitemap entry must be an object', sitemapFile)
+        }
+        const item = entry as Record<string, unknown>
+        if (typeof item.id !== 'string' || typeof item.path !== 'string') {
+          throw new ResourceValidationError('Sitemap entry requires a valid id and path', sitemapFile)
+        }
+        const id = `${packed.id}:${item.id}`
+        const publicPath = joinModulePath(packed.basePath, normalizeSitemapPath(item.path, sitemapFile))
+        if (this.sitemap.some((existing) => existing.id === id || existing.path === publicPath)) {
+          throw new ResourceValidationError(`Duplicate sitemap entry: ${id} (${publicPath})`, sitemapFile)
+        }
+        const resource = typeof item.resource === 'string' ? item.resource : undefined
+        if (resource !== undefined && !RESOURCE_CODE_PATTERN.test(resource)) {
+          throw new ResourceValidationError(`Invalid sitemap resource code: ${resource}`, sitemapFile)
+        }
+        routed.add(id)
+        this.sitemap.push({
+          id,
+          path: publicPath,
+          title: typeof item.title === 'string' ? item.title : undefined,
+          resource,
+          moduleId: packed.id
+        })
+      }
+    }
+    for (const globalId of pageFiles) {
+      if (routed.has(globalId)) continue
+      const page = this.pages.get(globalId)!
+      const localId = globalId.slice(packed.id.length + 1)
+      const rawPath = typeof page.meta?.path === 'string' ? page.meta.path : `/${localId}`
+      const publicPath = joinModulePath(packed.basePath, normalizeSitemapPath(rawPath, globalId))
+      if (this.sitemap.some((existing) => existing.id === globalId || existing.path === publicPath)) {
+        throw new ResourceValidationError(`Duplicate sitemap entry: ${globalId} (${publicPath})`, globalId)
+      }
+      this.sitemap.push({ id: globalId, path: publicPath, title: page.page.title, moduleId: packed.id })
+    }
+    this.packed.set(packed.id, packed)
+    this.modules.set(packed.id, { id: packed.id, pages: pageFiles })
+    return packed
   }
 
   /** Find a loaded page by id. */
@@ -371,6 +579,16 @@ export class PactorResourceLoader {
   /** Return a copy of loaded sitemap entries. */
   sitemapEntries(): SitemapEntry[] {
     return [...this.sitemap]
+  }
+
+  /** Return the application-declared menu tree (module menus are never read). */
+  menuEntries(): MenuEntry[] {
+    return cloneMenus(this.menus)
+  }
+
+  /** Loaded packed modules (Manifest V1), keyed by manifest id. */
+  packedModules(): PackedModule[] {
+    return [...this.packed.values()]
   }
 
   /** Find a layout by id. */
@@ -418,6 +636,17 @@ export class PactorResourceLoader {
     }
     return { ...page, body: resolveNode(page.body, 0) }
   }
+}
+
+/**
+ * Deep copy a menu tree so callers can filter or annotate entries without
+ * mutating the loader's cached declaration.
+ */
+function cloneMenus(menus: MenuEntry[]): MenuEntry[] {
+  return menus.map((menu) => ({
+    ...menu,
+    ...(menu.children ? { children: cloneMenus(menu.children) } : {})
+  }))
 }
 
 /** Validate a resource root without retaining state; used by CLI check. */

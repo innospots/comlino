@@ -4,13 +4,14 @@
  * Builds bootstrap payloads, authorizes pages independently from menu visibility,
  * filters sitemap entries by resource permission, and lists registered modules.
  */
+import { existsSync } from 'node:fs'
 import {
   AuthorizationError,
   NotFoundError,
   type Principal,
   type RequestContext
 } from '@comlino/base'
-import { PactorResourceLoader, type PactorPage, type SitemapEntry } from '../pactor/loader.js'
+import { PactorResourceLoader, type MenuEntry, type PactorPage, type SitemapEntry } from '../pactor/loader.js'
 
 /** Optional menu provider; it must filter by allowed resource codes. */
 export interface NavigationPort {
@@ -112,8 +113,30 @@ export class WebHostService {
       .filter((entry) => !entry.resource || permissions.has(entry.resource))
   }
 
+  /** All loaded page routes, unfiltered (build/check tooling). */
+  allPageRoutes(): SitemapEntry[] {
+    return this.options.loader.sitemapEntries()
+  }
+
+  /** Application-declared menus, unfiltered (build/check tooling). */
+  allMenus(): MenuEntry[] {
+    return this.options.loader.menuEntries()
+  }
+
   /** Return registered modules for the bootstrap/modules endpoint. */
   modules(): Array<{ id: string; pages: number }> {
     return this.options.loader.listModules()
+  }
+
+  /**
+   * Read-only static mounts for packed module assets, e.g.
+   * `{ prefix: '/modules/<id>/<version>', root: <pkg>/dist-module/assets }`.
+   * Paths are produced by the loader from already-validated manifests.
+   */
+  assetMounts(): Array<{ prefix: string; root: string }> {
+    return this.options.loader
+      .packedModules()
+      .filter((module) => existsSync(module.assetsRoot))
+      .map((module) => ({ prefix: module.assetPath, root: module.assetsRoot }))
   }
 }

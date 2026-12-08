@@ -90,6 +90,12 @@ export interface ModuleContribution {
   id: string
   package?: string
   path?: string
+  /**
+   * Absolute directory for a `path` reference, resolved against the declaring
+   * contribution source's base directory (e.g. the extension artifact root).
+   * Set during collection so consumers never need to know the artifact layout.
+   */
+  resolvedPath?: string
   targets: ReadonlyArray<Realm>
 }
 
@@ -174,7 +180,8 @@ interface Owned<T> {
 
 const EXTENSION_ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/
 const RESOURCE_CODE = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*:[a-z][a-z0-9-]*$/
-const MODULE_ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/
+/** Pactor module ids: dotted or hyphenated (upstream uses `pactor-app-profile`). */
+const MODULE_ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/
 const PAGE_ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$/
 
 function freeze<T>(value: T): T {
@@ -468,7 +475,16 @@ class SourceRegistrar implements ContributionRegistrar {
     for (const dictionary of definitions) this.registry.addDictionary(this.owner, dictionary, this.targets)
   }
   modules(references: ReadonlyArray<ModuleContribution>): void {
-    for (const module of references) this.registry.addModule(this.owner, module)
+    for (const module of references) {
+      // Resolve `path` references against the source base directory (extension
+      // artifact root) during collection so runtime consumers receive an
+      // absolute path and never need to know the artifact layout.
+      const resolved =
+        module.path !== undefined && this.baseDirectory !== undefined && !isAbsolute(module.path)
+          ? { ...module, resolvedPath: resolve(this.baseDirectory, module.path) }
+          : module
+      this.registry.addModule(this.owner, resolved)
+    }
   }
   navigation(definitions: ReadonlyArray<NavigationContribution>): void {
     for (const navigation of definitions) this.registry.addNavigation(this.owner, navigation)

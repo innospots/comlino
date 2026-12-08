@@ -208,6 +208,30 @@ export async function readPackedModule(packageRoot: string): Promise<PackedModul
 
 校验只在构建期，运行期不再重复（构建产物已固化）。
 
+### 4.5 实现中确认的三个契约事实
+
+1. **模块 id 允许不带点。** 上游 Pactor 真实模块 id 是 `pactor-app-general-app`、`data-analysis`，
+   而 comlino 的 `frontend.modules[].id` 原本要求反向域名（必须带点），会把真实模块拒之门外。
+   已放宽为 `^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$`（扩展自身的 `id` 仍要求反向域名）。
+   同步修改：`schemas/config/extension.schema.json`、`packages/extensions/src/manifest/extension.schema.ts`、
+   `packages/core/src/runtime/contributions.ts` 的 `MODULE_ID`。
+
+2. **纯前端扩展没有 `backend.contributions`。** 原实现只在存在 `backend.contributions` 时才产生
+   `ContributionSource`，导致 UI-only 扩展的 `frontend.modules` 永远进不了 snapshot。
+   `loadDeployment` 现在为声明了 `frontend.modules` 的制品**合成一个纯声明源**
+   （`componentId: 'frontend'`），UI-only 扩展无需写空 `contributions.js`；
+   有后端入口的扩展也不必在 `contributions.js` 里重复声明自己的 manifest。
+
+3. **`manifest.sitemap` 相对 `dist-module/`，不是相对 `dslRoot`。** 描述符里写作 `dsl/sitemap.yaml`，
+   所以拼路径要用 `moduleRoot + manifest.sitemap`。同理，模块 sitemap 未列出的页面
+   需要按 `<basePath>/<pageId>` 派生路由，否则"只发 DSL、不维护路由表"的模块会丢页面。
+
+4. **框架缺陷（顺带修复）**：某个组件 `apply` 抛错后，依赖它提供服务的组件永久等待，
+   `ComlinoApplication.start()` 永不 reject（实测挂起 30s 直到测试超时）。
+   现在 `start()` 用 `Promise.race` 把组件就绪与首个失败竞争，失败即 fail closed。
+   回归测试在 `packages/core/test/runtime.test.ts`。
+
+
 ## 5. 服务端聚合端点
 
 ### 5.1 路径收敛

@@ -77,6 +77,12 @@ export interface HttpServerOptions {
   /** Same-port static assets and SPA fallback (production build output). */
   static?: { root: string; prefix?: string; spa?: boolean; index?: string }
   /**
+   * Additional read-only asset roots mounted at their own prefixes, e.g. packed
+   * module assets at `/modules/<id>/<version>`. Registered as framework-owned
+   * static mounts, never through the API registry.
+   */
+  assets?: ReadonlyArray<{ prefix: string; root: string }>
+  /**
    * Connect-style middleware mounted before routes, on the same Fastify server.
    * Development-only: used to attach the Vite dev server so the frontend and API
    * share one listener. Requires the optional `@fastify/middie` dependency.
@@ -112,6 +118,21 @@ declare module 'fastify' {
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /**
+ * Normalize a static asset mount prefix: leading slash, no trailing slash.
+ * A root mount (`/`) is rejected because it would shadow every route.
+ */
+function normalizeAssetPrefix(prefix: string): string {
+  const trimmed = (prefix || '/').trim()
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+  const normalized = withLeading.replace(/\/+$/, '')
+  if (normalized === '') {
+    throw new Error('Asset prefix must not be the site root; use a dedicated prefix such as /modules')
+  }
+  return normalized
+}
+
+
+/**
  * Path prefixes owned by the server. Connect middleware (dev frontend server)
  * never sees them, so it cannot shadow API, health, docs, asset or socket routes.
  */
@@ -131,11 +152,13 @@ export class HttpServer {
   private listening = false
   private readonly declared = new Set<string>()
   private readonly staticPrefix?: string
+  private readonly assetPrefixes: string[]
 
   constructor(private readonly options: HttpServerOptions) {
     this.staticPrefix = options.static
       ? (options.static.prefix ?? '/').replace(/\/+$/, '') || '/'
       : undefined
+    this.assetPrefixes = (options.assets ?? []).map((asset) => normalizeAssetPrefix(asset.prefix))
     this.app = Fastify({
       logger: false,
       bodyLimit: options.bodyLimit ?? 1024 * 1024,
@@ -193,6 +216,18 @@ export class HttpServer {
         index: false,
         wildcard: true,
         dotfiles: 'deny'
+      })
+    }
+    for (const [index, asset] of (this.options.assets ?? []).entries()) {
+      // Only the first registration may decorate the reply; further mounts must
+      // not redeclare sendFile.
+      await this.app.register(fastifyStatic, {
+        root: resolve(asset.root),
+        prefix: normalizeAssetPrefix(asset.prefix),
+        index: false,
+        wildcard: true,
+        dotfiles: 'deny',
+        ...(index === 0 && !this.options.static ? {} : { decorateReply: false })
       })
     }
     if (this.options.middleware && this.options.middleware.length > 0) {
@@ -323,7 +358,7 @@ export class HttpServer {
       const isApi = requestPath === '/api' || requestPath.startsWith('/api/')
       if (!isApi && this.options.static?.spa && (request.method === 'GET' || request.method === 'HEAD')) {
         const acceptsHtml = String(headerValue(request.headers, 'accept') ?? '').includes('text/html')
-        const excluded = ['/api', '/health', '/docs', '/assets', '/ws']
+        const excluded = ['/api', '/health', '/docs', '/assets', '/ws', ...this.assetPrefixes]
         if (acceptsHtml && !excluded.some((prefix) => request.url.startsWith(prefix))) {
           try {
             return reply.sendFile(this.options.static.index ?? 'index.html')
@@ -710,11 +745,14 @@ export class HttpServer {
 
   private assertDeclared(method: string, url: string): void {
     const normalized = url.endsWith('/') && url.length > 1 ? url.slice(0, -1) : url
-    // Fastify static registers a framework-owned wildcard route. Respect a
-    // custom static prefix instead of assuming `/assets`.
+    // Fastify static registers framework-owned wildcard routes. Respect the
+    // configured prefixes instead of assuming `/assets`.
     if (this.options.static && this.staticPrefix) {
       const prefix = this.staticPrefix
       if (url === `${prefix === '/' ? '' : prefix}/*` || (prefix !== '/' && normalized.startsWith(`${prefix}/`))) return
+    }
+    for (const prefix of this.assetPrefixes) {
+      if (normalized === `${prefix}/*` || normalized === prefix || normalized.startsWith(`${prefix}/`)) return
     }
     const methods = method === 'HEAD' ? ['HEAD', 'GET'] : [method]
     const declared = methods.some((entry) => {

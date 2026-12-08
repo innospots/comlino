@@ -91,8 +91,17 @@ export async function loadDeployment(options: {
   for (const resolved of resolution.order) {
     const artifact = resolved.artifact
     loaded.push(artifact)
+    const declaredModules = (artifact.manifest.frontend?.modules ?? []).filter((entry) =>
+      entry.targets.includes(options.target)
+    )
     if (artifact.manifest.backend?.contributions) {
       sources.push(await loadContributionSource(artifact, options.target))
+    }
+    if (declaredModules.length > 0) {
+      // Manifest-declared Pactor modules become their own contribution source:
+      // a UI-only extension has no compiled entry, and a backend extension must
+      // not have to repeat its own manifest inside contributions.js.
+      sources.push(declaredModuleSource(artifact, options.target, declaredModules))
     }
     if (artifact.manifest.backend?.components) {
       components.push(await loadExtensionComponent(artifact, options.target))
@@ -104,5 +113,30 @@ export async function loadDeployment(options: {
     components,
     warnings: resolution.warnings,
     optionalMissing: resolution.optionalMissing
+  }
+}
+
+/** Build a contribution source that only declares the manifest's frontend modules. */
+function declaredModuleSource(
+  artifact: InstalledArtifact,
+  target: Realm,
+  modules: ReadonlyArray<{ id: string; package?: string; path?: string; targets: Realm[] }>
+): ContributionSource {
+  return {
+    extensionId: artifact.id,
+    componentId: 'frontend',
+    version: artifact.version,
+    targets: [target],
+    baseDirectory: artifact.path,
+    contribute: (registrar) => {
+      registrar.modules(
+        modules.map((entry) => ({
+          id: entry.id,
+          ...(entry.package !== undefined ? { package: entry.package } : {}),
+          ...(entry.path !== undefined ? { path: entry.path } : {}),
+          targets: entry.targets
+        }))
+      )
+    }
   }
 }

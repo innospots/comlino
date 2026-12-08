@@ -58,6 +58,10 @@ export interface HttpComponentOptions {
   docs?: HttpServerOptions['docs']
   multipart?: boolean
   static?: HttpServerOptions['static']
+  /** Extra read-only asset mounts (packed module assets). */
+  assets?: HttpServerOptions['assets']
+  /** Development-only connect middleware (e.g. Vite) on the same listener. */
+  middleware?: HttpServerOptions['middleware']
   bodyLimit?: number
   requestTimeoutMs?: number
   listen?: boolean
@@ -90,6 +94,13 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
       const i18n = ctx.get('i18n') as I18nService
       const readiness = ctx.get('readiness') as ReadinessService
       const api = ctx.get('api') as ApiRegistry
+      // Packed module assets are known only after the web component resolved its
+      // modules, so the web service is the source of truth when `assets` is unset.
+      const webAssets =
+        options.assets ??
+        (ctx.get('web') as { assetMounts?: () => Array<{ prefix: string; root: string }> } | undefined)?.assetMounts?.() ??
+        []
+
       const authorizationPort =
         options.authorizationPort ??
         (ctx.get(options.authorizationService ?? 'iam') as AuthorizationPort | undefined)
@@ -121,6 +132,8 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
         docs: options.docs,
         multipart: options.multipart,
         static: options.static,
+        assets: webAssets,
+        middleware: options.middleware,
         bodyLimit: options.bodyLimit,
         requestTimeoutMs: options.requestTimeoutMs,
         listen: options.listen,

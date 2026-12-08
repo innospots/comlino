@@ -300,6 +300,39 @@ describe('application lifecycle', () => {
     expect(order).toContain('ok-stop')
   })
 
+  it('rejects startup instead of hanging when a provider fails', async () => {
+    // A component that injects a service never provided (because its provider
+    // threw) would wait forever; startup must fail closed on the first error.
+    const app = new ComlinoApplication({
+      applicationId: 'test-app',
+      realm: 'portal',
+      target: 'portal',
+      config: config(),
+      coreServices: false,
+      components: [
+        {
+          id: 'provider',
+          provides: ['flaky'],
+          apply: async () => {
+            await Promise.resolve()
+            throw new Error('provider exploded')
+          }
+        },
+        {
+          id: 'consumer',
+          inject: ['flaky'],
+          apply: () => () => undefined
+        }
+      ]
+    })
+    const outcome = await Promise.race([
+      app.start().then(() => 'resolved', (error: Error) => error.message),
+      new Promise((resolve) => setTimeout(() => resolve('hung'), 5_000))
+    ])
+    expect(outcome).toContain('provider exploded')
+    expect(app.phase).toBe('failed')
+  }, 10_000)
+
   it('runs readiness checks and drain hooks', async () => {
     const app = new ComlinoApplication({
       applicationId: 'test-app',

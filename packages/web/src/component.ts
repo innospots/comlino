@@ -6,8 +6,9 @@
  * to empty menus/permissions rather than bypassing page authorization.
  */
 import type { Context } from 'cordis'
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { Principal, Scope } from '@comlino/base'
 import type { ComlinoComponentDefinition, ContributionSnapshot } from '@comlino/core/runtime'
 import type { ConfigService } from '@comlino/core/config'
@@ -49,20 +50,42 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       const loader = new PactorResourceLoader({ allowPagesWithoutSitemap: true })
       await loader.load(root)
       for (const module of options.modules ?? []) await loader.registerModule(module)
-      // Resolve configured Pactor module packages from the application root.
-      // A missing package is left to the build report; an installed package with
-      // invalid resources must fail startup rather than silently disappear.
-      for (const moduleId of config.config.web?.modules ?? []) {
-        let moduleRoot: string
-        try {
-          const require = createRequire(join(config.root, 'package.json'))
-          moduleRoot = dirname(require.resolve(`${moduleId}/package.json`))
-        } catch {
-          continue
-        }
-        await loader.registerModule({ id: moduleId, root: moduleRoot })
-      }
       const snapshot = ctx.get('contributions') as ContributionSnapshot | undefined
+      const require = createRequire(join(config.root, 'package.json'))
+      const resolvePackage = (name: string): string | undefined => {
+        try {
+          return dirname(require.resolve(`${name}/package.json`))
+        } catch {
+          return undefined
+        }
+      }
+      // Module sources, in declaration order: extension contributions first
+      // (an artifact decides what it ships), then the application config.
+      // A missing optional package is left to the build report; a present but
+      // invalid one fails startup rather than silently disappearing.
+      // Deduplicate on the resolved directory so a package declared by both an
+      // extension and the config is loaded once.
+      const registered = new Set<string>()
+      const register = async (id: string, moduleRoot: string | undefined, expectedId?: string): Promise<void> => {
+        if (!moduleRoot || !existsSync(moduleRoot)) return
+        const key = resolve(moduleRoot)
+        if (registered.has(key)) return
+        await loader.registerModule({ id, root: key, ...(expectedId !== undefined ? { expectedId } : {}) })
+        registered.add(key)
+      }
+      for (const contributed of snapshot?.modules ?? []) {
+        const moduleRoot =
+          contributed.resolvedPath ??
+          (contributed.path !== undefined ? resolve(root, contributed.path) : undefined) ??
+          (contributed.package !== undefined ? resolvePackage(contributed.package) : undefined)
+        // A `path` reference declares the module id directly, so a packed
+        // manifest must agree with it. A `package` reference names an npm
+        // package, whose manifest id legitimately differs from the package name.
+        await register(contributed.id, moduleRoot, contributed.path !== undefined ? contributed.id : undefined)
+      }
+      for (const moduleId of config.config.web?.modules ?? []) {
+        await register(moduleId, resolvePackage(moduleId))
+      }
       const pageResources = options.pageResources ?? new Map(
         (snapshot?.pages ?? []).map((page) => [page.id, page.resource])
       )

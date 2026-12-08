@@ -1,0 +1,209 @@
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { ApplicationConfig } from '@comlino/core/config'
+import { ConfigService } from '@comlino/core/config'
+import { ComlinoApplication } from '@comlino/core/runtime'
+import { createPortalPreset } from '@comlino/portal'
+import { ArtifactStore, ExtensionInstaller, loadDeployment } from '@comlino/extensions'
+import type { PactorResourceLoader, WebHostService } from '@comlino/web'
+import { stringify as stringifyYaml } from 'yaml'
+
+const dirs: string[] = []
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+const KEY = Buffer.alloc(32, 8).toString('base64')
+const AUTH_KEY = Buffer.alloc(32, 9).toString('base64')
+
+/** Write a `dist-module/` tree the way `pactor module build` emits it. */
+async function writePackedModule(moduleDir: string, manifestId = 'pactor-app-profile'): Promise<void> {
+  await mkdir(join(moduleDir, 'dsl'), { recursive: true })
+  await mkdir(join(moduleDir, 'assets'), { recursive: true })
+  await writeFile(join(moduleDir, 'assets', 'logo.svg'), '<svg/>')
+  await writeFile(
+    join(moduleDir, 'manifest.json'),
+    JSON.stringify({
+      schemaVersion: '1',
+      id: manifestId,
+      name: 'profile',
+      version: '0.1.0',
+      basePath: '/profile',
+      sitemap: 'dsl/sitemap.yaml',
+      dslRoot: 'dsl',
+      assetsRoot: 'assets',
+      clientEntry: 'client/index.js'
+    })
+  )
+  await writeFile(
+    join(moduleDir, 'dsl', 'sitemap.yaml'),
+    `id: profile
+pages:
+  - id: overview
+    path: /overview
+    title: 概览
+menus:
+  - { id: ignored, type: page, pageId: overview, title: 不应下发 }
+`
+  )
+  await writeFile(
+    join(moduleDir, 'dsl', 'overview.yaml'),
+    `dsl: '1.0'
+page:
+  id: overview
+  title: 概览
+body:
+  type: Page
+  props:
+    title: 概览
+`
+  )
+}
+
+async function setup(options: { packedId?: string; start?: boolean } = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'comlino-module-int-'))
+  dirs.push(root)
+  const ext = join(root, 'source-extension')
+  await mkdir(join(ext, 'dist'), { recursive: true })
+  // The extension ships a packed Pactor module and declares it in the manifest.
+  await writePackedModule(join(ext, 'module', 'dist-module'), options.packedId)
+  await writeFile(
+    join(ext, 'extension.yaml'),
+    stringifyYaml({
+      schemaVersion: '1.0',
+      id: 'example.profile',
+      name: 'Example Profile',
+      version: '0.1.0',
+      publisher: 'example',
+      license: 'MIT',
+      category: 'fullstack',
+      targets: ['portal'],
+      compatibility: { comlino: '^1.0.0', cordis: '>=4.0.0-rc.0', databases: ['sqlite'] },
+      dependencies: { extensions: {}, optionalExtensions: {} },
+      frontend: { modules: [{ id: 'pactor-app-profile', path: './module', targets: ['portal'] }] },
+      lifecycle: { activation: 'restart', preserveData: true }
+    })
+  )
+  await writeFile(join(ext, 'package.json'), JSON.stringify({ name: 'example.profile', version: '0.1.0', type: 'module' }))
+  await writeFile(
+    join(ext, 'dist', 'contributions.js'),
+    `export function contribute(registrar) {
+      registrar.resources([{ code: 'profile.preference:read', labelKey: 'profile.preference.read', scope: 'tenant', targets: ['portal'] }])
+    }\n`
+  )
+
+  const store = new ArtifactStore(join(root, 'extensions'), { allowUnsigned: true })
+  const installer = new ExtensionInstaller({
+    store,
+    desiredPath: join(root, 'config', 'extensions.yaml'),
+    lockPath: join(root, 'config', 'extensions.lock.yaml'),
+    framework: { comlino: '1.0.0', cordis: '4.0.0', database: 'sqlite', target: 'portal' },
+    allowUnsigned: true
+  })
+  const installed = await installer.installDirectory(ext)
+  await installer.enable({ id: installed.artifact.id, version: installed.artifact.version, targets: { portal: true } })
+  await installer.apply(await installer.plan())
+  const deployment = await loadDeployment({ root, target: 'portal', database: 'sqlite', allowUnsigned: true, verifyLock: true })
+
+  const yamlRoot = join(root, 'app-yaml')
+  await mkdir(join(yamlRoot, 'pages'), { recursive: true })
+  await writeFile(
+    join(yamlRoot, 'pages', 'home.page.yaml'),
+    `dsl: '1.0'
+page:
+  id: example.home
+  title: Home
+access:
+  type: public
+body:
+  type: Page
+`
+  )
+  await writeFile(
+    join(yamlRoot, 'sitemap.yaml'),
+    `pages:
+  - id: example.home
+    path: /
+    title: Home
+menus:
+  - { id: home, type: page, pageId: example.home, title: 首页 }
+  - { id: profile, type: page, pageId: "pactor-app-profile:overview", path: /profile/overview, title: 个人资料 }
+`
+  )
+  const config: ApplicationConfig = {
+    schemaVersion: '1.0',
+    application: { id: 'module-app', realm: 'portal', profile: 'unit', defaultLocale: 'en-US', timezone: 'UTC' },
+    database: {
+      driver: 'sqlite',
+      connection: { filename: ':memory:' },
+      options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
+    },
+    web: { enabled: true, mode: 'development', resourceRoot: yamlRoot, publicRoot: join(root, 'public'), hmr: false, modules: [] },
+    logging: { level: 'error', format: 'json' },
+    security: {
+      defaultPolicy: 'deny',
+      requireAccessDeclaration: true,
+      csrf: false,
+      cookie: { secure: false, httpOnly: true, sameSite: 'lax' },
+      keyProvider: { type: 'environment', reference: 'COMLINO_MASTER_KEY' },
+      authKeyRef: 'AUTH_KEY',
+      masking: true
+    }
+  }
+  const preset = createPortalPreset({ applicationId: 'module-app', listen: false })
+  const app = new ComlinoApplication({
+    applicationId: 'module-app',
+    realm: 'portal',
+    target: 'portal',
+    config: new ConfigService(config, root),
+    sources: [preset.source, ...deployment.sources],
+    components: [...preset.components, ...deployment.components],
+    core: {
+      security: { staticKey: { keyId: 'test', version: 1, key: KEY }, authKeyRef: 'AUTH_KEY', env: { AUTH_KEY } },
+      database: { memory: true, createSchema: true, entities: preset.entities }
+    }
+  })
+  if (options.start === false) return { app, root }
+  await app.start()
+  return { app, root }
+}
+
+describe('extension-declared frontend modules', () => {
+  it('registers the packed module without touching the application config', async () => {
+    const { app } = await setup()
+    try {
+      const web = app.ctx.get('web') as WebHostService
+      const snapshot = app.ctx.get('contributions') as { modules: ReadonlyArray<{ id: string }> }
+      // The console preset declares its own module, and the extension adds the
+      // packed one — both reach the snapshot without any config edit.
+      expect(snapshot.modules.map((module) => module.id)).toEqual(['comlino.console-ui', 'pactor-app-profile'])
+
+      // Pages are namespaced and routed under the module base path.
+      const pages = web.allPageRoutes()
+      expect(pages).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'example.home', path: '/' }),
+          expect.objectContaining({ id: 'pactor-app-profile:overview', path: '/profile/overview' })
+        ])
+      )
+      // Module menus never leak into the application menu tree.
+      expect(web.allMenus().map((menu) => menu.id)).toEqual(['home', 'profile'])
+      // Packed assets are mounted for the module version.
+      expect(web.assetMounts()).toEqual([
+        { prefix: '/modules/pactor-app-profile/0.1.0', root: expect.stringContaining('dist-module/assets') }
+      ])
+    } finally {
+      await app.stop()
+    }
+  })
+
+  it('fails startup when the declared module id disagrees with the packed manifest', async () => {
+    // The extension declares `pactor-app-profile` but its packed manifest
+    // claims a different id; the loader must refuse rather than silently
+    // namespacing pages under the wrong id.
+    const { app } = await setup({ packedId: 'someone-else', start: false })
+    await expect(app.start()).rejects.toThrow(/Module id mismatch/)
+  })
+})

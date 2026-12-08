@@ -174,7 +174,8 @@ export const extensionSchema = {
               "id": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+                "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$",
+                "description": "Pactor module id (manifest.id). Dots are optional: upstream modules use hyphenated ids such as pactor-app-profile."
               },
               "package": {
                 "type": "string",
