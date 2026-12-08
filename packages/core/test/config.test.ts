@@ -107,6 +107,26 @@ describe('configuration', () => {
     await expect(loadApplicationConfig({ root: root2, profile: 'dev' })).rejects.toThrow(/Plaintext secret/)
   })
 
+  it('selects the prod profile from NODE_ENV when no profile is given', async () => {
+    // The CLI decides whether to generate schema by checking
+    // `NODE_ENV=production || COMLINO_PROFILE=prod`, so the loader must agree.
+    // Otherwise a production process silently boots dev settings. Selecting prod
+    // is observable here because only a dev config exists: a loader that fell back
+    // to `dev` would succeed.
+    const root = await makeRoot()
+    await writeFile(join(root, 'config', 'application.dev.yaml'), base)
+    await expect(
+      loadApplicationConfig({ root, env: { NODE_ENV: 'production', COMLINO_MASTER_KEY: 'x' } })
+    ).rejects.toThrow(/profile prod/)
+    // An explicit profile still wins over NODE_ENV.
+    const config = await loadApplicationConfig({
+      root,
+      profile: 'dev',
+      env: { NODE_ENV: 'production', COMLINO_MASTER_KEY: 'x' }
+    })
+    expect(config.application.profile).toBe('dev')
+  })
+
   it('applies profile overlays and environment overrides', async () => {
     const root = await makeRoot()
     await writeFile(join(root, 'config', 'application.yaml'), base)

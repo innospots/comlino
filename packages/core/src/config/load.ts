@@ -299,13 +299,28 @@ function resolveDatabasePaths(config: ApplicationConfig, root: string, dataDir: 
 }
 
 /**
+ * Resolve the profile to load.
+ *
+ * `COMLINO_PROFILE` is authoritative, but `NODE_ENV=production` must also select
+ * `prod`: the CLI already treats the two as equivalent when it decides whether to
+ * generate schema at startup, so a config loader that ignored `NODE_ENV` would
+ * boot dev settings (no `clientRoot`, schema creation on) in a production
+ * process — exactly the split that hid a missing production config.
+ */
+function resolveProfile(options: ConfigLoadOptions, env: NodeJS.ProcessEnv): AppProfile {
+  const explicit = options.profile ?? (env.COMLINO_PROFILE as AppProfile | undefined)
+  if (explicit !== undefined) return explicit
+  return env.NODE_ENV === 'production' ? 'prod' : 'dev'
+}
+
+/**
  * Load and validate an application configuration:
  * base file -> profile overlay -> environment overrides -> schema -> semantics.
  */
 export async function loadApplicationConfig(options: ConfigLoadOptions): Promise<ApplicationConfig> {
   const root = resolve(options.root)
   const env = options.env ?? process.env
-  const profile = (options.profile ?? (env.COMLINO_PROFILE as AppProfile | undefined) ?? 'dev') as AppProfile
+  const profile = resolveProfile(options, env)
   if (!['dev', 'unit', 'test', 'prod'].includes(profile)) {
     throw new ConfigError(`Unsupported profile: ${profile}`)
   }
