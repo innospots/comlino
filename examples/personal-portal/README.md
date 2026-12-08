@@ -65,6 +65,16 @@ pnpm build                  # 模块 + 前端 + 服务端
 pnpm start                  # 8092 同时提供 API 与前端
 ```
 
+`pnpm start` 使用 `application.prod.yaml`，而 **prod profile 禁止 SQLite**（框架校验会拒绝），
+所以生产需要一个 MySQL/PostgreSQL 实例，连接信息全部来自环境变量：
+
+```bash
+export DB_HOST=127.0.0.1 DB_NAME=portal DB_USER=portal DB_PASSWORD=***
+pnpm start
+```
+
+dev 用 SQLite（`apps/portal/data/application.db`），无需任何外部依赖。
+
 测试：
 
 ```bash
@@ -83,7 +93,8 @@ HMR 复用该端口。生产由 `main.ts` 托管 `dist/web`，SPA fallback 不�
 `x-comlino-tenant`；缺失时服务端按 `system` scope 解析，返回空权限集，菜单会被全部过滤。
 
 **模块装配时机**：前端在**构建期**静态 import 模块 client（禁止远程 JS），后端在**运行期**
-扫描制品库。两侧不一致时服务端拒绝启动，需重新构建前端。
+扫描制品库。两侧不一致时服务端拒绝启动，需重新构建前端。比对依据是构件 digest，不只是
+版本：同版本重新打包也会被识别为过期。
 
 **一次交付两种制品**：
 
