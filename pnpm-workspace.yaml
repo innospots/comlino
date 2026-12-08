@@ -3,5 +3,7 @@ packages:
   - examples/*
   # Independent工程：自带 pnpm-workspace.yaml 与 lockfile，不参与根 workspace。
   - '!examples/personal-portal'
+allowBuilds:
+  esbuild: set this to true or false
 onlyBuiltDependencies:
   - esbuild

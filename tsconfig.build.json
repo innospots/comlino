@@ -10,6 +10,7 @@
     { "path": "packages/portal" },
     { "path": "packages/web" },
     { "path": "packages/extensions" },
+    { "path": "packages/ui-modules" },
     { "path": "packages/cli" }
   ]
 }

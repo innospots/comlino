@@ -27,6 +27,10 @@ export default defineConfig({
       { find: /^@comlino\/web$/, replacement: `${src('web')}/index.ts` },
       { find: /^@comlino\/extensions\/(.*)$/, replacement: `${src('extensions')}/$1/index.ts` },
       { find: /^@comlino\/extensions$/, replacement: `${src('extensions')}/index.ts` },
+      { find: /^@comlino\/ui-modules$/, replacement: `${src('ui-modules')}/index.ts` },
+      { find: /^@comlino\/ui-modules\/vite$/, replacement: `${src('ui-modules')}/vite/index.ts` },
+      { find: /^@comlino\/ui-modules\/discover$/, replacement: `${src('ui-modules')}/discover.ts` },
+      { find: /^@comlino\/ui-modules\/layout$/, replacement: `${src('ui-modules')}/layout/index.ts` },
       { find: /^@comlino\/cli$/, replacement: `${src('cli')}/index.ts` }
     ]
   },

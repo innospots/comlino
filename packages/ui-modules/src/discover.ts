@@ -1,0 +1,295 @@
+/**
+ * Frontend module discovery for one application.
+ *
+ * The bundled module set is the union of:
+ *
+ * 1. `config.web.modules` — packages the application declares explicitly;
+ * 2. **enabled** extension artifacts whose `frontend.modules` target this realm;
+ * 3. `options.overrides` — caller-supplied entries (tests, tooling).
+ *
+ * Discovery runs at build time and never fetches anything remotely: a module is
+ * imported statically from an installed directory. Enabled state is read from
+ * `config/extensions.yaml`, matching what the server would actually activate, so
+ * a disabled extension contributes neither pages nor client code.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
+import { ArtifactStore, loadDesiredState } from '@comlino/extensions'
+
+/** One frontend module resolved for bundling. */
+export interface ResolvedFrontendModule {
+  /** Manifest id; used for page-id namespacing and asset paths. */
+  id: string
+  version: string
+  /** Package name as declared (npm specifier or package name). */
+  packageName: string
+  /** Absolute directory holding the module (`dist-module/`'s parent or the module root). */
+  moduleRoot: string
+  /** Import specifier for the client entry. */
+  clientSpecifier: string
+  /** Import specifier for the module styles, when declared. */
+  styleSpecifier?: string
+  /** Why this module was included; useful in build reports. */
+  source: 'config' | 'extension' | 'override'
+}
+
+/** Packed module manifest subset needed for bundling. */
+interface BundlingManifest {
+  id?: unknown
+  version?: unknown
+  styles?: unknown
+  clientEntry?: unknown
+}
+
+/** Raised when module discovery cannot produce a valid set. */
+export class ModuleDiscoveryError extends Error {
+  constructor(message: string, readonly detail?: string) {
+    super(message)
+    this.name = 'ModuleDiscoveryError'
+  }
+}
+
+/** Options for {@link discoverFrontendModules}. */
+export interface DiscoverOptions {
+  /** Application root containing `package.json` (and optionally `extensions/`). */
+  root: string
+  /** Realm whose `frontend.modules[].targets` must match. */
+  target: 'admin' | 'portal' | 'standalone'
+  /** `config.web.modules` values. */
+  modules?: readonly string[]
+  /** Explicit extra modules; bypasses config/extension discovery. */
+  overrides?: ReadonlyArray<{ package: string }>
+  /** Skip extension artifact scanning (tests, isolated builds). */
+  skipExtensions?: boolean
+  /** Emit non-fatal findings (e.g. a declared but missing package). */
+  onWarning?: (message: string) => void
+}
+
+function readManifest(moduleRoot: string): BundlingManifest | undefined {
+  const file = join(moduleRoot, 'dist-module', 'manifest.json')
+  if (!existsSync(file)) return undefined
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as BundlingManifest
+  } catch (error) {
+    throw new ModuleDiscoveryError(`Invalid module manifest: ${file}`, (error as Error).message)
+  }
+}
+
+/** Read a package's `exports` map; `undefined` when unreadable. */
+function readExports(packageRoot: string): Record<string, unknown> | undefined {
+  try {
+    const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
+      exports?: Record<string, unknown>
+    }
+    return pkg.exports
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Resolve an installed package's root directory.
+ *
+ * `require.resolve('<pkg>/package.json')` fails with
+ * `ERR_PACKAGE_PATH_NOT_EXPORTED` for any package that declares `exports`
+ * without exposing `./package.json` — which is exactly how packed Pactor
+ * modules look. Fall back to walking `node_modules` upward from the app root.
+ */
+export function resolvePackageRoot(
+  requireFromApp: NodeRequire,
+  appRoot: string,
+  name: string
+): string | undefined {
+  try {
+    return dirname(requireFromApp.resolve(`${name}/package.json`))
+  } catch {
+    // Fall through to a filesystem walk.
+  }
+  let current = resolve(appRoot)
+  for (;;) {
+    const candidate = join(current, 'node_modules', name, 'package.json')
+    if (existsSync(candidate)) return dirname(candidate)
+    const parent = dirname(current)
+    if (parent === current) return undefined
+    current = parent
+  }
+}
+
+/**
+ * Modules declared by enabled extensions for this realm.
+ *
+ * Only artifacts present in `extensions.yaml` with the target enabled count:
+ * a merely installed extension is inert until enabled, exactly as on the server.
+ */
+async function extensionModules(
+  options: DiscoverOptions,
+  warn: (message: string) => void
+): Promise<ResolvedFrontendModule[]> {
+  if (options.skipExtensions) return []
+  const desiredPath = join(options.root, 'config', 'extensions.yaml')
+  if (!existsSync(desiredPath)) return []
+  const desired = await loadDesiredState(desiredPath)
+  const enabled = Object.entries(desired.extensions).filter(
+    ([, entry]) => entry.targets[options.target] === true
+  )
+  if (enabled.length === 0) return []
+
+  const store = new ArtifactStore(join(options.root, 'extensions'), { allowUnsigned: true })
+  const found: ResolvedFrontendModule[] = []
+  for (const [extensionId, entry] of enabled) {
+    let artifact
+    try {
+      artifact = await store.find(extensionId, entry.version)
+    } catch (error) {
+      warn(`cannot read extension artifact ${extensionId}@${entry.version}: ${(error as Error).message}`)
+      continue
+    }
+    if (!artifact) {
+      warn(`enabled extension ${extensionId}@${entry.version} is not installed; run "comlino extension install"`)
+      continue
+    }
+    for (const module of artifact.manifest.frontend?.modules ?? []) {
+      if (module.targets !== undefined && !module.targets.includes(options.target)) continue
+      if (module.package !== undefined) {
+        // Resolved against the application's node_modules, like config entries.
+        const requireFromApp = createRequire(join(options.root, 'package.json'))
+        const packageRoot = resolvePackageRoot(requireFromApp, options.root, module.package)
+        if (!packageRoot) {
+          warn(
+            `extension ${extensionId} declares frontend module "${module.id}" from package ` +
+              `"${module.package}", which is not installed; run "pnpm add ${module.package}"`
+          )
+          continue
+        }
+        if (!readExports(packageRoot)?.['./client']) {
+          warn(
+            `extension ${extensionId} module "${module.id}" (${module.package}) has no "./client" export; ` +
+              'its pages load server-side but it contributes no client components'
+          )
+          continue
+        }
+        const manifest = readManifest(packageRoot)
+        found.push({
+          id: typeof manifest?.id === 'string' ? manifest.id : module.id,
+          version: typeof manifest?.version === 'string' ? manifest.version : artifact.version,
+          packageName: module.package,
+          moduleRoot: packageRoot,
+          clientSpecifier: `${module.package}/client`,
+          ...(readExports(packageRoot)?.['./styles.css']
+            ? { styleSpecifier: `${module.package}/styles.css` }
+            : {}),
+          source: 'extension'
+        })
+        continue
+      }
+      // A `path` module ships inside the artifact. Its client bundle is imported
+      // by absolute path; the server loader serves its assets from the same root.
+      const moduleRoot = resolve(artifact.path, module.path ?? '')
+      const exports = readExports(moduleRoot)
+      if (!exports?.['./client']) {
+        warn(
+          `extension ${extensionId} module "${module.id}" at ${module.path} has no "./client" export; ` +
+            'its pages load server-side but it contributes no client components'
+        )
+        continue
+      }
+      const manifest = readManifest(moduleRoot)
+      const distModule = join(moduleRoot, 'dist-module')
+      found.push({
+        id: typeof manifest?.id === 'string' ? manifest.id : module.id,
+        version: typeof manifest?.version === 'string' ? manifest.version : artifact.version,
+        packageName: extensionId,
+        moduleRoot,
+        clientSpecifier: join(distModule, String(exports['./client']).replace(/^\.\//, '')).replace(/\\/g, '/'),
+        ...(exports['./styles.css']
+          ? { styleSpecifier: join(distModule, String(exports['./styles.css']).replace(/^\.\//, '')).replace(/\\/g, '/') }
+          : {}),
+        source: 'extension'
+      })
+    }
+  }
+  return found
+}
+
+/**
+ * Resolve every frontend module for one application target.
+ *
+ * Throws when a config-declared package is not installed: the app expects its
+ * pages, and a bundle without it yields runtime 404s. YAML-only packages (no
+ * `./client` export) are skipped with a warning — their pages still load.
+ */
+export async function discoverFrontendModules(options: DiscoverOptions): Promise<ResolvedFrontendModule[]> {
+  const warn = (message: string): void => options.onWarning?.(message)
+  const requireFromApp = createRequire(join(options.root, 'package.json'))
+  const resolved: ResolvedFrontendModule[] = []
+  const seen = new Map<string, ResolvedFrontendModule>()
+
+  const add = (module: ResolvedFrontendModule): void => {
+    const previous = seen.get(module.id)
+    if (previous) {
+      warn(
+        `module "${module.id}" declared more than once (${previous.source}, ${module.source}); using the first`
+      )
+      return
+    }
+    seen.set(module.id, module)
+    resolved.push(module)
+  }
+
+  for (const name of options.modules ?? []) {
+    const packageRoot = resolvePackageRoot(requireFromApp, options.root, name)
+    if (!packageRoot) {
+      throw new ModuleDiscoveryError(
+        `Frontend module "${name}" (config) is not installed`,
+        `Run "pnpm add ${name}" in ${options.root}`
+      )
+    }
+    const exports = readExports(packageRoot)
+    if (!exports?.['./client']) {
+      warn(
+        `module "${name}" has no "./client" export (YAML-only); ` +
+          'its pages load server-side but it contributes no client components'
+      )
+      continue
+    }
+    const manifest = readManifest(packageRoot)
+    const hasStyles = exports['./styles.css'] !== undefined
+    add({
+      id: typeof manifest?.id === 'string' ? manifest.id : name,
+      version: typeof manifest?.version === 'string' ? manifest.version : '0.0.0',
+      packageName: name,
+      moduleRoot: packageRoot,
+      clientSpecifier: `${name}/client`,
+      ...(hasStyles ? { styleSpecifier: `${name}/styles.css` } : {}),
+      source: 'config'
+    })
+  }
+
+  for (const module of await extensionModules(options, warn)) add(module)
+
+  for (const entry of options.overrides ?? []) {
+    const packageRoot = resolvePackageRoot(requireFromApp, options.root, entry.package)
+    if (!packageRoot) {
+      throw new ModuleDiscoveryError(
+        `Frontend module override "${entry.package}" is not installed`,
+        `Run "pnpm add ${entry.package}" in ${options.root}`
+      )
+    }
+    const manifest = readManifest(packageRoot)
+    const exports = readExports(packageRoot)
+    add({
+      id: typeof manifest?.id === 'string' ? manifest.id : entry.package,
+      version: typeof manifest?.version === 'string' ? manifest.version : '0.0.0',
+      packageName: entry.package,
+      moduleRoot: packageRoot,
+      clientSpecifier: `${entry.package}/client`,
+      ...(exports?.['./styles.css'] ? { styleSpecifier: `${entry.package}/styles.css` } : {}),
+      source: 'override'
+    })
+  }
+
+  // Deterministic order keeps the generated import table and last-wins conflict
+  // resolution stable across builds and machines.
+  return resolved.sort((a, b) => a.id.localeCompare(b.id))
+}

@@ -92,10 +92,11 @@ pnpm schema:test
 | `@comlino/console` | 公共企业域：Identity、IAM/授权引擎、Resource、Navigation、Dictionary、Settings、Tenant/Membership、Organization/Workspace/Project、Audit、File。 |
 | `@comlino/portal` | Portal preset：自助注册、创建租户/邀请、上下文切换、Portal 页面资源。 |
 | `@comlino/admin` | Admin preset：运营身份域、受控跨租户租户/用户/审计运营接口。 |
-| `@comlino/web` | Pactor 资源加载、bootstrap/pages/sitemap Host、页级授权、Module 注册。 |
+| `@comlino/web` | Pactor 资源加载、打包模块（Manifest V1）解析、`/api/sitemap` 聚合、页级授权。 |
 | `@comlino/extensions` | Manifest 校验、ZIP/TGZ 安全解包、不可变制品库、Resolver、Lock/期望状态、Plan、Activation、迁移协调、贡献加载。 |
 | `@comlino/cli` | `comlino` 命令：create、generate、dev、check、doctor、db、extension、build、start、test。 |
-| `@comlino/ui-*` | Pactor 原生服务端 Module 页面资源（console/admin/portal/shared）。 |
+| `@comlino/ui-*` | Pactor 原生服务端 Module 页面资源（console/admin/portal/shared），纯 YAML。 |
+| `@comlino/ui-modules` | 前端模块集成工具：Vite 虚拟模块 `virtual:comlino-modules`、模块发现、`mergeModuleExtensions`、默认 admin 布局。根入口浏览器安全。 |
 
 每个 package 的 `README.md` 均包含功能、导入/使用和挂载方式。
 
@@ -137,6 +138,7 @@ flowchart TB
     UI_CONSOLE["@comlino/ui-console"]
     UI_ADMIN["@comlino/ui-admin"]
     UI_PORTAL["@comlino/ui-portal"]
+    UI_MODULES["@comlino/ui-modules"]
   end
 
   CORE --> BASE
@@ -177,6 +179,7 @@ flowchart TB
   UI_CONSOLE --> UI_SHARED
   UI_ADMIN --> UI_SHARED
   UI_PORTAL --> UI_SHARED
+  UI_MODULES --> EXT
 ```
 
 ### 直接依赖矩阵
@@ -196,6 +199,7 @@ flowchart TB
 | `@comlino/ui-console` | `@comlino/ui-shared` |
 | `@comlino/ui-admin` | `@comlino/ui-shared` |
 | `@comlino/ui-portal` | `@comlino/ui-shared` |
+| `@comlino/ui-modules` | `@comlino/extensions`（复用制品库与期望状态读取，不复制制品目录布局知识） |
 
 ### 依赖方向约束
 
@@ -203,10 +207,11 @@ flowchart TB
 - **Core 不依赖 Service/Console**：只依赖 Base 和外部技术库（Cordis、MikroORM、Pino 等）。
 - **Service 不依赖 Console**：认证/授权/审计通过端口，Console 实现端口；Service 不能反向 import Console。
 - **Console 不依赖 Admin/Portal/Web**：Admin/Portal 组合 Console；Web 通过端口读取导航/权限，不依赖 Console 包。
-- **Web 不依赖 Console**：只依赖 Base/Core/Service，通过 `navigation`/`iam` service 端口在运行时协作。
+- **Web 不依赖 Console**：只依赖 Base/Core/Service，通过 `iam` service 端口读取有效资源码在运行时协作。菜单来自应用 `sitemap.yaml`，不读 Console 的 navigation 表。
 - **Extensions 不依赖 Admin/Portal/Web/Console**：只依赖 Base/Core 的公共契约与装配端口，避免扩展反向依赖应用。
 - **CLI 可以依赖全部框架包**：CLI 是编排工具，不是运行时内核；它不应被框架运行时包 import。
 - **UI 包只依赖 ui-shared**：不依赖服务端实现；通过 `config.web.modules` 或扩展 `frontend.modules` 由 Web 资源加载器装配。
+- **ui-modules 依赖 extensions，但不反向**：构建期工具复用制品库与期望状态读取；根入口不导入任何 Node/制品代码，可被浏览器代码 import。
 - **Examples/tests 可以依赖全部包**：用于端到端验证，不参与框架发布依赖。
 
 ### 运行时关系与编译依赖的区别

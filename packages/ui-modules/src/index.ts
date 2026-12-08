@@ -1,0 +1,20 @@
+/**
+ * `@comlino/ui-modules` — frontend module integration for Comlino applications.
+ *
+ * The root entry is **browser-safe**: it uses no Node built-ins, so an
+ * application can import `mergeModuleExtensions` in client code without pulling
+ * filesystem APIs into the bundle. Build-time tooling lives in the subpaths:
+ *
+ * - `@comlino/ui-modules/vite` — the `comlinoModules()` Vite plugin;
+ * - `@comlino/ui-modules/discover` — module discovery for custom pipelines;
+ * - `@comlino/ui-modules/layout` — the default admin layout DSL document.
+ *
+ * This package deliberately contains no business components and no Pactor
+ * runtime.
+ */
+export {
+  mergeModuleExtensions,
+  type MergeOptions,
+  type MergedModuleExtensions,
+  type ModuleExtensionBundle
+} from './extensions.js'

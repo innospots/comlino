@@ -1,0 +1,515 @@
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { ArtifactStore, ExtensionInstaller } from '@comlino/extensions'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { mergeModuleExtensions } from '@comlino/ui-modules'
+import { discoverFrontendModules, ModuleDiscoveryError } from '@comlino/ui-modules/discover'
+import {
+  comlinoModules,
+  generateModulesCode,
+  readConfiguredModules,
+  VIRTUAL_MODULE_ID
+} from '@comlino/ui-modules/vite'
+import {
+  DEFAULT_ADMIN_LAYOUT_NAME,
+  defaultAdminLayout,
+  defaultAdminLayoutYaml
+} from '@comlino/ui-modules/layout'
+
+const dirs: string[] = []
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+async function tempDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'comlino-uimod-'))
+  dirs.push(dir)
+  return dir
+}
+
+/**
+ * Create a minimal application root: package.json + node_modules/<name> holding
+ * a packed module. Returns the app root.
+ */
+async function appWithModule(
+  name: string,
+  options: { id?: string; version?: string; styles?: boolean; yamlOnly?: boolean } = {}
+): Promise<{ root: string; moduleRoot: string }> {
+  const root = await tempDir()
+  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0', type: 'module' }))
+  const moduleRoot = join(root, 'node_modules', name)
+  await mkdir(join(moduleRoot, 'dist-module'), { recursive: true })
+  await writeFile(
+    join(moduleRoot, 'package.json'),
+    JSON.stringify({
+      name,
+      version: options.version ?? '0.1.0',
+      type: 'module',
+      ...(options.yamlOnly
+        ? {}
+        : {
+            exports: {
+              './manifest': './dist-module/manifest.json',
+              './client': './dist-module/client/index.js',
+              ...(options.styles === false ? {} : { './styles.css': './dist-module/client/index.css' })
+            }
+          })
+    })
+  )
+  if (!options.yamlOnly) {
+    await writeFile(
+      join(moduleRoot, 'dist-module', 'manifest.json'),
+      JSON.stringify({
+        schemaVersion: '1',
+        id: options.id ?? name,
+        name,
+        version: options.version ?? '0.1.0',
+        basePath: `/${name}`,
+        sitemap: 'dsl/sitemap.yaml',
+        dslRoot: 'dsl',
+        assetsRoot: 'assets'
+      })
+    )
+  }
+  return { root, moduleRoot }
+}
+
+describe('module extension merging', () => {
+  it('merges components, actions and messages across modules', () => {
+    const merged = mergeModuleExtensions(
+      {
+        'mod.a': { components: { Card: 'A-Card' }, actions: { save: 'A-save' }, messages: { 'zh-CN': { hi: '嗨' } } },
+        'mod.b': { components: { Table: 'B-Table' }, messages: { 'zh-CN': { bye: '再见' }, 'en-US': { bye: 'bye' } } }
+      },
+      { onConflict: () => undefined }
+    )
+    expect(merged.components).toEqual({ Card: 'A-Card', Table: 'B-Table' })
+    expect(merged.actions).toEqual({ save: 'A-save' })
+    expect(merged.messages['zh-CN']).toEqual({ hi: '嗨', bye: '再见' })
+    expect(merged.messages['en-US']).toEqual({ bye: 'bye' })
+    expect(merged.conflicts).toEqual([])
+  })
+
+  it('reports conflicts and lets the later module win', () => {
+    const reported: string[] = []
+    const merged = mergeModuleExtensions(
+      {
+        'mod.a': { components: { Card: 'A' }, messages: { 'zh-CN': { hi: 'A' } } },
+        'mod.b': { components: { Card: 'B' }, messages: { 'zh-CN': { hi: 'B' } } }
+      },
+      { onConflict: (message) => reported.push(message) }
+    )
+    expect(merged.components.Card).toBe('B')
+    expect(merged.messages['zh-CN']?.hi).toBe('B')
+    expect(merged.conflicts).toHaveLength(2)
+    expect(reported).toEqual(merged.conflicts)
+    expect(reported[0]).toContain('mod.b')
+  })
+
+  it('warns on console by default so a shadowed component is visible', () => {
+    const warnings: string[] = []
+    const original = console.warn
+    console.warn = (message: string) => warnings.push(String(message))
+    try {
+      mergeModuleExtensions({ a: { components: { X: 1 } }, b: { components: { X: 2 } } })
+    } finally {
+      console.warn = original
+    }
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('component "X"')
+  })
+
+  it('returns empty maps for modules without a client surface', () => {
+    const merged = mergeModuleExtensions({ a: {}, b: { components: {} } }, { onConflict: () => undefined })
+    expect(merged).toEqual({ components: {}, actions: {}, messages: {}, conflicts: [] })
+  })
+})
+
+describe('configured module reading', () => {
+  it('reads the inline list form', async () => {
+    const root = await tempDir()
+    await mkdir(join(root, 'config'), { recursive: true })
+    await writeFile(
+      join(root, 'config', 'application.dev.yaml'),
+      `schemaVersion: '1.0'
+web:
+  enabled: true
+  modules: ["@comlino/ui-console", '@comlino/ui-portal']
+`
+    )
+    expect(readConfiguredModules(root)).toEqual(['@comlino/ui-console', '@comlino/ui-portal'])
+  })
+
+  it('reads the block list form', async () => {
+    const root = await tempDir()
+    await mkdir(join(root, 'config'), { recursive: true })
+    await writeFile(
+      join(root, 'config', 'application.dev.yaml'),
+      `schemaVersion: '1.0'
+web:
+  enabled: true
+  modules:
+    - profile-ui
+    - order-ui
+logging:
+  level: info
+`
+    )
+    expect(readConfiguredModules(root)).toEqual(['profile-ui', 'order-ui'])
+  })
+
+  it('returns an empty list when no config exists', async () => {
+    expect(readConfiguredModules(await tempDir())).toEqual([])
+  })
+})
+
+describe('module discovery', () => {
+  it('resolves a packed module from config.web.modules', async () => {
+    const { root, moduleRoot } = await appWithModule('profile-ui', { id: 'pactor-app-profile' })
+    const modules = await discoverFrontendModules({
+      root,
+      target: 'portal',
+      modules: ['profile-ui'],
+      skipExtensions: true
+    })
+    expect(modules).toEqual([
+      {
+        id: 'pactor-app-profile',
+        version: '0.1.0',
+        packageName: 'profile-ui',
+        moduleRoot,
+        clientSpecifier: 'profile-ui/client',
+        styleSpecifier: 'profile-ui/styles.css',
+        source: 'config'
+      }
+    ])
+  })
+
+  it('omits the style specifier when the package does not export styles', async () => {
+    const { root } = await appWithModule('plain-ui', { styles: false })
+    const [module] = await discoverFrontendModules({
+      root,
+      target: 'portal',
+      modules: ['plain-ui'],
+      skipExtensions: true
+    })
+    expect(module?.styleSpecifier).toBeUndefined()
+    expect(module?.id).toBe('plain-ui')
+  })
+
+  it('fails when a config-declared module is not installed', async () => {
+    const root = await tempDir()
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0' }))
+    await expect(
+      discoverFrontendModules({ root, target: 'portal', modules: ['missing-ui'], skipExtensions: true })
+    ).rejects.toThrow(ModuleDiscoveryError)
+  })
+
+  it('skips YAML-only packages with a warning instead of failing', async () => {
+    const { root } = await appWithModule('yaml-only', { yamlOnly: true })
+    const warnings: string[] = []
+    const modules = await discoverFrontendModules({
+      root,
+      target: 'portal',
+      modules: ['yaml-only'],
+      skipExtensions: true,
+      onWarning: (message) => warnings.push(message)
+    })
+    expect(modules).toEqual([])
+    expect(warnings[0]).toMatch(/no "\.\/client" export/)
+  })
+
+  it('sorts by module id for deterministic builds', async () => {
+    const root = await tempDir()
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0' }))
+    for (const [name, id] of [['zeta-ui', 'mod-zeta'], ['alpha-ui', 'mod-alpha']] as const) {
+      const moduleRoot = join(root, 'node_modules', name)
+      await mkdir(join(moduleRoot, 'dist-module'), { recursive: true })
+      await writeFile(
+        join(moduleRoot, 'package.json'),
+        JSON.stringify({ name, version: '0.1.0', exports: { './client': './dist-module/client/index.js' } })
+      )
+      await writeFile(
+        join(moduleRoot, 'dist-module', 'manifest.json'),
+        JSON.stringify({ schemaVersion: '1', id, version: '0.1.0', basePath: `/${name}` })
+      )
+    }
+    const modules = await discoverFrontendModules({
+      root,
+      target: 'portal',
+      modules: ['zeta-ui', 'alpha-ui'],
+      skipExtensions: true
+    })
+    expect(modules.map((module) => module.id)).toEqual(['mod-alpha', 'mod-zeta'])
+  })
+
+  it('reports a module declared twice only once', async () => {
+    const { root } = await appWithModule('dup-ui', { id: 'dup.module' })
+    const warnings: string[] = []
+    const modules = await discoverFrontendModules({
+      root,
+      target: 'portal',
+      modules: ['dup-ui'],
+      overrides: [{ package: 'dup-ui' }],
+      skipExtensions: true,
+      onWarning: (message) => warnings.push(message)
+    })
+    expect(modules).toHaveLength(1)
+    expect(warnings.join()).toMatch(/declared more than once/)
+  })
+})
+
+describe('extension module discovery', () => {
+  /** Install an extension whose manifest declares one frontend module. */
+  async function installExtension(
+    root: string,
+    manifestFrontend: { package?: string; path?: string; targets?: string[] },
+    options: { enable?: boolean; moduleId?: string } = {}
+  ): Promise<void> {
+    const source = join(root, 'ext-source')
+    await mkdir(join(source, 'dist'), { recursive: true })
+    const moduleId = options.moduleId ?? 'pactor-app-profile'
+    if (manifestFrontend.path) {
+      const moduleRoot = join(source, manifestFrontend.path.replace(/^\.\//, ''))
+      await mkdir(join(moduleRoot, 'dist-module', 'client'), { recursive: true })
+      await writeFile(
+        join(moduleRoot, 'package.json'),
+        JSON.stringify({
+          name: moduleId,
+          version: '2.3.4',
+          exports: { './client': './dist-module/client/index.js', './styles.css': './dist-module/client/index.css' }
+        })
+      )
+      await writeFile(
+        join(moduleRoot, 'dist-module', 'manifest.json'),
+        JSON.stringify({ schemaVersion: '1', id: moduleId, version: '2.3.4', basePath: '/profile' })
+      )
+    }
+    await writeFile(
+      join(source, 'extension.yaml'),
+      stringifyYaml({
+        schemaVersion: '1.0',
+        id: 'example.profile',
+        name: 'Profile',
+        version: '0.1.0',
+        publisher: 'example',
+        license: 'MIT',
+        category: 'ui',
+        targets: ['portal'],
+        compatibility: { comlino: '^1.0.0', databases: ['sqlite'] },
+        dependencies: { extensions: {}, optionalExtensions: {} },
+        frontend: {
+          modules: [
+            {
+              id: moduleId,
+              ...(manifestFrontend.package !== undefined ? { package: manifestFrontend.package } : {}),
+              ...(manifestFrontend.path !== undefined ? { path: manifestFrontend.path } : {}),
+              targets: (manifestFrontend.targets ?? ['portal']) as never
+            }
+          ]
+        },
+        lifecycle: { activation: 'restart', preserveData: true }
+      })
+    )
+    await writeFile(
+      join(source, 'package.json'),
+      JSON.stringify({ name: 'example.profile', version: '0.1.0', type: 'module' })
+    )
+    const store = new ArtifactStore(join(root, 'extensions'), { allowUnsigned: true })
+    const installer = new ExtensionInstaller({
+      store,
+      desiredPath: join(root, 'config', 'extensions.yaml'),
+      lockPath: join(root, 'config', 'extensions.lock.yaml'),
+      framework: { comlino: '1.0.0', cordis: '4.0.0', database: 'sqlite', target: 'portal' },
+      allowUnsigned: true
+    })
+    const installed = await installer.installDirectory(source)
+    if (options.enable !== false) {
+      await installer.enable({
+        id: installed.artifact.id,
+        version: installed.artifact.version,
+        targets: { portal: true }
+      })
+    }
+  }
+
+  it('bundles a package-referenced module from an enabled extension', async () => {
+    const root = await tempDir()
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0' }))
+    // Package modules resolve through node_modules, like config entries.
+    const moduleRoot = join(root, 'node_modules', 'profile-client')
+    await mkdir(join(moduleRoot, 'dist-module'), { recursive: true })
+    await writeFile(
+      join(moduleRoot, 'package.json'),
+      JSON.stringify({ name: 'profile-client', version: '0.9.0', exports: { './client': './dist-module/client/index.js' } })
+    )
+    await writeFile(
+      join(moduleRoot, 'dist-module', 'manifest.json'),
+      JSON.stringify({ schemaVersion: '1', id: 'pactor-app-profile', version: '0.9.0', basePath: '/profile' })
+    )
+    await installExtension(root, { package: 'profile-client' })
+
+    const modules = await discoverFrontendModules({ root, target: 'portal', modules: [] })
+    expect(modules).toHaveLength(1)
+    expect(modules[0]).toMatchObject({
+      id: 'pactor-app-profile',
+      packageName: 'profile-client',
+      clientSpecifier: 'profile-client/client',
+      source: 'extension'
+    })
+  })
+
+  it('bundles a path-referenced module from inside the artifact', async () => {
+    const root = await tempDir()
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0' }))
+    await installExtension(root, { path: './module' })
+
+    const modules = await discoverFrontendModules({ root, target: 'portal', modules: [] })
+    expect(modules).toHaveLength(1)
+    const [module] = modules
+    expect(module?.id).toBe('pactor-app-profile')
+    // Imported by absolute path: the module ships inside the artifact, so it is
+    // not resolvable through the application's node_modules.
+    expect(module?.clientSpecifier).toMatch(/extensions\/example\.profile\/0\.1\.0\/.*dist-module\/client\/index\.js$/)
+    expect(module?.styleSpecifier).toMatch(/index\.css$/)
+  })
+
+  it('ignores modules of a disabled extension', async () => {
+    const root = await tempDir()
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0' }))
+    await installExtension(root, { path: './module' }, { enable: false })
+    const modules = await discoverFrontendModules({ root, target: 'portal', modules: [] })
+    expect(modules).toEqual([])
+  })
+
+  it('ignores modules not targeting the requested realm', async () => {
+    const root = await tempDir()
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0' }))
+    await installExtension(root, { path: './module', targets: ['portal'] })
+    const modules = await discoverFrontendModules({ root, target: 'admin', modules: [] })
+    expect(modules).toEqual([])
+  })
+})
+
+describe('generated virtual module', () => {
+  it('emits static imports and a stable id table', () => {
+    const { code, modules } = generateModulesCode([
+      {
+        id: 'pactor-app-profile',
+        version: '0.1.0',
+        packageName: 'profile-ui',
+        moduleRoot: '/x',
+        clientSpecifier: 'profile-ui/client',
+        styleSpecifier: 'profile-ui/styles.css',
+        source: 'config'
+      },
+      {
+        id: 'pactor-app-order',
+        version: '0.2.0',
+        packageName: 'order-ui',
+        moduleRoot: '/y',
+        clientSpecifier: 'order-ui/client',
+        source: 'config'
+      }
+    ])
+    expect(modules).toHaveLength(2)
+    expect(code).toContain('import "profile-ui/styles.css"')
+    expect(code).toContain('import { extensions as ext_0 } from "profile-ui/client"')
+    expect(code).toContain('import { extensions as ext_1 } from "order-ui/client"')
+    expect(code).toContain('"pactor-app-profile": ext_0')
+    expect(code).toContain('"pactor-app-order": ext_1')
+    // No dynamic import and no remote URL: the bundle is fully static.
+    expect(code).not.toContain('import(')
+    expect(code).not.toMatch(/https?:\/\//)
+  })
+
+  it('emits an empty table for no modules', () => {
+    const { code } = generateModulesCode([])
+    expect(code).toContain('export const moduleExtensions = {}')
+    expect(code).not.toContain('import { extensions')
+  })
+})
+
+describe('vite plugin', () => {
+  it('resolves and loads the virtual module', async () => {
+    const { root } = await appWithModule('profile-ui', { id: 'pactor-app-profile' })
+    const plugin = comlinoModules({ root, modules: ['profile-ui'], skipExtensions: true, target: 'portal' })
+    expect(plugin.resolveId?.(VIRTUAL_MODULE_ID)).toBe('\0virtual:comlino-modules')
+    expect(plugin.resolveId?.('other')).toBeUndefined()
+    const code = await plugin.load?.('\0virtual:comlino-modules')
+    expect(code).toContain('"pactor-app-profile": ext_0')
+    expect(await plugin.load?.('\0other')).toBeUndefined()
+  })
+
+  it('reads modules from application config when not given', async () => {
+    const { root } = await appWithModule('profile-ui', { id: 'pactor-app-profile' })
+    await mkdir(join(root, 'config'), { recursive: true })
+    await writeFile(
+      join(root, 'config', 'application.dev.yaml'),
+      `web:\n  modules: ["profile-ui"]\n`
+    )
+    const plugin = comlinoModules({ root, skipExtensions: true, target: 'portal' })
+    const code = await plugin.load?.('\0virtual:comlino-modules')
+    expect(code).toContain('"pactor-app-profile": ext_0')
+  })
+
+  it('falls back to the Vite root from configResolved', async () => {
+    const { root } = await appWithModule('profile-ui', { id: 'pactor-app-profile' })
+    const plugin = comlinoModules({ modules: ['profile-ui'], skipExtensions: true, target: 'portal' })
+    plugin.configResolved?.({ root, command: 'build' })
+    const code = await plugin.load?.('\0virtual:comlino-modules')
+    expect(code).toContain('profile-ui/client')
+  })
+})
+
+describe('browser safety', () => {
+  it('root entry never reaches a Node built-in through its import graph', async () => {
+    // Client code imports the root entry; if that graph touched a filesystem API
+    // the Vite build would fail. Walk the source import graph (not `dist/`, so
+    // this runs before a build) and assert no Node built-in appears.
+    const { readFile } = await import('node:fs/promises')
+    const srcRoot = new URL('../src/', import.meta.url)
+    const seen = new Set<string>()
+    const visit = async (file: URL): Promise<void> => {
+      if (seen.has(file.href)) return
+      seen.add(file.href)
+      const source = await readFile(file, 'utf8')
+      // Comments may explain the constraint; strip them before scanning.
+      const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+      expect(code).not.toMatch(/from\s+['"]node:/)
+      expect(code).not.toMatch(/from\s+['"](?:fs|path|os|url|module|child_process)['"]/)
+      expect(code).not.toMatch(/require\(/)
+      for (const match of code.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
+        const specifier = match[1]!
+        // Source imports carry `.js` for NodeNext but resolve to `.ts`.
+        const target = new URL(specifier.replace(/\.js$/, '.ts'), file)
+        await visit(target)
+      }
+    }
+    await visit(new URL('index.ts', srcRoot))
+    expect(seen.size).toBeGreaterThan(0)
+  })
+
+  it('build-time subpaths do use Node APIs (they are not browser code)', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const source = await readFile(new URL('../src/discover.ts', import.meta.url), 'utf8')
+    expect(source).toMatch(/from ['"]node:fs['"]/)
+  })
+})
+
+describe('default admin layout', () => {
+  it('is a valid single-document layout DSL with a page outlet', () => {
+    expect(DEFAULT_ADMIN_LAYOUT_NAME).toBe('admin')
+    expect(defaultAdminLayout.dsl).toBe('1.0')
+    const text = defaultAdminLayoutYaml()
+    const parsed = parseYaml(text) as { dsl: string; body: { type: string } }
+    expect(parsed.dsl).toBe('1.0')
+    expect(parsed.body.type).toBe('Layout')
+    expect(text).toContain('PageOutlet')
+    expect(text).toContain('SitemapMenu')
+    // Menus come from the session service, not from a hardcoded list.
+    expect(text).toContain('${data.session.menus}')
+  })
+})

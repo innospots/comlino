@@ -354,6 +354,18 @@ importers:
         specifier: workspace:*
         version: link:../ui-shared
 
+  packages/ui-modules:
+    dependencies:
+      '@comlino/extensions':
+        specifier: workspace:*
+        version: link:../extensions
+      vite:
+        specifier: '>=5'
+        version: 7.3.8(@types/node@24.19.4)(tsx@4.23.15)(yaml@2.9.1)
+      yaml:
+        specifier: ^2.8.1
+        version: 2.9.1
+
   packages/ui-portal:
     dependencies:
       '@comlino/ui-shared':

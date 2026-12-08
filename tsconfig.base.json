@@ -105,6 +105,18 @@
       "@comlino/extensions/*": [
         "packages/extensions/src/*/index.ts"
       ],
+      "@comlino/ui-modules": [
+        "packages/ui-modules/src/index.ts"
+      ],
+      "@comlino/ui-modules/vite": [
+        "packages/ui-modules/src/vite/index.ts"
+      ],
+      "@comlino/ui-modules/discover": [
+        "packages/ui-modules/src/discover.ts"
+      ],
+      "@comlino/ui-modules/layout": [
+        "packages/ui-modules/src/layout/index.ts"
+      ],
       "@comlino/cli": [
         "packages/cli/src/index.ts"
       ],
