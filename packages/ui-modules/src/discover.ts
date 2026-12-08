@@ -14,7 +14,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { resolveInstalledPackage } from '@comlino/core/installed'
 import { ArtifactStore, loadDesiredState } from '@comlino/extensions'
 
@@ -70,8 +70,37 @@ export interface DiscoverOptions {
   overrides?: ReadonlyArray<{ package: string }>
   /** Skip extension artifact scanning (tests, isolated builds). */
   skipExtensions?: boolean
+  /**
+   * Workspace root holding `config/extensions.yaml` and `extensions/`.
+   *
+   * An npm workspace keeps extension state at its root while the frontend lives
+   * in `apps/web`, so a build that only looked under `root` would find nothing and
+   * silently bundle no modules. Defaults to searching upward from `root`.
+   */
+  workspaceRoot?: string
+  /** Explicit desired-state file; overrides `workspaceRoot` discovery. */
+  extensionsFile?: string
+  /** Explicit artifact store directory; overrides `workspaceRoot` discovery. */
+  storeRoot?: string
   /** Emit non-fatal findings (e.g. a declared but missing package). */
   onWarning?: (message: string) => void
+}
+
+/**
+ * Locate the workspace root by walking upward for `config/extensions.yaml`.
+ *
+ * Stops at the filesystem root. Returns `undefined` when no extension state
+ * exists anywhere above `root`, which is the normal case for a standalone frontend
+ * project that only uses npm packages.
+ */
+export function findWorkspaceRoot(start: string): string | undefined {
+  let current = resolve(start)
+  for (;;) {
+    if (existsSync(join(current, 'config', 'extensions.yaml'))) return current
+    const parent = dirname(current)
+    if (parent === current) return undefined
+    current = parent
+  }
 }
 
 function readManifest(moduleRoot: string): BundlingManifest | undefined {
@@ -94,6 +123,54 @@ function readExports(packageRoot: string): Record<string, unknown> | undefined {
   } catch {
     return undefined
   }
+}
+
+/** A module that declares a client export but has not been built yet. */
+export class ModuleNotBuiltError extends Error {
+  constructor(
+    message: string,
+    readonly packageName: string,
+    readonly expectedPath: string
+  ) {
+    super(message)
+    this.name = 'ModuleNotBuiltError'
+  }
+}
+
+/**
+ * Resolve the module's declared `exports['./client']` to a file on disk.
+ *
+ * Declaring the export is not enough: a freshly installed module ships sources
+ * until `pactor module build` runs, so the path can point at a file that does not
+ * exist. Importing such a specifier fails deep inside the bundler with an opaque
+ * "failed to resolve import" error; checking here turns it into an actionable
+ * message naming the module and the missing artifact.
+ */
+export function resolveBuiltClientEntry(
+  packageRoot: string,
+  packageName: string,
+  key: './client' | './styles.css' = './client'
+): { specifier: string; file: string } | undefined {
+  const exports = readExports(packageRoot)
+  const declared = exports?.[key]
+  if (declared === undefined) return undefined
+  if (typeof declared !== 'string') {
+    throw new ModuleNotBuiltError(
+      `module "${packageName}" declares a non-string ${key} export`,
+      packageName,
+      packageRoot
+    )
+  }
+  const file = join(packageRoot, declared.replace(/^\.\//, ''))
+  if (!existsSync(file)) {
+    throw new ModuleNotBuiltError(
+      `module "${packageName}" is not built: ${key} resolves to ${declared}, which does not exist. ` +
+        `Build it first (for a packed Pactor module: "pactor module build", then reinstall).`,
+      packageName,
+      file
+    )
+  }
+  return { specifier: key === './client' ? `${packageName}/client` : `${packageName}/styles.css`, file }
 }
 
 /**
@@ -123,7 +200,12 @@ async function extensionModules(
   warn: (message: string) => void
 ): Promise<ResolvedFrontendModule[]> {
   if (options.skipExtensions) return []
-  const desiredPath = join(options.root, 'config', 'extensions.yaml')
+  // Extension state lives at the workspace root, which is not necessarily the
+  // frontend project root (`apps/web`). Searching upward keeps the frontend
+  // free of a hand-maintained module list.
+  const workspaceRoot = options.workspaceRoot ?? findWorkspaceRoot(options.root)
+  if (workspaceRoot === undefined) return []
+  const desiredPath = options.extensionsFile ?? join(workspaceRoot, 'config', 'extensions.yaml')
   if (!existsSync(desiredPath)) return []
   const desired = await loadDesiredState(desiredPath)
   const enabled = Object.entries(desired.extensions).filter(
@@ -131,7 +213,9 @@ async function extensionModules(
   )
   if (enabled.length === 0) return []
 
-  const store = new ArtifactStore(join(options.root, 'extensions'), { allowUnsigned: true })
+  const store = new ArtifactStore(options.storeRoot ?? join(workspaceRoot, 'extensions'), {
+    allowUnsigned: true
+  })
   const found: ResolvedFrontendModule[] = []
   for (const [extensionId, entry] of enabled) {
     let artifact
@@ -165,16 +249,18 @@ async function extensionModules(
           )
           continue
         }
+        // Declared but unbuilt: fail with the module name instead of an opaque
+        // bundler resolution error.
+        const client = resolveBuiltClientEntry(packageRoot, module.package, './client')
+        const styles = resolveBuiltClientEntry(packageRoot, module.package, './styles.css')
         const manifest = readManifest(packageRoot)
         found.push({
           id: typeof manifest?.id === 'string' ? manifest.id : module.id,
           version: typeof manifest?.version === 'string' ? manifest.version : artifact.version,
           packageName: module.package,
           moduleRoot: packageRoot,
-          clientSpecifier: `${module.package}/client`,
-          ...(readExports(packageRoot)?.['./styles.css']
-            ? { styleSpecifier: `${module.package}/styles.css` }
-            : {}),
+          clientSpecifier: client?.specifier ?? `${module.package}/client`,
+          ...(styles !== undefined ? { styleSpecifier: styles.specifier } : {}),
           digest: artifact.digest,
           source: 'extension'
         })
@@ -243,23 +329,24 @@ export async function discoverFrontendModules(options: DiscoverOptions): Promise
         `Run "pnpm add ${name}" in ${options.root}`
       )
     }
-    const exports = readExports(packageRoot)
-    if (!exports?.['./client']) {
+    if (!readExports(packageRoot)?.['./client']) {
       warn(
         `module "${name}" has no "./client" export (YAML-only); ` +
           'its pages load server-side but it contributes no client components'
       )
       continue
     }
+    // Declaring `./client` is not enough: the artifact must exist on disk.
+    const client = resolveBuiltClientEntry(packageRoot, name, './client')
+    const styles = resolveBuiltClientEntry(packageRoot, name, './styles.css')
     const manifest = readManifest(packageRoot)
-    const hasStyles = exports['./styles.css'] !== undefined
     add({
       id: typeof manifest?.id === 'string' ? manifest.id : name,
       version: typeof manifest?.version === 'string' ? manifest.version : '0.0.0',
       packageName: name,
       moduleRoot: packageRoot,
-      clientSpecifier: `${name}/client`,
-      ...(hasStyles ? { styleSpecifier: `${name}/styles.css` } : {}),
+      clientSpecifier: client?.specifier ?? `${name}/client`,
+      ...(styles !== undefined ? { styleSpecifier: styles.specifier } : {}),
       source: 'config'
     })
   }

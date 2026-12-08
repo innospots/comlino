@@ -46,7 +46,7 @@ async function tempDir(): Promise<string> {
  */
 async function appWithModule(
   name: string,
-  options: { id?: string; version?: string; styles?: boolean; yamlOnly?: boolean } = {}
+  options: { id?: string; version?: string; styles?: boolean; yamlOnly?: boolean; unbuilt?: boolean } = {}
 ): Promise<{ root: string; moduleRoot: string }> {
   const root = await tempDir()
   await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0', type: 'module' }))
@@ -83,6 +83,17 @@ async function appWithModule(
         assetsRoot: 'assets'
       })
     )
+    // A real build emits the client entry, so the fixture must too: discovery
+    // verifies the declared export exists on disk, not just in package.json.
+    // `unbuilt` simulates a freshly installed module whose sources are present
+    // but `pactor module build` has not run yet.
+    if (options.unbuilt !== true) {
+      await mkdir(join(moduleRoot, 'dist-module', 'client'), { recursive: true })
+      await writeFile(join(moduleRoot, 'dist-module', 'client', 'index.js'), 'export const extensions = {}\n')
+      if (options.styles !== false) {
+        await writeFile(join(moduleRoot, 'dist-module', 'client', 'index.css'), '.x{}\n')
+      }
+    }
   }
   return { root, moduleRoot: await realpath(moduleRoot) }
 }
@@ -246,6 +257,9 @@ describe('module discovery', () => {
         join(moduleRoot, 'dist-module', 'manifest.json'),
         JSON.stringify({ schemaVersion: '1', id, version: '0.1.0', basePath: `/${name}` })
       )
+      // Discovery requires the declared client entry to exist on disk.
+      await mkdir(join(moduleRoot, 'dist-module', 'client'), { recursive: true })
+      await writeFile(join(moduleRoot, 'dist-module', 'client', 'index.js'), 'export const extensions = {}\n')
     }
     const modules = await discoverFrontendModules({
       root,
@@ -254,6 +268,17 @@ describe('module discovery', () => {
       skipExtensions: true
     })
     expect(modules.map((module) => module.id)).toEqual(['mod-alpha', 'mod-zeta'])
+  })
+
+  it('fails with an actionable message when the module is declared but not built', async () => {
+    // A freshly installed module ships sources only: `exports['./client']` points
+    // at a file `pactor module build` has not produced yet. Importing it would fail
+    // inside the bundler with an opaque "failed to resolve import"; discovery must
+    // name the module instead.
+    const { root } = await appWithModule('unbuilt-ui', { id: 'mod-unbuilt', unbuilt: true })
+    await expect(
+      discoverFrontendModules({ root, target: 'portal', modules: ['unbuilt-ui'], skipExtensions: true })
+    ).rejects.toThrow(/module "unbuilt-ui" is not built/)
   })
 
   it('reports a module declared twice only once', async () => {
@@ -360,6 +385,8 @@ describe('extension module discovery', () => {
       join(moduleRoot, 'dist-module', 'manifest.json'),
       JSON.stringify({ schemaVersion: '1', id: 'pactor-app-profile', version: '0.9.0', basePath: '/profile' })
     )
+    await mkdir(join(moduleRoot, 'dist-module', 'client'), { recursive: true })
+    await writeFile(join(moduleRoot, 'dist-module', 'client', 'index.js'), 'export const extensions = {}\n')
     await installExtension(root, { package: 'profile-client' })
 
     const modules = await discoverFrontendModules({ root, target: 'portal', modules: [] })

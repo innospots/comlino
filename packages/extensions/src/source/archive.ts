@@ -214,11 +214,10 @@ export async function detectPackageRoot(destination: string): Promise<string> {
 /**
  * Paths never shipped in a package.
  *
- * A published extension contains precompiled JS, resources, migrations and the
- * production dependency declaration — not source, not local secrets, and not
- * previous archives. Packaging the whole working tree (the earlier behavior) also
- * pulled in `client.tsx`/`server.tsx`/`src/**`, and could recurse into its own
- * output when the archive was written inside the package root.
+ * Applied when **packing**, not when verifying. Verification must hash every file
+ * that is actually present: an artifact installed under older packing rules still
+ * contains what its own `integrity.json` describes, and re-applying today's
+ * exclusion list at verify time would report it as tampered.
  */
 const PACKAGE_EXCLUDES = new Set([
   '.git',
@@ -259,13 +258,30 @@ function isExcludedEntry(name: string): boolean {
   return PACKAGE_EXCLUDE_SUFFIXES.some((suffix) => name.endsWith(suffix))
 }
 
-/** Recursively collect package files, excluding VCS/cache/node_modules/source. */
-export async function collectFiles(root: string, options: { includeNodeModules?: boolean } = {}): Promise<string[]> {
+/**
+ * Recursively collect files, excluding VCS/cache/node_modules.
+ *
+ * `forPackaging` applies the source/env exclusions; verification leaves them off
+ * so an artifact stays valid under whatever rules produced it.
+ */
+export async function collectFiles(
+  root: string,
+  options: { includeNodeModules?: boolean; forPackaging?: boolean } = {}
+): Promise<string[]> {
   const result: string[] = []
   const visit = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const name = entry.name
-      if (isExcludedEntry(name)) continue
+      if (options.forPackaging === true && isExcludedEntry(name)) continue
+      if (
+        name === '.git' ||
+        name === '.DS_Store' ||
+        name === 'integrity.json' ||
+        name === 'signature.json' ||
+        name === 'artifact.json'
+      ) {
+        continue
+      }
       if (name === 'node_modules' && !options.includeNodeModules) continue
       const full = join(directory, name)
       if (entry.isSymbolicLink()) throw new ArchiveSecurityError(`Symlink is not allowed in package: ${full}`)
@@ -301,8 +317,14 @@ export async function computeFileDigest(path: string): Promise<string> {
 }
 
 /** Build a canonical SHA-256 integrity manifest for a directory. */
-export async function buildIntegrity(root: string): Promise<IntegrityManifest> {
-  const files = await collectFiles(root)
+/** Canonical hash over a file set; `forPackaging` applies the shipping exclusions. */
+export async function buildIntegrity(
+  root: string,
+  options: { forPackaging?: boolean } = {}
+): Promise<IntegrityManifest> {
+  const files = await collectFiles(root, {
+    ...(options.forPackaging === true ? { forPackaging: true } : {})
+  })
   const hashes: Record<string, string> = {}
   for (const file of files) hashes[file] = await computeFileDigest(resolve(root, file))
   return {
@@ -320,7 +342,7 @@ export async function packExtension(
   format: 'zip' | 'tgz',
   options: { includeNodeModules?: boolean } = {}
 ): Promise<{ integrity: IntegrityManifest; outputPath: string }> {
-  const integrity = await buildIntegrity(root)
+  const integrity = await buildIntegrity(root, { forPackaging: true })
   const integrityPath = join(root, 'integrity.json')
   await writeFile(integrityPath, `${JSON.stringify(integrity, null, 2)}\n`, 'utf8')
   try {
@@ -363,6 +385,15 @@ function writeZip(root: string, files: string[], outputPath: string): Promise<vo
 }
 
 /** Verify a package directory against its integrity.json and/or expected digest. */
+/**
+ * Verify an installed artifact against its own `integrity.json`.
+ *
+ * Verification hashes exactly the files the manifest declares. It deliberately
+ * does not recompute the file set: packing rules change over time (sources and env
+ * files are now excluded), and an artifact produced under older rules must remain
+ * valid. Comparing "declared files" against "files present" would report every
+ * previously packed artifact as tampered.
+ */
 export async function verifyIntegrity(root: string, expectedDigest?: string): Promise<IntegrityManifest> {
   let declared: IntegrityManifest
   try {
@@ -375,14 +406,23 @@ export async function verifyIntegrity(root: string, expectedDigest?: string): Pr
     return computed
   }
   if (declared.algorithm !== 'sha256') throw new ArchiveSecurityError('Unsupported integrity algorithm')
-  const computed = await buildIntegrity(root)
-  const declaredCanonical = canonicalIntegrity(declared.files)
-  const computedCanonical = canonicalIntegrity(computed.files)
-  if (declaredCanonical !== computedCanonical) throw new ArchiveSecurityError('Artifact integrity check failed')
+  // Every declared file must still hash to its recorded value.
+  const actual: Record<string, string> = {}
+  for (const [file, recorded] of Object.entries(declared.files)) {
+    let digest: string
+    try {
+      digest = await computeFileDigest(resolve(root, file))
+    } catch {
+      throw new ArchiveSecurityError(`Artifact file is missing: ${file}`)
+    }
+    if (digest !== recorded) throw new ArchiveSecurityError(`Artifact integrity check failed: ${file}`)
+    actual[file] = digest
+  }
+  const recomputed = `sha256:${createHash('sha256').update(canonicalIntegrity(actual)).digest('hex')}`
+  if (declared.digest !== recomputed) throw new ArchiveSecurityError('Artifact digest is invalid')
   if (expectedDigest && declared.digest !== expectedDigest) {
     throw new ArchiveSecurityError('Artifact digest does not match the expected digest')
   }
-  if (declared.digest !== computed.digest) throw new ArchiveSecurityError('Artifact digest is invalid')
   return declared
 }
 

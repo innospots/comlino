@@ -6,6 +6,7 @@
  * actions. apply() must revalidate the plan and artifact digests.
  */
 import { createHash } from 'node:crypto'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import semver from 'semver'
 import type { Realm } from '@comlino/base'
 import type { InstalledArtifact } from '../store/index.js'
@@ -64,6 +65,28 @@ export interface PlanInput {
   appliedMigrations?: ReadonlySet<string>
   ttlMs?: number
   now?: Date
+  /**
+   * Project root used to relativize artifact URIs recorded in the lock.
+   *
+   * A lock is a reproducible deployment record shared across machines, so an
+   * absolute path from the machine that produced it is meaningless everywhere
+   * else (and leaks local directory layout). URIs under this root are stored
+   * relative to it; anything outside stays as given.
+   */
+  root?: string
+}
+
+/** Store an artifact source URI relative to the project when it lives inside it. */
+function relativeUri(uri: string, root: string | undefined): string {
+  if (root === undefined) return uri
+  const absoluteRoot = resolve(root)
+  const absolute = resolve(uri)
+  if (absolute === absoluteRoot) return '.'
+  const rel = relative(absoluteRoot, absolute)
+  // `..` means the artifact came from outside the project; keep it absolute
+  // rather than emitting a path that points past the root.
+  if (rel.startsWith('..') || isAbsolute(rel)) return uri
+  return rel.split(sep).join('/')
 }
 
 function planId(revision: string, actions: PlanAction[]): string {
@@ -160,11 +183,13 @@ export function createPlan(input: PlanInput): ExtensionPlan {
       }
       dependencies[dependencyId] = version
     }
+    const artifactSource = resolved.artifact.source ?? { type: 'local', uri: resolved.artifact.path }
     nextEntries.push({
       id: resolved.id,
       version: resolved.version,
       digest: resolved.artifact.digest,
-      source: resolved.artifact.source ?? { type: 'local', uri: resolved.artifact.path },
+      // Relative URIs keep the lock portable across machines and checkouts.
+      source: { ...artifactSource, uri: relativeUri(artifactSource.uri, input.root) },
       targets,
       dependencies
     })

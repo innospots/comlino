@@ -282,6 +282,42 @@ describe('plan and activation', () => {
     await expect(loadLock(join(root, 'extensions.lock.yaml'))).resolves.toEqual(plan.nextLock)
   })
 
+  it('records artifact URIs relative to the project so the lock is portable', () => {
+    const root = '/srv/apps/demo'
+    const artifact = artifactFor('example.app', '1.0.0')
+    artifact.path = `${root}/extensions/example.app/1.0.0/abc`
+    artifact.source = { type: 'zip', uri: `${root}/artifacts/example.app-1.0.0.zip` }
+    const plan = createPlan({
+      desired: {
+        schemaVersion: '1.0' as const,
+        extensions: { 'example.app': { version: '1.0.0', targets: { portal: true } } }
+      },
+      artifacts: [artifact],
+      lock: buildLock([]),
+      framework: { comlino: '1.2.0', database: 'sqlite', target: 'portal' },
+      root
+    })
+    // A lock is shared across machines: an absolute path from the machine that
+    // produced it is meaningless elsewhere, and leaks local directory layout.
+    expect(plan.nextLock.extensions[0]?.source.uri).toBe('artifacts/example.app-1.0.0.zip')
+  })
+
+  it('keeps an absolute URI when the artifact lives outside the project', () => {
+    const artifact = artifactFor('example.app', '1.0.0')
+    artifact.source = { type: 'zip', uri: '/opt/shared/example.app-1.0.0.zip' }
+    const plan = createPlan({
+      desired: {
+        schemaVersion: '1.0' as const,
+        extensions: { 'example.app': { version: '1.0.0', targets: { portal: true } } }
+      },
+      artifacts: [artifact],
+      lock: buildLock([]),
+      framework: { comlino: '1.2.0', database: 'sqlite', target: 'portal' },
+      root: '/srv/apps/demo'
+    })
+    expect(plan.nextLock.extensions[0]?.source.uri).toBe('/opt/shared/example.app-1.0.0.zip')
+  })
+
   it('uses applied migration ids to decide whether an installed extension needs migration', () => {
     const artifact = artifactFor('example.app', '1.0.0')
     artifact.manifest.persistence = { namespace: 'app', migrations: './migrations' }

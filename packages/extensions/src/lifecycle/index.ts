@@ -73,6 +73,11 @@ export interface ExtensionInstallerOptions {
   desiredPath: string
   lockPath: string
   framework: FrameworkCompatibility
+  /**
+   * Project root. Artifact URIs recorded in the lock are stored relative to it so
+   * the lock stays portable across machines and checkouts.
+   */
+  root?: string
   /** Optional in-process activation manager; active records block uninstall. */
   activation?: ActivationManager
   operations?: OperationLog
@@ -258,7 +263,13 @@ export class ExtensionInstaller {
       loadLock(this.options.lockPath),
       this.options.store.list()
     ])
-    return createPlan({ desired, artifacts, lock, framework: this.options.framework })
+    return createPlan({
+      desired,
+      artifacts,
+      lock,
+      framework: this.options.framework,
+      ...(this.options.root !== undefined ? { root: this.options.root } : {})
+    })
   }
 
   /**
@@ -281,7 +292,8 @@ export class ExtensionInstaller {
       desired,
       artifacts,
       lock: currentLock,
-      framework: this.options.framework
+      framework: this.options.framework,
+      ...(this.options.root !== undefined ? { root: this.options.root } : {})
     })
     if (JSON.stringify(plan.nextLock) !== JSON.stringify(expected.nextLock)) {
       throw new Error('Plan lock does not match the current desired state and installed artifacts')

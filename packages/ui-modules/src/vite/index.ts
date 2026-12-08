@@ -13,7 +13,7 @@
  * export const moduleExtensions = { 'pactor-app-profile': ext_0 }
  * ```
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   discoverFrontendModules,
@@ -59,18 +59,53 @@ export interface GeneratedModulesCode {
 }
 
 /**
- * Read `config/application.<profile>.yaml` for `web.modules`.
+ * List realm directory names that contain an application config.
  *
- * Build tooling has no started application, so the module list is read from the
- * same configuration file the server uses. A missing or unparsable config is not
- * fatal: explicit options still work.
+ * Sorted so the candidate order is deterministic; a project normally has exactly
+ * one realm.
  */
-export function readConfiguredModules(root: string, profile = 'dev'): string[] {
-  const candidates = [
+function discoverRealms(root: string): string[] {
+  const appsDir = join(root, 'apps')
+  if (!existsSync(appsDir)) return []
+  try {
+    return readdirSync(appsDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(join(appsDir, entry.name, 'config')))
+      .map((entry) => entry.name)
+      .sort()
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Read `web.modules` from the application configuration.
+ *
+ * Build tooling has no started application, so the module list comes from the
+ * same config file the server uses. Two layouts are supported:
+ *
+ * - **Realm directories** (the standard Comlino project): the config lives at
+ *   `apps/<realm>/config/application.<profile>.yaml`, while the project root only
+ *   holds `config/extensions.yaml`. Reading the root alone would report zero
+ *   modules and silently produce a bundle without any of them.
+ * - **Root config**: a single-realm project may keep `config/application.yaml` at
+ *   the root.
+ *
+ * A missing or unparsable config is not fatal: explicit options still work.
+ */
+export function readConfiguredModules(root: string, profile = 'dev', realm?: string): string[] {
+  const candidates: string[] = []
+  // Realm directories are the standard layout: `apps/<realm>/config/`.
+  const realms = realm !== undefined ? [realm] : discoverRealms(root)
+  for (const name of realms) {
+    candidates.push(join(root, 'apps', name, 'config', `application.${profile}.yaml`))
+    candidates.push(join(root, 'apps', name, 'config', 'application.yaml'))
+  }
+  // Single-realm projects may keep the config at the root instead.
+  candidates.push(
     join(root, 'config', `application.${profile}.yaml`),
     join(root, 'config', 'application.dev.yaml'),
     join(root, 'config', 'application.yaml')
-  ]
+  )
   for (const file of candidates) {
     if (!existsSync(file)) continue
     let text: string

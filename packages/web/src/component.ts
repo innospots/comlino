@@ -38,6 +38,14 @@ export interface WebComponentOptions {
   modules?: ReadonlyArray<{ id: string; root: string }>
   /** Override page resource mapping; otherwise contributions.pages are used. */
   pageResources?: ReadonlyMap<string, string>
+  /**
+   * Module id -> installed artifact digest, from the deployment lock.
+   *
+   * Supplied by the application because `@comlino/web` must not depend on
+   * `@comlino/extensions`. Used by the client bundle gate to detect a repack at the
+   * same version, which changes what the browser runs.
+   */
+  moduleDigests?: ReadonlyMap<string, string>
 }
 
 /**
@@ -45,11 +53,16 @@ export interface WebComponentOptions {
  *
  * Exported for tests: this is the guard that turns a silent "module installed but
  * frontend not rebuilt" situation into a startup error.
+ *
+ * `digests` maps module id to the artifact digest currently installed. Without
+ * them a repack at the same version would pass the check while shipping different
+ * bytes to the browser.
  */
 export function assertClientBundleFresh(
   clientRoot: string,
   servedModules: ReadonlyArray<{ id: string; version: string }>,
-  appRoot: string
+  appRoot: string,
+  digests: ReadonlyMap<string, string> = new Map()
 ): void {
   const manifest = readClientManifest(clientRoot)
   if (manifest === undefined) {
@@ -62,7 +75,11 @@ export function assertClientBundleFresh(
   // resolved version are skipped rather than reported as stale.
   const enabled = servedModules
     .filter((module) => module.version !== '0.0.0')
-    .map((module) => ({ id: module.id, version: module.version }))
+    .map((module) => ({
+      id: module.id,
+      version: module.version,
+      ...(digests.get(module.id) !== undefined ? { digest: digests.get(module.id)! } : {})
+    }))
   const mismatches = diffModules(manifest.modules, enabled)
   if (mismatches.length === 0) return
   throw new Error(
@@ -129,8 +146,16 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       // time while this side discovers modules at runtime, so an install without a
       // rebuild yields pages whose components do not exist in the browser. Failing
       // loudly beats a UI that breaks only when a user navigates.
+      //
+      // Digests come from the caller: `@comlino/web` must not depend on
+      // `@comlino/extensions`, which owns the lock file format.
       if (config.config.web?.clientRoot !== undefined) {
-        assertClientBundleFresh(config.config.web.clientRoot, loader.listModules(), config.root)
+        assertClientBundleFresh(
+          config.config.web.clientRoot,
+          loader.listModules(),
+          config.root,
+          options.moduleDigests ?? new Map()
+        )
       }
       const pageResources = options.pageResources ?? new Map(
         (snapshot?.pages ?? []).map((page) => [page.id, page.resource])

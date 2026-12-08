@@ -583,6 +583,15 @@ function installedVersion(appRoot: string, name: string): string | undefined {
   return undefined
 }
 
+/**
+ * Build the installer for a project.
+ *
+ * Extension state paths come from the application config (`extensionsRoot`,
+ * `extensionsFile`, `lockFile`) whenever it declares them. Hardcoding
+ * `<root>/config/extensions.yaml` made the CLI and the server read different
+ * files as soon as a project moved that state elsewhere — the CLI reported
+ * success while the lock the server verifies was never written.
+ */
 async function installerFor(root: string, profile: string): Promise<ExtensionInstaller> {
   const portalRoot = join(root, 'apps', 'portal')
   let config
@@ -596,10 +605,16 @@ async function installerFor(root: string, profile: string): Promise<ExtensionIns
   const appRoot = existsSync(join(portalRoot, 'package.json')) ? portalRoot : root
   const pactor = installedVersion(appRoot, '@pactor-app/app') ?? installedVersion(appRoot, 'pactor-app')
   const cordis = installedVersion(appRoot, 'cordis')
+  // Config paths are already absolute: `loadApplicationConfig` resolves them.
+  const storeRoot = config?.extensionsRoot ?? join(root, 'extensions')
+  const desiredPath = config?.extensionsFile ?? join(root, 'config', 'extensions.yaml')
+  const lockPath = config?.lockFile ?? join(root, 'config', 'extensions.lock.yaml')
   return new ExtensionInstaller({
-    store: new ArtifactStore(join(root, 'extensions'), { allowUnsigned }),
-    desiredPath: join(root, 'config', 'extensions.yaml'),
-    lockPath: join(root, 'config', 'extensions.lock.yaml'),
+    store: new ArtifactStore(storeRoot, { allowUnsigned }),
+    desiredPath,
+    lockPath,
+    // Lock URIs are stored relative to the project so the file is portable.
+    root,
     framework: {
       comlino: '1.0.0',
       ...(cordis !== undefined ? { cordis } : {}),
