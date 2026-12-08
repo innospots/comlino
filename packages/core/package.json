@@ -66,6 +66,10 @@
     "./id": {
       "types": "./dist/id/index.d.ts",
       "import": "./dist/id/index.js"
+    },
+    "./installed": {
+      "types": "./dist/installed/index.d.ts",
+      "import": "./dist/installed/index.js"
     }
   },
   "files": [

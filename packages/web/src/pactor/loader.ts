@@ -79,6 +79,21 @@ export interface MenuEntry {
   /** Global page id: `<moduleId>:<pageId>` for modules, plain id otherwise. */
   pageId?: string
   resource?: string
+  /**
+   * Reachable without signing in.
+   *
+   * The client guard (`defaultSitemapGuard`) redirects to `auth.loginPath`
+   * whenever an anonymous request matches a menu entry without `public: true`,
+   * so the server must set this for entries backed by a `public` page. Omitting
+   * it makes every anonymous visit look unauthorized even when the page itself
+   * is public.
+   */
+  public?: boolean
+  /**
+   * Layout name for this entry (`layouts` key). Falls back to the sitemap-level
+   * default. Pages with their own shell (login, error pages) need this.
+   */
+  layout?: string
   hidden?: boolean
   activeMenu?: string
   external?: boolean
@@ -112,6 +127,11 @@ export class ResourceValidationError extends Error {
 }
 
 const PAGE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/
+/**
+ * Menu/page-id references may name a packed module page, whose global id is
+ * `<moduleId>:<pageId>`. Each half is a plain id; a local id never has a colon.
+ */
+const SITEMAP_PAGE_REF_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}(:[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95})?$/
 const RESOURCE_CODE_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*:[a-z][a-z0-9-]*$/
 
 function safeRoot(root: string): string {
@@ -391,6 +411,9 @@ export class PactorResourceLoader {
         throw new ResourceValidationError(`Invalid menu resource code: ${resource}`, path)
       }
       const pageId = typeof record.pageId === 'string' ? record.pageId : undefined
+      if (pageId !== undefined && !SITEMAP_PAGE_REF_PATTERN.test(pageId)) {
+        throw new ResourceValidationError(`Invalid menu pageId: ${pageId}`, path)
+      }
       const declaredPath = typeof record.path === 'string' ? record.path : undefined
       const children = Array.isArray(record.children)
         ? record.children.map((child) => visit(child, depth + 1))
@@ -414,6 +437,7 @@ export class PactorResourceLoader {
         ...(pageId !== undefined ? { pageId } : {}),
         ...(resource !== undefined ? { resource } : {}),
         ...(record.hidden === true ? { hidden: true } : {}),
+        ...(typeof record.layout === 'string' ? { layout: record.layout } : {}),
         ...(typeof record.activeMenu === 'string' ? { activeMenu: record.activeMenu } : {}),
         ...(record.external === true ? { external: true } : {}),
         ...(record.disabled === true ? { disabled: true } : {}),
@@ -610,9 +634,12 @@ export class PactorResourceLoader {
     return this.fragments.get(id)
   }
 
-  /** List registered modules and page counts. */
-  listModules(): Array<{ id: string; pages: number }> {
-    return [...this.modules.values()].map((module) => ({ id: module.id, pages: module.pages.length }))
+  /** List registered modules with page counts and versions. */
+  listModules(): Array<{ id: string; version: string; pages: number }> {
+    return [...this.modules.values()].map((module) => {
+      const packed = this.packed.get(module.id)
+      return { id: module.id, version: packed?.version ?? '0.0.0', pages: module.pages.length }
+    })
   }
 
   /** Resolve fragment references (`{type:'Fragment', props:{id}}`) in a page. */

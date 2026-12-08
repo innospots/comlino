@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,6 +17,12 @@ import {
   defaultAdminLayout,
   defaultAdminLayoutYaml
 } from '@comlino/ui-modules/layout'
+import {
+  describeMismatch,
+  diffModules,
+  fingerprintModules,
+  readClientManifest
+} from '@comlino/core/installed'
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -32,6 +38,11 @@ async function tempDir(): Promise<string> {
 /**
  * Create a minimal application root: package.json + node_modules/<name> holding
  * a packed module. Returns the app root.
+ *
+ * `moduleRoot` is realpath-resolved because discovery returns real paths: pnpm
+ * and npm link workspace packages as symlinks, and the server resource loader
+ * rejects symlinked roots, so the resolvers normalize them. On macOS `tmpdir()`
+ * lives under `/var`, a symlink to `/private/var`, so the two would differ.
  */
 async function appWithModule(
   name: string,
@@ -73,7 +84,7 @@ async function appWithModule(
       })
     )
   }
-  return { root, moduleRoot }
+  return { root, moduleRoot: await realpath(moduleRoot) }
 }
 
 describe('module extension merging', () => {
@@ -458,9 +469,88 @@ describe('vite plugin', () => {
   it('falls back to the Vite root from configResolved', async () => {
     const { root } = await appWithModule('profile-ui', { id: 'pactor-app-profile' })
     const plugin = comlinoModules({ modules: ['profile-ui'], skipExtensions: true, target: 'portal' })
-    plugin.configResolved?.({ root, command: 'build' })
+    plugin.configResolved?.({ root, command: 'build', build: { outDir: 'dist' } })
     const code = await plugin.load?.('\0virtual:comlino-modules')
     expect(code).toContain('profile-ui/client')
+  })
+
+  it('writes a bundle manifest after a real build, never during dev', async () => {
+    const { root } = await appWithModule('profile-ui', { id: 'pactor-app-profile' })
+    const built = comlinoModules({ modules: ['profile-ui'], skipExtensions: true, target: 'portal' })
+    built.configResolved?.({ root, command: 'build', build: { outDir: 'dist' } })
+    built.buildStart?.()
+    await built.load?.('\0virtual:comlino-modules')
+    built.closeBundle?.()
+    const manifest = readClientManifest(join(root, 'dist'))
+    expect(manifest?.modules.map((module) => module.id)).toEqual(['pactor-app-profile'])
+    expect(manifest?.target).toBe('portal')
+
+    // Dev mode imports modules live: a manifest there would go stale silently.
+    const dev = comlinoModules({ modules: ['profile-ui'], skipExtensions: true, target: 'portal' })
+    dev.configResolved?.({ root, command: 'serve', build: { outDir: 'dist-dev' } })
+    dev.buildStart?.()
+    await dev.load?.('\0virtual:comlino-modules')
+    dev.closeBundle?.()
+    expect(readClientManifest(join(root, 'dist-dev'))).toBeUndefined()
+  })
+})
+
+describe('bundle fingerprint', () => {
+  it('is stable regardless of module order', () => {
+    const a = fingerprintModules([
+      { id: 'mod.b', version: '1.0.0' },
+      { id: 'mod.a', version: '2.0.0' }
+    ])
+    const b = fingerprintModules([
+      { id: 'mod.a', version: '2.0.0' },
+      { id: 'mod.b', version: '1.0.0' }
+    ])
+    expect(a).toBe(b)
+    expect(a).toMatch(/^sha256:[0-9a-f]{64}$/)
+  })
+
+  it('changes when a version or digest changes', () => {
+    const base = fingerprintModules([{ id: 'mod.a', version: '1.0.0', digest: 'sha256:aa' }])
+    expect(fingerprintModules([{ id: 'mod.a', version: '1.0.1', digest: 'sha256:aa' }])).not.toBe(base)
+    // A repack keeps the version but changes the digest: still a different build.
+    expect(fingerprintModules([{ id: 'mod.a', version: '1.0.0', digest: 'sha256:bb' }])).not.toBe(base)
+  })
+
+  it('reports added, removed, version and digest differences', () => {
+    const built = [
+      { id: 'mod.a', version: '1.0.0', digest: 'sha256:aa' },
+      { id: 'mod.removed', version: '1.0.0' }
+    ]
+    const enabled = [
+      { id: 'mod.a', version: '1.0.0', digest: 'sha256:aa' },
+      { id: 'mod.added', version: '0.9.0' }
+    ]
+    const mismatches = diffModules(built, enabled)
+    expect(mismatches).toEqual(
+      expect.arrayContaining([
+        { id: 'mod.added', kind: 'added', enabled: '0.9.0' },
+        { id: 'mod.removed', kind: 'removed', built: '1.0.0' }
+      ])
+    )
+
+    expect(diffModules([{ id: 'mod.a', version: '1.0.0' }], [{ id: 'mod.a', version: '2.0.0' }])).toEqual([
+      { id: 'mod.a', kind: 'version', built: '1.0.0', enabled: '2.0.0' }
+    ])
+    expect(
+      diffModules([{ id: 'mod.a', version: '1.0.0', digest: 'sha256:aa' }], [
+        { id: 'mod.a', version: '1.0.0', digest: 'sha256:bb' }
+      ])
+    ).toEqual([{ id: 'mod.a', kind: 'digest', built: 'sha256:aa', enabled: 'sha256:bb' }])
+  })
+
+  it('produces an actionable message naming the rebuild command', () => {
+    const message = describeMismatch(
+      [{ id: 'pactor-app-profile', kind: 'added', enabled: '0.1.0' }],
+      'pnpm --filter web build'
+    )
+    expect(message).toContain('Client bundle is stale')
+    expect(message).toContain('pactor-app-profile@0.1.0 is enabled but missing from the bundle')
+    expect(message).toContain('pnpm --filter web build')
   })
 })
 

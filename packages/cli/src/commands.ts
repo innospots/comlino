@@ -6,7 +6,7 @@
  * artifact lifecycle. No command starts a second framework runtime.
  */
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { stringify as stringifyYaml } from 'yaml'
@@ -561,6 +561,28 @@ async function extensionName(directory: string): Promise<string> {
   return (await loadManifest(directory)).manifest.id
 }
 
+/**
+ * Resolve the framework versions actually installed in the project.
+ *
+ * A hardcoded `pactor: '1.0.0'` made every extension declaring
+ * `compatibility.pactor: '>=1.55.0'` fail resolution in a project that ships
+ * Pactor 1.72 — the version must come from the installed packages, and an
+ * absent package means "not used", not "version 1.0.0".
+ */
+function installedVersion(appRoot: string, name: string): string | undefined {
+  for (const base of [appRoot, dirname(appRoot)]) {
+    const file = join(base, 'node_modules', name, 'package.json')
+    if (!existsSync(file)) continue
+    try {
+      const pkg = JSON.parse(readFileSync(file, 'utf8')) as { version?: unknown }
+      if (typeof pkg.version === 'string' && pkg.version !== '') return pkg.version
+    } catch {
+      // Malformed package metadata is reported by pnpm, not the CLI.
+    }
+  }
+  return undefined
+}
+
 async function installerFor(root: string, profile: string): Promise<ExtensionInstaller> {
   const portalRoot = join(root, 'apps', 'portal')
   let config
@@ -569,11 +591,22 @@ async function installerFor(root: string, profile: string): Promise<ExtensionIns
   }
   const database = config?.database?.driver ?? 'sqlite'
   const allowUnsigned = profile !== 'prod'
+  // Resolve versions from the app that will run the extension; the workspace
+  // root is checked as a fallback for hoisted installs.
+  const appRoot = existsSync(join(portalRoot, 'package.json')) ? portalRoot : root
+  const pactor = installedVersion(appRoot, '@pactor-app/app') ?? installedVersion(appRoot, 'pactor-app')
+  const cordis = installedVersion(appRoot, 'cordis')
   return new ExtensionInstaller({
     store: new ArtifactStore(join(root, 'extensions'), { allowUnsigned }),
     desiredPath: join(root, 'config', 'extensions.yaml'),
     lockPath: join(root, 'config', 'extensions.lock.yaml'),
-    framework: { comlino: '1.0.0', cordis: '4.0.0', pactor: '1.0.0', database, target: 'portal' },
+    framework: {
+      comlino: '1.0.0',
+      ...(cordis !== undefined ? { cordis } : {}),
+      ...(pactor !== undefined ? { pactor } : {}),
+      database,
+      target: 'portal'
+    },
     operations: new OperationLog(),
     allowUnsigned
   })
@@ -609,7 +642,12 @@ async function extensionPack(context: CommandContext): Promise<void> {
   if (!['zip', 'tgz'].includes(format)) throw new CliError('Invalid format', 2)
   const validation = await validateExtensionDirectory(path)
   if (!validation.valid) throw new CliError(validation.issues.map((issue) => issue.message).join('; '), 4)
-  const out = context.out ? resolve(context.cwd, context.out as string) : join(path, 'dist', `${validation.manifest.id}-${validation.manifest.version}.${format}`)
+  // Output defaults to `<pkg>/dist/` (the documented location). Writing here is
+  // safe: integrity is computed before the archive exists, and `collectFiles`
+  // excludes `*.zip`/`*.tgz`, so the archive never includes itself.
+  const out = context.out
+    ? resolve(context.cwd, context.out as string)
+    : join(path, 'dist', `${validation.manifest.id}-${validation.manifest.version}.${format}`)
   const result = await packExtension(path, out, format as 'zip' | 'tgz')
   await emit(context, { output: result.outputPath, digest: result.integrity.digest }, `Packed ${result.outputPath}`)
 }

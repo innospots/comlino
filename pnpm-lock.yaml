@@ -356,6 +356,9 @@ importers:
 
   packages/ui-modules:
     dependencies:
+      '@comlino/core':
+        specifier: workspace:*
+        version: link:../core
       '@comlino/extensions':
         specifier: workspace:*
         version: link:../extensions

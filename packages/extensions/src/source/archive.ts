@@ -211,13 +211,61 @@ export async function detectPackageRoot(destination: string): Promise<string> {
   return destination
 }
 
-/** Recursively collect package files, excluding VCS/cache/node_modules. */
+/**
+ * Paths never shipped in a package.
+ *
+ * A published extension contains precompiled JS, resources, migrations and the
+ * production dependency declaration — not source, not local secrets, and not
+ * previous archives. Packaging the whole working tree (the earlier behavior) also
+ * pulled in `client.tsx`/`server.tsx`/`src/**`, and could recurse into its own
+ * output when the archive was written inside the package root.
+ */
+const PACKAGE_EXCLUDES = new Set([
+  '.git',
+  '.DS_Store',
+  'integrity.json',
+  'signature.json',
+  'artifact.json',
+  // Source and dev-only trees.
+  'src',
+  'test',
+  'tests',
+  '.next',
+  'coverage',
+  '.turbo',
+  // Local environment files may hold secrets.
+  '.env',
+  '.env.local',
+  '.env.development',
+  '.env.production'
+])
+
+/** File suffixes never shipped: TypeScript sources, build caches, nested archives. */
+const PACKAGE_EXCLUDE_SUFFIXES = ['.ts', '.tsx', '.zip', '.tgz', '.tsbuildinfo']
+
+/**
+ * Root-level build config never needed at runtime.
+ *
+ * `tsconfig.json` and the module build descriptor describe how the package was
+ * built; keeping them in the archive only ships source-adjacent metadata.
+ */
+const PACKAGE_EXCLUDE_FILES = new Set(['tsconfig.json', 'pactor.module.json', 'pnpm-lock.yaml'])
+
+function isExcludedEntry(name: string): boolean {
+  if (PACKAGE_EXCLUDES.has(name) || PACKAGE_EXCLUDE_FILES.has(name)) return true
+  if (name.startsWith('.env.')) return true
+  // `.d.ts` declarations belong with sources, not with the shipped bundle.
+  if (name.endsWith('.ts') || name.endsWith('.tsx')) return true
+  return PACKAGE_EXCLUDE_SUFFIXES.some((suffix) => name.endsWith(suffix))
+}
+
+/** Recursively collect package files, excluding VCS/cache/node_modules/source. */
 export async function collectFiles(root: string, options: { includeNodeModules?: boolean } = {}): Promise<string[]> {
   const result: string[] = []
   const visit = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const name = entry.name
-      if (name === '.git' || name === '.DS_Store' || name === 'integrity.json' || name === 'signature.json' || name === 'artifact.json') continue
+      if (isExcludedEntry(name)) continue
       if (name === 'node_modules' && !options.includeNodeModules) continue
       const full = join(directory, name)
       if (entry.isSymbolicLink()) throw new ArchiveSecurityError(`Symlink is not allowed in package: ${full}`)

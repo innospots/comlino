@@ -2,7 +2,9 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createClientManifest, writeClientManifest } from '@comlino/core/installed'
 import {
+  assertClientBundleFresh,
   hasPackedModule,
   joinModulePath,
   normalizeBasePath,
@@ -296,7 +298,7 @@ describe('packed module registration', () => {
         moduleId: 'pactor-app-profile'
       }
     ])
-    expect(loader.listModules()).toEqual([{ id: 'pactor-app-profile', pages: 2 }])
+    expect(loader.listModules()).toEqual([{ id: 'pactor-app-profile', version: '0.1.0', pages: 2 }])
   })
 
   it('ignores module menus entirely', async () => {
@@ -363,7 +365,7 @@ menus:
   it('accepts a packed module when the declared id matches the manifest', async () => {
     const loader = new PactorResourceLoader()
     await loader.registerModule({ id: 'pactor-app-profile', root: await packedModule(), expectedId: 'pactor-app-profile' })
-    expect(loader.listModules()).toEqual([{ id: 'pactor-app-profile', pages: 2 }])
+    expect(loader.listModules()).toEqual([{ id: 'pactor-app-profile', version: '0.1.0', pages: 2 }])
   })
 
   it('falls back to plain yaml scanning for non-packed packages', async () => {
@@ -421,5 +423,68 @@ describe('module asset mounts', () => {
     await loader.registerPackedModule(root)
     const host = new WebHostService({ applicationId: 'test-app', loader })
     expect(host.assetMounts()).toEqual([])
+  })
+})
+
+describe('client bundle gate', () => {
+  it('passes when the bundle matches the served modules', async () => {
+    const root = await tempDir()
+    const clientRoot = join(root, 'dist')
+    const manifest = createClientManifest([{ id: 'pactor-app-profile', version: '0.1.0' }], 'portal')
+    writeClientManifest(clientRoot, manifest)
+    expect(() =>
+      assertClientBundleFresh(clientRoot, [{ id: 'pactor-app-profile', version: '0.1.0' }], root)
+    ).not.toThrow()
+  })
+
+  it('refuses to start when a module was installed but not built in', async () => {
+    const root = await tempDir()
+    const clientRoot = join(root, 'dist')
+    writeClientManifest(
+      clientRoot,
+      createClientManifest([{ id: 'pactor-app-profile', version: '0.1.0' }], 'portal')
+    )
+    // The failure this guard exists for: install succeeded, frontend not rebuilt.
+    expect(() =>
+      assertClientBundleFresh(
+        clientRoot,
+        [
+          { id: 'pactor-app-profile', version: '0.1.0' },
+          { id: 'pactor-app-order', version: '1.0.0' }
+        ],
+        root
+      )
+    ).toThrow(/Client bundle is stale/)
+  })
+
+  it('names the offending module and the rebuild command', async () => {
+    const root = await tempDir()
+    const clientRoot = join(root, 'dist')
+    writeClientManifest(clientRoot, createClientManifest([], 'portal'))
+    let message = ''
+    try {
+      assertClientBundleFresh(clientRoot, [{ id: 'pactor-app-order', version: '1.0.0' }], root)
+    } catch (error) {
+      message = (error as Error).message
+    }
+    expect(message).toContain('pactor-app-order@1.0.0 is enabled but missing from the bundle')
+    expect(message).toContain('pnpm --filter web build')
+  })
+
+  it('refuses to start when no bundle manifest exists', async () => {
+    const root = await tempDir()
+    expect(() => assertClientBundleFresh(join(root, 'dist'), [], root)).toThrow(
+      /Client bundle manifest is missing/
+    )
+  })
+
+  it('ignores modules with no resolved version (plain yaml packages)', async () => {
+    const root = await tempDir()
+    const clientRoot = join(root, 'dist')
+    writeClientManifest(clientRoot, createClientManifest([], 'portal'))
+    // YAML-only packages report 0.0.0 and are not part of the client bundle.
+    expect(() =>
+      assertClientBundleFresh(clientRoot, [{ id: 'comlino.ui-console', version: '0.0.0' }], root)
+    ).not.toThrow()
   })
 })

@@ -122,6 +122,9 @@
       ],
       "@comlino/core/id": [
         "packages/core/src/id/index.ts"
+      ],
+      "@comlino/core/installed": [
+        "packages/core/src/installed/index.ts"
       ]
     }
   },

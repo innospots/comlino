@@ -14,12 +14,13 @@
  * ```
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   discoverFrontendModules,
   type DiscoverOptions,
   type ResolvedFrontendModule
 } from '../discover.js'
+import { createClientManifest, writeClientManifest } from '@comlino/core/installed'
 
 /** Virtual module id as written by application code. */
 export const VIRTUAL_MODULE_ID = 'virtual:comlino-modules'
@@ -43,10 +44,12 @@ export interface ComlinoModulesOptions
 export interface VitePluginLike {
   name: string
   enforce?: 'pre' | 'post'
-  configResolved?: (config: { root: string; command: string }) => void
+  configResolved?: (config: { root: string; command: string; build: { outDir: string } }) => void
   resolveId?: (id: string) => string | undefined
   load?: (id: string) => Promise<string | undefined> | string | undefined
   buildStart?: () => void
+  /** Called after the bundle is written; used to emit the module fingerprint. */
+  closeBundle?: () => void
 }
 
 /** Result of one resolution pass, exposed for tooling and tests. */
@@ -129,13 +132,20 @@ export function generateModulesCode(modules: ResolvedFrontendModule[]): Generate
  */
 export function comlinoModules(options: ComlinoModulesOptions = {}): VitePluginLike {
   let appRoot = options.root
+  let outDir: string | undefined
+  let command = 'build'
   let cached: GeneratedModulesCode | undefined
   const warn = options.onWarning ?? ((message: string) => console.warn(`[@comlino/ui-modules] ${message}`))
+  const target = options.target ?? 'portal'
   return {
     name: 'comlino-modules',
     enforce: 'pre',
     configResolved(config): void {
       appRoot ??= config.root
+      command = config.command
+      // Resolve the output directory against the app root; Vite reports it
+      // relative to `root`.
+      outDir = resolve(config.root, config.build.outDir)
     },
     buildStart(): void {
       // Re-resolve per build so a changed module set is picked up in watch mode.
@@ -144,13 +154,33 @@ export function comlinoModules(options: ComlinoModulesOptions = {}): VitePluginL
     resolveId(id: string): string | undefined {
       return id === VIRTUAL_MODULE_ID ? RESOLVED_ID : undefined
     },
+    /**
+     * Record what this build embedded, so the server can detect a bundle that no
+     * longer matches the enabled modules. Written only for a real build, never in
+     * dev (the dev server imports modules live and has no stale window).
+     */
+    closeBundle(): void {
+      if (command !== 'build' || !outDir || !cached) return
+      const manifest = createClientManifest(
+        cached.modules.map((module) => ({
+          id: module.id,
+          version: module.version,
+          ...(module.digest !== undefined ? { digest: module.digest } : {})
+        })),
+        target
+      )
+      const file = writeClientManifest(outDir, manifest)
+      if (options.verbose) {
+        console.log(`[@comlino/ui-modules] fingerprint ${manifest.fingerprint.slice(0, 20)}… → ${file}`)
+      }
+    },
     async load(id: string): Promise<string | undefined> {
       if (id !== RESOLVED_ID) return undefined
       if (!appRoot) throw new Error('comlinoModules() could not determine the application root')
       cached ??= generateModulesCode(
         await discoverFrontendModules({
           root: appRoot,
-          target: options.target ?? 'portal',
+          target,
           modules: options.modules ?? readConfiguredModules(appRoot),
           ...(options.overrides !== undefined ? { overrides: options.overrides } : {}),
           ...(options.skipExtensions !== undefined ? { skipExtensions: options.skipExtensions } : {}),

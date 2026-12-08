@@ -8,9 +8,16 @@
 import type { Context } from 'cordis'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Principal, Scope } from '@comlino/base'
 import type { ComlinoComponentDefinition, ContributionSnapshot } from '@comlino/core/runtime'
+import { resolveInstalledPackage } from '@comlino/core/installed'
+import {
+  CLIENT_MANIFEST_FILE,
+  describeMismatch,
+  diffModules,
+  readClientManifest
+} from '@comlino/core/installed'
 import type { ConfigService } from '@comlino/core/config'
 import type { I18nService } from '@comlino/core/i18n'
 import { ApiRegistry, type RouteRequest } from '@comlino/service'
@@ -34,6 +41,39 @@ export interface WebComponentOptions {
 }
 
 /**
+ * Fail closed when the built client bundle does not match the served modules.
+ *
+ * Exported for tests: this is the guard that turns a silent "module installed but
+ * frontend not rebuilt" situation into a startup error.
+ */
+export function assertClientBundleFresh(
+  clientRoot: string,
+  servedModules: ReadonlyArray<{ id: string; version: string }>,
+  appRoot: string
+): void {
+  const manifest = readClientManifest(clientRoot)
+  if (manifest === undefined) {
+    throw new Error(
+      `Client bundle manifest is missing: ${join(clientRoot, CLIENT_MANIFEST_FILE)}. ` +
+        'Build the frontend before starting a server that serves it.'
+    )
+  }
+  // Only packed modules carry a version the bundle records; entries without a
+  // resolved version are skipped rather than reported as stale.
+  const enabled = servedModules
+    .filter((module) => module.version !== '0.0.0')
+    .map((module) => ({ id: module.id, version: module.version }))
+  const mismatches = diffModules(manifest.modules, enabled)
+  if (mismatches.length === 0) return
+  throw new Error(
+    describeMismatch(
+      mismatches,
+      `build the frontend for ${manifest.target} (e.g. "pnpm --filter web build") in ${appRoot}`
+    )
+  )
+}
+
+/**
  * Web component: loads server-side Pactor resources, registers native runtime
  * routes and resolves menus/permissions through ports implemented by Console.
  * It does not import React or Pactor client code.
@@ -51,14 +91,12 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       await loader.load(root)
       for (const module of options.modules ?? []) await loader.registerModule(module)
       const snapshot = ctx.get('contributions') as ContributionSnapshot | undefined
-      const require = createRequire(join(config.root, 'package.json'))
-      const resolvePackage = (name: string): string | undefined => {
-        try {
-          return dirname(require.resolve(`${name}/package.json`))
-        } catch {
-          return undefined
-        }
-      }
+      const requireFromApp = createRequire(join(config.root, 'package.json'))
+      // `require.resolve('<pkg>/package.json')` fails for packages that declare
+      // an `exports` map without exposing `./package.json` — every packed Pactor
+      // module looks like that. Fall back to a node_modules walk.
+      const resolvePackage = (name: string): string | undefined =>
+        resolveInstalledPackage(name, { appRoot: config.root, requireFromApp })
       // Module sources, in declaration order: extension contributions first
       // (an artifact decides what it ships), then the application config.
       // A missing optional package is left to the build report; a present but
@@ -85,6 +123,14 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       }
       for (const moduleId of config.config.web?.modules ?? []) {
         await register(moduleId, resolvePackage(moduleId))
+      }
+      // Refuse to start when the built client bundle does not match the modules
+      // this process will serve. The frontend embeds module client code at build
+      // time while this side discovers modules at runtime, so an install without a
+      // rebuild yields pages whose components do not exist in the browser. Failing
+      // loudly beats a UI that breaks only when a user navigates.
+      if (config.config.web?.clientRoot !== undefined) {
+        assertClientBundleFresh(config.config.web.clientRoot, loader.listModules(), config.root)
       }
       const pageResources = options.pageResources ?? new Map(
         (snapshot?.pages ?? []).map((page) => [page.id, page.resource])

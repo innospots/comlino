@@ -40,6 +40,20 @@ export interface PortalPresetOptions {
   csrf?: HttpComponentOptions['csrf']
   /** HTTP request body limit in bytes. */
   bodyLimit?: number
+  /**
+   * Serve a built client bundle from the same process (production static host
+   * with SPA fallback). Packed module assets are collected automatically.
+   */
+  static?: HttpComponentOptions['static']
+  /** Extra read-only asset mounts beyond packed modules. */
+  assets?: HttpComponentOptions['assets']
+  /**
+   * Development-only connect middleware on the same listener, used to attach the
+   * Vite dev server so the frontend and API share one port.
+   */
+  middleware?: HttpComponentOptions['middleware']
+  /** Optional Content-Security-Policy header. */
+  csp?: HttpComponentOptions['csp']
   /** Override the tenant owner initializer. */
   tenantInitializer?: ConsoleComponentOptions['tenantInitializer']
   /** Standard capability profile; custom uses capabilities/tenant directly. */
@@ -129,6 +143,10 @@ export function createPortalPreset(options: PortalPresetOptions): PortalPreset {
         multipart: options.multipart ?? true,
         csrf: options.csrf,
         bodyLimit: options.bodyLimit,
+        ...(options.static !== undefined ? { static: options.static } : {}),
+        ...(options.assets !== undefined ? { assets: options.assets } : {}),
+        ...(options.middleware !== undefined ? { middleware: options.middleware } : {}),
+        ...(options.csp !== undefined ? { csp: options.csp } : {}),
         after: ['web', ...requiredServices(resolved)],
         authorizationService: 'iam',
         authService: 'identity',

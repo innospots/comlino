@@ -39,13 +39,28 @@ export async function loadDeployment(options: {
   allowUnsigned?: boolean
   /** Fail when the resolved graph does not match the approved lock. */
   verifyLock?: boolean
+  /**
+   * Immutable artifact store root. Defaults to `<root>/extensions`.
+   *
+   * The store must be the same directory the installer wrote to. In a monorepo
+   * the CLI runs from the workspace root (`<ws>/extensions`) while the app runs
+   * from `<ws>/apps/<realm>`; `package.json:comlino` or the application config
+   * carries the resolved path so both sides agree.
+   */
+  storeRoot?: string
+  /** Override the default `<root>/config/extensions.yaml` path. */
+  desiredPath?: string
   /** Override the default `<root>/config/extensions.lock.yaml` path. */
   lockPath?: string
 }): Promise<LoadedDeployment> {
-  const store = new ArtifactStore(join(options.root, 'extensions'), { allowUnsigned: options.allowUnsigned ?? false })
-  const [desired, artifacts] = await Promise.all([
-    loadDesiredState(join(options.root, 'config', 'extensions.yaml')),
-    store.list()
+  const store = new ArtifactStore(options.storeRoot ?? join(options.root, 'extensions'), {
+    allowUnsigned: options.allowUnsigned ?? false
+  })
+  const lockPath = options.lockPath ?? join(options.root, 'config', 'extensions.lock.yaml')
+  const [desired, installed, lock] = await Promise.all([
+    loadDesiredState(options.desiredPath ?? join(options.root, 'config', 'extensions.yaml')),
+    store.list(),
+    loadLock(lockPath)
   ])
   const enabledIds = new Set(
     Object.entries(desired.extensions)
@@ -55,6 +70,27 @@ export async function loadDeployment(options: {
   if (enabledIds.size === 0) {
     return { artifacts: [], sources: [], components: [], warnings: [], optionalMissing: [] }
   }
+  // The lock is authoritative for artifact identity, not just a post-check.
+  //
+  // The store keeps every installed digest under `<id>/<version>/`, so several
+  // artifacts can share one version (a repacked artifact keeps its version but
+  // changes its digest). `store.list()` returns them in directory order, which
+  // would make "which bytes run" depend on filesystem ordering. Pin each id to
+  // the digest the reviewed plan approved instead.
+  const lockedDigests = new Map(
+    lock.extensions
+      .filter((entry) => entry.targets.includes(options.target))
+      .map((entry) => [entry.id, entry.digest])
+  )
+  const artifacts =
+    lockedDigests.size === 0
+      ? installed
+      : installed.filter((artifact) => {
+          const pinned = lockedDigests.get(artifact.id)
+          // Keep unlisted ids for resolveExtensions to report, but for a pinned
+          // id keep only the approved digest.
+          return pinned === undefined ? true : pinned === artifact.digest
+        })
   const resolution = resolveExtensions(desired, artifacts, {
     comlino: options.frameworkVersion ?? '1.0.0',
     cordis: options.cordisVersion,
@@ -63,7 +99,6 @@ export async function loadDeployment(options: {
     target: options.target
   })
   if (options.verifyLock) {
-    const lock = await loadLock(options.lockPath ?? join(options.root, 'config', 'extensions.lock.yaml'))
     const lockedById = new Map(lock.extensions.map((entry) => [entry.id, entry]))
     const resolvedIds = new Set(resolution.order.map((entry) => entry.id))
     for (const resolved of resolution.order) {

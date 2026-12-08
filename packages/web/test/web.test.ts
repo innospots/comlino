@@ -113,7 +113,7 @@ describe('pactor resource loader', () => {
     const loader = new PactorResourceLoader()
     await loader.load(dir)
     await loader.registerModule({ id: 'example.module', root: moduleRoot })
-    expect(loader.listModules()).toEqual([{ id: 'example.module', pages: 1 }])
+    expect(loader.listModules()).toEqual([{ id: 'example.module', version: '0.0.0', pages: 1 }])
     expect(loader.page('module.home')).toBeTruthy()
     expect(loader.sitemapEntries()).toEqual(expect.arrayContaining([{ id: 'module.home', path: '/module', title: 'Module', resource: undefined }]))
   })

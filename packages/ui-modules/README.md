@@ -25,7 +25,7 @@
 |---|---|---|
 | `@comlino/ui-modules` | **浏览器安全**（无 Node 内建） | `mergeModuleExtensions()` |
 | `@comlino/ui-modules/vite` | Node | `comlinoModules()` Vite 插件、`generateModulesCode()`、`readConfiguredModules()` |
-| `@comlino/ui-modules/discover` | Node | `discoverFrontendModules()`、`resolvePackageRoot()` |
+| `@comlino/ui-modules/discover` | Node | `discoverFrontendModules()` |
 | `@comlino/ui-modules/layout` | 两侧皆可 | 默认 admin 布局 DSL 文档 |
 
 根入口刻意不导出 Node 相关 API：客户端代码 `import { mergeModuleExtensions }` 不会把

@@ -466,6 +466,10 @@ export const applicationSchema = {
     "lockFile": {
       "type": "string",
       "minLength": 1
+    },
+    "extensionsRoot": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [

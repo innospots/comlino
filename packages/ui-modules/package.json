@@ -28,6 +28,7 @@
     "dist"
   ],
   "dependencies": {
+    "@comlino/core": "workspace:*",
     "@comlino/extensions": "workspace:*",
     "yaml": "^2.8.1"
   },

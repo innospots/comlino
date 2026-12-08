@@ -266,9 +266,37 @@ export function registerIdentityEndpoints(api: ApiRegistry, identity: IdentitySe
     path: '/api/auth/login',
     access: { type: 'public' },
     schema: { body: LOGIN_SCHEMA },
+    // Native mode so the session cookie can be set: the Pactor login block posts
+    // the form and then reloads, expecting the browser to carry a session. The
+    // body keeps Comlino's Result envelope shape while adding Set-Cookie.
+    responseMode: 'native',
     handler: async (request) => {
       const body = request.body as { username: string; password: string }
-      return identity.login({ ...body, ip: request.context.ip, userAgent: request.context.userAgent })
+      const result = await identity.login({
+        ...body,
+        ip: request.context.ip,
+        userAgent: request.context.userAgent
+      })
+      const maxAge = Math.max(
+        0,
+        Math.floor((new Date(result.expiresAt).getTime() - Date.now()) / 1000)
+      )
+      return {
+        statusCode: 200,
+        headers: {
+          // Same token the body returns; `httpOnly` keeps it out of reach of
+          // page scripts, `sameSite: lax` still allows top-level navigation.
+          'set-cookie': [
+            `comlino_session=${result.token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax`
+          ].join(', ')
+        },
+        body: {
+          success: true,
+          code: 'OK',
+          data: result,
+          requestId: request.requestId
+        }
+      }
     }
   })
   api.register({

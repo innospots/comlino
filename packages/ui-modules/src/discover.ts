@@ -14,7 +14,8 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
+import { resolveInstalledPackage } from '@comlino/core/installed'
 import { ArtifactStore, loadDesiredState } from '@comlino/extensions'
 
 /** One frontend module resolved for bundling. */
@@ -30,6 +31,13 @@ export interface ResolvedFrontendModule {
   clientSpecifier: string
   /** Import specifier for the module styles, when declared. */
   styleSpecifier?: string
+  /**
+   * Artifact digest when the module comes from an installed extension.
+   *
+   * The fingerprint compares digests, not just versions: repacking at the same
+   * version still changes the bytes that run.
+   */
+  digest?: string
   /** Why this module was included; useful in build reports. */
   source: 'config' | 'extension' | 'override'
 }
@@ -91,29 +99,17 @@ function readExports(packageRoot: string): Record<string, unknown> | undefined {
 /**
  * Resolve an installed package's root directory.
  *
- * `require.resolve('<pkg>/package.json')` fails with
- * `ERR_PACKAGE_PATH_NOT_EXPORTED` for any package that declares `exports`
- * without exposing `./package.json` — which is exactly how packed Pactor
- * modules look. Fall back to walking `node_modules` upward from the app root.
+ * Delegates to `@comlino/core/installed` so the web host (runtime module loading)
+ * and the build tooling share one implementation. That helper also covers
+ * packages whose `exports` map hides `./package.json` — every packed Pactor
+ * module looks like that, and a plain `require.resolve` would fail.
  */
-export function resolvePackageRoot(
-  requireFromApp: NodeRequire,
+function resolvePackageRoot(
+  requireFromApp: NodeJS.Require,
   appRoot: string,
   name: string
 ): string | undefined {
-  try {
-    return dirname(requireFromApp.resolve(`${name}/package.json`))
-  } catch {
-    // Fall through to a filesystem walk.
-  }
-  let current = resolve(appRoot)
-  for (;;) {
-    const candidate = join(current, 'node_modules', name, 'package.json')
-    if (existsSync(candidate)) return dirname(candidate)
-    const parent = dirname(current)
-    if (parent === current) return undefined
-    current = parent
-  }
+  return resolveInstalledPackage(name, { appRoot, requireFromApp })
 }
 
 /**
@@ -179,6 +175,7 @@ async function extensionModules(
           ...(readExports(packageRoot)?.['./styles.css']
             ? { styleSpecifier: `${module.package}/styles.css` }
             : {}),
+          digest: artifact.digest,
           source: 'extension'
         })
         continue
@@ -205,6 +202,7 @@ async function extensionModules(
         ...(exports['./styles.css']
           ? { styleSpecifier: join(distModule, String(exports['./styles.css']).replace(/^\.\//, '')).replace(/\\/g, '/') }
           : {}),
+        digest: artifact.digest,
         source: 'extension'
       })
     }

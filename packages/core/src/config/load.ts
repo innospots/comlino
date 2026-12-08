@@ -105,6 +105,14 @@ export interface ApplicationConfig {
   }
   extensionsFile?: string
   lockFile?: string
+  /**
+   * Immutable artifact store directory, resolved against the application root.
+   *
+   * The installer and the runtime must agree: `comlino extension install` writes
+   * to the workspace root while the app runs from `apps/<realm>`, so a monorepo
+   * points this at `../../extensions`. Defaults to `<root>/extensions`.
+   */
+  extensionsRoot?: string
 }
 
 /** Inputs for loading and validating an application configuration. */
@@ -368,6 +376,9 @@ export async function loadApplicationConfig(options: ConfigLoadOptions): Promise
     throw new ConfigError('Production cookies must be Secure')
   }
   resolveDatabasePaths(config, root, dataDir)
+  // Every path in `web` is declared relative to the application root but may
+  // point outside it (`../web/dist`, `../../config/extensions.yaml` in a
+  // monorepo), so resolve them here rather than in each consumer.
   if (config.web) {
     config.web.resourceRoot = isAbsolute(config.web.resourceRoot)
       ? config.web.resourceRoot
@@ -375,6 +386,27 @@ export async function loadApplicationConfig(options: ConfigLoadOptions): Promise
     config.web.publicRoot = isAbsolute(config.web.publicRoot)
       ? config.web.publicRoot
       : resolve(root, config.web.publicRoot)
+    if (config.web.clientRoot !== undefined) {
+      config.web.clientRoot = isAbsolute(config.web.clientRoot)
+        ? config.web.clientRoot
+        : resolve(root, config.web.clientRoot)
+    }
+  }
+  // Extension paths are declared relative to the application root but may point
+  // outside it (`../../config/extensions.yaml` in a monorepo), so they must be
+  // resolved here rather than by each consumer.
+  if (config.extensionsRoot !== undefined) {
+    config.extensionsRoot = isAbsolute(config.extensionsRoot)
+      ? config.extensionsRoot
+      : resolve(root, config.extensionsRoot)
+  }
+  if (config.extensionsFile !== undefined) {
+    config.extensionsFile = isAbsolute(config.extensionsFile)
+      ? config.extensionsFile
+      : resolve(root, config.extensionsFile)
+  }
+  if (config.lockFile !== undefined) {
+    config.lockFile = isAbsolute(config.lockFile) ? config.lockFile : resolve(root, config.lockFile)
   }
   return deepFreeze(config)
 }

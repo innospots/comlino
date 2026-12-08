@@ -210,7 +210,16 @@ export class ArtifactStore {
     return artifact
   }
 
-  /** Read and integrity-check one installed artifact. */
+  /**
+   * Read and integrity-check one installed artifact.
+   *
+   * The store keeps every installed digest under `<id>/<version>/<digest>/`, so
+   * one version can hold several artifacts: repacking with the same version
+   * produces a new digest and leaves the old one on disk. Directory order is
+   * filesystem-dependent, so selecting "the first directory" would make which
+   * bytes run nondeterministic. Without an explicit digest, pick the most
+   * recently installed artifact instead.
+   */
   async read(id: string, version: string, digest?: string): Promise<InstalledArtifact | undefined> {
     assertArtifactCoordinate(id, version, digest)
     const versionDir = resolve(this.root, id, version)
@@ -221,6 +230,7 @@ export class ArtifactStore {
       return undefined
     }
     const candidates = digest ? [digest.replace(/^sha256:/, '')] : dirs
+    const matches: InstalledArtifact[] = []
     for (const candidate of candidates) {
       const path = join(versionDir, candidate)
       if (!existsSync(path)) continue
@@ -229,18 +239,24 @@ export class ArtifactStore {
       const info = await readFile(join(path, 'artifact.json'), 'utf8').catch(() => undefined)
       const metadata = info ? (JSON.parse(info) as { installedAt?: string; source?: ArtifactSource }) : {}
       assertArtifactSource(metadata.source)
-      return {
+      matches.push({
         id,
         version,
         digest: integrity.digest,
         path,
         manifest,
         integrity,
-        installedAt: metadata.installedAt ? new Date(metadata.installedAt) : new Date(),
+        installedAt: metadata.installedAt ? new Date(metadata.installedAt) : new Date(0),
         source: metadata.source
-      }
+      })
+      // An explicit digest addresses exactly one artifact.
+      if (digest) break
     }
-    return undefined
+    if (matches.length === 0) return undefined
+    // Most recently installed wins; ties broken by digest for determinism.
+    return matches.sort(
+      (a, b) => b.installedAt.getTime() - a.installedAt.getTime() || b.digest.localeCompare(a.digest)
+    )[0]
   }
 
   /**
