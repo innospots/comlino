@@ -597,3 +597,119 @@ describe('http adapter', () => {
     await server.close()
   })
 })
+
+describe('development middleware', () => {
+  type Next = (error?: unknown) => void
+  type Handler = (request: unknown, response: unknown, next: Next) => void
+
+  /** Records every URL the middleware chain observed. */
+  function recorder(seen: string[], body = '<html>dev</html>'): Handler {
+    return (request, response, _next) => {
+      const req = request as { url?: string }
+      seen.push(req.url ?? '')
+      const res = response as { statusCode: number; setHeader(k: string, v: string): void; end(v: string): void }
+      res.statusCode = 200
+      res.setHeader('content-type', 'text/html')
+      res.end(body)
+    }
+  }
+
+  it('serves non-API paths and never shadows API routes', async () => {
+    const seen: string[] = []
+    const { api, server } = await setup(undefined, { middleware: [recorder(seen)] })
+    api.register({
+      id: 'test.ping',
+      method: 'GET',
+      path: '/api/ping',
+      access: { type: 'public' },
+      handler: () => ({ pong: true })
+    })
+    try {
+      const dev = await server.inject({ method: 'GET', url: '/workspace', headers: { accept: 'text/html' } })
+      expect(dev.statusCode).toBe(200)
+      expect(seen).toEqual(['/workspace'])
+
+      // API routes bypass the middleware entirely, both declared and unknown.
+      const ping = await server.inject({ method: 'GET', url: '/api/ping' })
+      expect(ping.json().data).toEqual({ pong: true })
+      const missing = await server.inject({ method: 'GET', url: '/api/missing' })
+      expect(missing.statusCode).toBe(404)
+      expect(seen).toEqual(['/workspace'])
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('falls through to Fastify routes when middleware calls next', async () => {
+    const seen: string[] = []
+    const passThrough: Handler = (request, _response, next) => {
+      seen.push((request as { url?: string }).url ?? '')
+      next()
+    }
+    const { api, server } = await setup(undefined, { middleware: [passThrough] })
+    api.register({
+      id: 'test.health',
+      method: 'GET',
+      path: '/api/health-check',
+      access: { type: 'public' },
+      handler: () => 'ok'
+    })
+    try {
+      expect((await server.inject({ method: 'GET', url: '/unknown', headers: { accept: 'text/html' } })).statusCode).toBe(404)
+      expect(seen).toEqual(['/unknown'])
+      expect((await server.inject({ method: 'GET', url: '/api/health-check' })).json().data).toBe('ok')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('composes multiple middleware in order until one responds', async () => {
+    const order: string[] = []
+    const first: Handler = (_request, _response, next) => {
+      order.push('first')
+      next()
+    }
+    const second: Handler = (_request, response) => {
+      order.push('second')
+      const res = response as { statusCode: number; end(v: string): void }
+      res.statusCode = 200
+      res.end('from-second')
+    }
+    const third: Handler = (_request, _response, next) => {
+      order.push('third')
+      next()
+    }
+    const { server } = await setup(undefined, { middleware: [first, second, third] })
+    try {
+      const response = await server.inject({ method: 'GET', url: '/page', headers: { accept: 'text/html' } })
+      expect(response.body).toBe('from-second')
+      // The third handler never runs because the second terminated the chain.
+      expect(order).toEqual(['first', 'second'])
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('propagates middleware errors through the unified error handler', async () => {
+    const failing: Handler = (_request, _response, next) => next(new Error('middleware exploded'))
+    const { server } = await setup(undefined, { middleware: [failing] })
+    try {
+      const response = await server.inject({ method: 'GET', url: '/page', headers: { accept: 'text/html' } })
+      expect(response.statusCode).toBe(500)
+      expect(response.body).not.toContain('middleware exploded')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('exposes the shared Node listener for HMR attachment', async () => {
+    const { server } = await setup()
+    try {
+      await server.prepare()
+      expect(server.httpServer).toBeTruthy()
+      expect(typeof server.httpServer.on).toBe('function')
+    } finally {
+      await server.close()
+    }
+  })
+})
