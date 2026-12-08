@@ -19,4 +19,5 @@ apps/extensions/
 *.tgz
 
 # Tooling scratch
+.plan.json
 .playwright-cli/

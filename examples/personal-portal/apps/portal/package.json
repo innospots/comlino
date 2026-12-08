@@ -1,15 +1,15 @@
 {
-  "name": "example-personal-portal",
+  "name": "@example/personal-portal",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Standard Comlino service project: one workspace, one process, installable modules",
+  "description": "Personal portal application: Fastify server plus the Pactor web host",
   "scripts": {
+    "setup:extension": "comlino extension install ../modules/profile/dist/example.profile-0.1.0.zip && comlino extension plan --out .plan.json && comlino extension apply .plan.json && rm -f .plan.json",
     "dev": "tsx --env-file-if-exists=../../.env src/server/dev.ts",
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "NODE_ENV=production node --env-file-if-exists=../../.env dist/server/main.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build:modules": "pnpm -w --filter profile-module build"
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@comlino/core": "link:../../../../packages/core",
@@ -37,9 +37,5 @@
     "tsx": "^4.20.0",
     "typescript": "^5.9.2",
     "vite": "^8.4.1"
-  },
-  "engines": {
-    "node": ">=22.11.0"
-  },
-  "packageManager": "pnpm@11.8.0"
+  }
 }

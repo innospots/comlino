@@ -6,6 +6,8 @@ settings:
 
 importers:
 
+  .: {}
+
   apps/modules/profile:
     dependencies:
       '@comlino/core':
