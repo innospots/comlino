@@ -1,0 +1,48 @@
+# Application shell layout.
+#
+# Pactor's `Layout` derives its direction from direct children: a `Sider` child
+# makes it horizontal, anything else vertical. Using a nested `Layout` where a
+# `Sider` belongs produces a vertical stack and the page content collapses into
+# the top-left corner. The structure below is the intended one:
+#
+#   Layout (horizontal, because it has a Sider)
+#     ├── Sider    fixed-width navigation rail, scrolls independently
+#     └── Content  takes the remaining width
+#           └── PageOutlet   renders the routed page DSL
+#
+# Menu data comes from `${data.session.menus}`, which SitemapApp derives from the
+# aggregated /api/sitemap response — there is no second menu definition here.
+dsl: '1.0'
+# Layout-level state persists across navigation (the layout stays mounted).
+state:
+  railCollapsed: false
+body:
+  type: Layout
+  props:
+    className: comlino-shell-root
+  children:
+    - type: Sider
+      props:
+        width: 220
+        collapsedWidth: 64
+        collapsible: true
+        collapsed: ${state.railCollapsed}
+      events:
+        onCollapse:
+          - action: setState
+            params:
+              railCollapsed: ${event}
+      children:
+        - type: SitemapMenu
+          props:
+            items: ${data.session.menus}
+          events:
+            onSelect:
+              - action: navigate
+                params:
+                  to: ${event}
+    - type: Content
+      props:
+        className: comlino-shell-content
+      children:
+        - type: PageOutlet

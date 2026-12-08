@@ -1,0 +1,70 @@
+# Application sitemap: the single source of truth for pages AND menus.
+#
+# `pages[]` declares ONLY application-owned pages. Module pages already come with
+# their own routes from the module's `dist-module/dsl/sitemap.yaml` (loaded as
+# `<manifest.id>:<pageId>` under `basePath`), so listing them here would create a
+# duplicate route. To put a module page in the navigation, reference its global
+# id from `menus[].pageId`.
+#
+# Visibility rules:
+#   - no `resource` + page access `public`  → visible to everyone (including anonymous)
+#   - `resource` present                    → needs that resource; anonymous never matches
+#   - page without `access`                 → authenticated only
+#   - a `page` menu also follows its target page's visibility
+#   - a `group` disappears when every child is filtered out
+
+pages:
+  # Public landing page: reachable without signing in. Keep it public so the shell
+  # has something to render before authentication — an all-private sitemap yields
+  # an empty menu and a blank screen for anonymous visitors.
+  - id: example-personal-home
+    path: /
+    title: 首页
+
+  # The login route must exist: the client guard redirects anonymous visitors
+  # here (`auth.loginPath`), and a missing page turns that redirect into a 404.
+  - id: example-personal-login
+    path: /login
+    title: 登录
+
+  # A resource-gated application page: only visible to principals holding the
+  # grant. `console.home:read` is declared by the Console preset.
+  - id: example-personal-dashboard
+    path: /dashboard
+    title: 工作台
+    resource: console.home:read
+
+menus:
+  - id: home
+    type: page
+    pageId: example-personal-home
+    title: 首页
+    icon: workspace
+    order: 1
+
+  # Login is a hidden route: reachable but not shown in the navigation. It uses
+  # the bare `login` layout because the Login block owns the whole viewport.
+  - id: login
+    type: page
+    pageId: example-personal-login
+    path: /login
+    title: 登录
+    layout: login
+    hidden: true
+
+  - id: dashboard
+    type: page
+    pageId: example-personal-dashboard
+    title: 工作台
+    icon: chart
+    order: 2
+    resource: console.home:read
+
+  # Module page: global id is `<manifest.id>:<pageId>`. The module page requires
+  # `profile.preference:read`, so this entry inherits that visibility.
+  - id: profile
+    type: page
+    pageId: 'pactor-app-profile:overview'
+    title: 个人资料
+    icon: user-round
+    order: 3

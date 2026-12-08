@@ -1,0 +1,12 @@
+{
+  "id": "pactor-app-profile",
+  "name": "profile",
+  "basePath": "/profile",
+  "yamlRoot": "src/backend/pages/yaml",
+  "clientEntry": "module/client.tsx",
+  "actions": [],
+  "publicDir": "public",
+  "target": "innospots-web-shell@2",
+  "access": { "default": "authenticated" },
+  "tailwind": { "enabled": false }
+}

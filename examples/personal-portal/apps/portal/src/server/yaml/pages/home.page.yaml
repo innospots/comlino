@@ -1,0 +1,21 @@
+dsl: '1.0'
+page:
+  id: example-personal-home
+  title: 首页
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: 欢迎
+  children:
+    - type: Card
+      props:
+        title: 个人空间
+      children:
+        - type: Text
+          props:
+            text: 这是应用的首页。左侧菜单由应用 sitemap.yaml 定义，并按当前用户权限过滤。
+    - type: Text
+      props:
+        text: 模块页面会出现在同一套菜单与布局下。

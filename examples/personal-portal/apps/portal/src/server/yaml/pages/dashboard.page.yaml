@@ -1,0 +1,18 @@
+dsl: '1.0'
+page:
+  id: example-personal-dashboard
+  title: 工作台
+access:
+  type: resource
+  resource: console.home:read
+body:
+  type: Page
+  props:
+    title: 工作台
+  children:
+    - type: Text
+      props:
+        text: 这是一个需要 console.home:read 资源的页面。
+    - type: Text
+      props:
+        text: 未持有该资源的用户不会在菜单里看到它，直接访问也会被拒绝。

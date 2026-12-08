@@ -1,0 +1,49 @@
+{
+  "name": "profile-module",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Profile module: Pactor pages and client components plus the Comlino extension that backs them",
+  "files": [
+    "dist-module",
+    "dist",
+    "extension.yaml",
+    "config",
+    "migrations"
+  ],
+  "exports": {
+    "./manifest": "./dist-module/manifest.json",
+    "./client": "./dist-module/client/index.js",
+    "./styles.css": "./dist-module/client/index.css"
+  },
+  "scripts": {
+    "build": "pnpm build:server && pnpm build:client",
+    "build:server": "tsc -p tsconfig.json",
+    "build:client": "pactor module build",
+    "pack": "pnpm build && comlino extension pack . --format zip",
+    "pack:client": "pnpm build:client && npm pack"
+  },
+  "dependencies": {
+    "@comlino/core": "link:../../../../../packages/core",
+    "@comlino/service": "link:../../../../../packages/service",
+    "cordis": "4.0.0-rc.14"
+  },
+  "devDependencies": {
+    "@comlino/cli": "link:../../../../../packages/cli",
+    "@pactor-app/cli": "^1.72.0",
+    "@pactor-app/core": "^1.72.0",
+    "@pactor-app/runtime": "^1.72.0",
+    "@pactor-app/ui": "^1.72.0",
+    "@types/node": "^20.19.0",
+    "@types/react": "^19.3.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "^5.9.2"
+  },
+  "peerDependencies": {
+    "@pactor-app/core": ">=1.55.0",
+    "@pactor-app/runtime": ">=1.55.0",
+    "@pactor-app/ui": ">=1.55.0",
+    "react": ">=18",
+    "react-dom": ">=18"
+  }
+}

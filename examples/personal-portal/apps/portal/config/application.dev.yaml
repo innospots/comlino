@@ -1,0 +1,51 @@
+schemaVersion: '1.0'
+application:
+  id: example-personal
+  name: Personal Portal
+  realm: portal
+  profile: dev
+  defaultLocale: zh-CN
+  timezone: UTC
+server:
+  host: 127.0.0.1
+  port: 8092
+  cors:
+    enabled: false
+    origins: []
+    credentials: false
+  trustedProxies: []
+database:
+  driver: sqlite
+  connection:
+    filename: ./data/application.db
+  options:
+    journalMode: WAL
+    busyTimeoutMs: 5000
+web:
+  enabled: true
+  mode: development
+  resourceRoot: ./src/server/yaml
+  publicRoot: ./public
+  hmr: true
+  modules:
+    - '@comlino/ui-portal'
+    - profile-module
+  defaultLayout: admin
+  loginPath: /login
+logging:
+  level: debug
+  format: json
+security:
+  defaultPolicy: deny
+  requireAccessDeclaration: true
+  csrf: true
+  cookie: {secure: false, httpOnly: true, sameSite: lax}
+  keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
+  authKeyRef: PORTAL_AUTH_KEY
+  masking: true
+# Extension state lives at the workspace root because `comlino extension install`
+# runs there, while this app runs from apps/portal. Declared explicitly so both
+# sides agree instead of relying on inference.
+extensionsRoot: ../extensions
+extensionsFile: ../config/extensions.yaml
+lockFile: ../config/extensions.lock.yaml

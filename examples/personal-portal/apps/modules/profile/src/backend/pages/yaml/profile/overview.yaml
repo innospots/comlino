@@ -1,0 +1,30 @@
+dsl: '1.0'
+page:
+  id: overview
+  title: 个人资料
+access:
+  type: resource
+  resource: profile.preference:read
+
+# `http` data sources take a `request` object (url/method/…), not top-level
+# `url`. The client validates the page DSL strictly, so a wrong shape fails the
+# whole page with "must NOT have additional properties".
+dataSources:
+  preferences:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/modules/pactor-app-profile/preferences
+
+body:
+  type: Page
+  props:
+    title: 个人资料
+  children:
+    - type: ProfileCard
+      props:
+        preferences: ${data.preferences}
+    - type: Text
+      props:
+        text: 此页面由模块 profile-module 提供，菜单与布局由应用统一控制。

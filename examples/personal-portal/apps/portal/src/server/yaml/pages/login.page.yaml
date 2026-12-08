@@ -1,0 +1,68 @@
+# Login page.
+#
+# Uses the Pactor `Login` block (`@pactor-app/blocks`, registered in the client
+# entry). The submit flow is pure DSL: POST /api/auth/login (the server also sets
+# the session cookie), then reload so `/api/sitemap` is re-issued for the
+# authenticated session.
+#
+# The page uses the `login` layout from sitemap.yaml — a bare PageOutlet, so the
+# block owns the whole viewport.
+dsl: '1.0'
+page:
+  id: example-personal-login
+  title: 登录
+  name: login
+  description: 登录页
+access:
+  type: public
+
+state:
+  # Inline error toggle: set on failure, cleared on retry/success.
+  loginFailed: false
+
+body:
+  type: Login
+  props:
+    layout: split
+    authVariant: card
+    brand:
+      name: Personal Portal
+      title: 个人门户登录
+      description: 使用你的账号登录，进入个人工作区。
+    title: 登录
+    subtitle: 请输入账号与密码
+    submitText: 登 录
+    errorMessage: 用户名或密码错误
+    errorVisible: ${state.loginFailed}
+  events:
+    onSubmit:
+      - action: setState
+        params:
+          loginFailed: false
+      - id: loginResult
+        action: request
+        params:
+          method: POST
+          url: /api/auth/login
+          body:
+            username: ${event.username}
+            password: ${event.password}
+      # The adapter unwraps Comlino's envelope, so a successful login yields
+      # { user, token, csrfToken, expiresAt } and a missing token means failure.
+      - action: setState
+        condition: ${actions.loginResult == null || actions.loginResult.token == null}
+        params:
+          loginFailed: true
+      - action: if
+        params:
+          condition: ${actions.loginResult != null && actions.loginResult.token != null}
+          then:
+            - action: message
+              params:
+                messageType: success
+                text: 登录成功，正在跳转…
+            # Full reload: the sitemap endpoint must be re-issued with the new
+            # session so menus and permissions are recomputed.
+            - action: app.reload
+              params:
+                to: /

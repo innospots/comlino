@@ -1,0 +1,8 @@
+packages:
+  # One dependency tree, one lockfile.
+  #   apps/portal        — the application (server + web)
+  #   apps/modules/*     — module projects developed in this repository
+  - apps/portal
+  - apps/modules/*
+allowBuilds:
+  esbuild: true

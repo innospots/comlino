@@ -1,0 +1,42 @@
+/* Application shell baseline.
+ *
+ * Pactor's Layout/Sider/Content are flex containers sized relative to their
+ * parent (`h-full`, `flex-1`). Without an explicit height chain from the document
+ * root, they collapse to content height and every page renders crammed in the
+ * top-left corner. This file establishes that chain once.
+ */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'Noto Sans SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The app root is the outermost flex container; the layout DSL fills it. */
+#root {
+  display: flex;
+  min-height: 0;
+}
+
+.comlino-loading,
+.comlino-error,
+.comlino-not-found {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100%;
+  padding: 2rem;
+  font-size: 0.875rem;
+  color: #6b7280;
+}
+
+.comlino-error {
+  color: #b91c1c;
+}
