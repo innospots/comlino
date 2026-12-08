@@ -16,6 +16,10 @@ export const applicationSchema = {
           "type": "string",
           "minLength": 1
         },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
         "realm": {
           "enum": [
             "admin",
@@ -317,6 +321,22 @@ export const applicationSchema = {
             "minLength": 1
           },
           "uniqueItems": true
+        },
+        "clientRoot": {
+          "type": "string",
+          "minLength": 1
+        },
+        "moduleAssetsPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "defaultLayout": {
+          "type": "string",
+          "minLength": 1
+        },
+        "loginPath": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

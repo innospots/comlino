@@ -14,7 +14,7 @@
 | `packages/console/test` | 注册/登录/Session、租户创建 + owner 角色、owner 转移 IAM 绑定、personal/single provision、TenantProfile、跨租户与跨 application 隔离、用户列表/停用、IAM 角色/Grant/Binding tenant 过滤与 system role 保护、导航过滤/父子解析/移除停用、设置优先级/security floor/realm 隔离/非法 scope、字典同步/租户覆盖去重、组织树、空间/项目唯一性、审计幂等、文件上传/下载/删除/大小上限 |
 | `packages/portal/test` | 默认完整兼容装配、personal/single/saas/custom profile 的组件/实体过滤、custom 显式最小默认值、personal/single 注册 provision、profile 登录不覆盖 |
 | `packages/extensions/test` | Manifest Schema/语义/路径安全/版本不一致/缺失文件、不可变制品库/幂等/篡改/未签名策略、TGZ 打包/解包/integrity、依赖顺序/可选/环/缺失、plan diff/无副作用、激活状态机/持久化/target 隔离/失败/cascade、desired+lock roundtrip |
-| `packages/web/test` | 页面/sitemap/fragment 加载、重复/非法 DSL、非法资源/sitemap path、缺失/symlink root、非法 fragment、Module 注册、bootstrap 菜单过滤、页级独立授权、404 |
+| `packages/web/test` | 页面/sitemap/fragment/menus 加载、重复/非法 DSL、非法资源/sitemap path/menu、缺失/symlink root、非法 fragment、Module 注册、Manifest V1 解析（路径穿越/绝对路径/symlink/basePath/id 不匹配）、sitemap 聚合过滤（401/403/404）、模块静态资源映射 |
 | `packages/cli/test` | create portal 应用与 applicationId、profile/service skeleton、非空目录拒绝、点分隔扩展 ID、domain skeleton、validate/pack/install/enable/plan/apply/disable/uninstall |
 | `tests/plugin-integration.test.ts` | 安装后的扩展贡献资源/导航/页面/组件，无需改应用即可注册路由；owner 自动授权；未认证拒绝 |
 | `tests/admin.test.ts` | Admin realm/preset、Console capability 裁剪、运营账号 bootstrap、运营租户/用户接口 |
@@ -31,8 +31,11 @@
 - 数据库服务只有在 ORM 初始化完成后才注册（测试/开发执行 `createSchema` 时在
   schema update 之后）；依赖组件不会在表初始化过程中查询数据库。
 - 应用启动等待组件异步 `apply` 完成，而不仅是 Cordis fiber 状态；失败时按逆序释放已启动组件。
-- HTTP 只挂载 `ApiRegistry` 中的路由；`onRoute` 拒绝未声明路由。health/docs/static
-  通过受控 system route 登记。
+- HTTP 只挂载 `ApiRegistry` 中的路由；`onRoute` 拒绝未声明路由。health/docs/static/模块 assets
+  通过受控 system route 与框架自有静态挂载登记。dev 中间件（Vite）不经过 `/api`、`/health`、
+  `/docs`、`/assets`、`/ws`，不能遮蔽已声明路由。
+- 组件 `apply` 失败会立即让 `ComlinoApplication.start()` reject（不等待依赖其服务的组件），
+  避免依赖方永久挂起。
 - `AuthorizationContext` 由 IAM 签发并带内部 brand，Repository 校验。资源不匹配、
   无 ALLOW grant、显式 DENY、绑定过期/撤销、角色/资源 inactive、租户/membership
   不匹配、授权 scope 宽于请求 scope 全部 fail closed。
@@ -42,17 +45,22 @@
 
 1. **MySQL/PostgreSQL 集成测试**：SQL 生成、迁移和适配器已实现；CI 必须连接真实
    数据库验证账号授权、连接池、collation、DDL 非事务性和备份恢复。
-2. **Pactor Module Pack 精确 descriptor**：`packages/web` 加载原生 `*.page.yaml`、
-   `sitemap.yaml`、fragments/layouts 和包内 `yaml/` 根目录。最终 Module Pack 描述符
-   必须从锁定上游 starter 提取并建立 fixtures（设计 ADR-03）。
-3. **Vite dev middleware**：`packages/web/src/vite` 是可选适配器，默认不接入生成运行时；
-   Vite 是可选 peer，生产使用静态托管。需要 G0 fixture 验证同端口 HMR/upgrade。
+2. **Pactor Module Pack descriptor**：已实现 Manifest V1 读取（`packages/web/src/pactor/module-pack.ts`）——
+   读 `dist-module/manifest.json`，页面命名空间化为 `<manifest.id>:<pageId>`，路由加 `basePath` 前缀，
+   assets 挂 `/modules/<id>/<version>/`；无 `dist-module/` 的包回退扫描 `yaml/`、`module/yaml/`。
+   已用真实产物（`pactor-apps/general-app`）验证解析，fixtures 在
+   `packages/web/test/module-pack.test.ts`。
+3. **Vite dev middleware**：`HttpServerOptions.middleware` 已支持同端口挂载（惰性加载
+   `@fastify/middie@^9`），`HttpServer.httpServer` 暴露共享 listener 供 HMR upgrade；
+   `/api`、`/health`、`/docs`、`/assets`、`/ws` 永不经过中间件。客户端构建（`virtual:comlino-modules`
+   与 `vite build` 产物契约）仍待实现，见 `docs/superpowers/specs/2026-12-08-comlino-pactor-module-integration-design.md`。
 4. **在线代码安装**：激活采用 restart 模式（设计 A07）。`apply` 更新 lock 并执行迁移；
    部署控制器随后重启应用，不通过 HTTP 安装任意代码。
 5. **可选 provider**：S3、Redis、OIDC/MFA、通知、OTel 和外部连接器不内置。
    `extensions/` 说明契约；只有出现真实消费者时才增加独立扩展。
-6. **Pactor 客户端构建**：服务端 Host 返回原生 bootstrap/pages/sitemap；生产客户端
-   构建必须生成 Module imports 并使用锁定的 Pactor/React 运行时。
+6. **Pactor 客户端构建**：服务端 Host 已输出 Pactor 原生 `SitemapResource`（`/api/sitemap`）与
+   `PageResource` 信封（`/api/pages/:id`）；生产客户端构建（生成 Module imports、`vite build`、
+   `module-manifest.json` 指纹）尚未实现。
 7. **签名信任根**：`ArtifactStore` 支持 Ed25519 签名并拒绝未知 key；部署必须提供外部
    信任根。CLI 开发安装可显式允许 unsigned。
 8. **MFA/SSO/限流/Idempotency-Key**：认证已支持密码、Session 和 API Key；其他 provider

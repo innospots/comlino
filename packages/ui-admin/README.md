@@ -76,7 +76,7 @@ PactorResourceLoader
         ↓
 WebHostService 授权
         ↓
-GET /api/runtime/pages/:id
+GET /api/pages/:id
         ↓
 JSON DSL
         ↓

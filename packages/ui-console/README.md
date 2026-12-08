@@ -104,7 +104,7 @@ PactorResourceLoader
         ↓
 WebHostService 页级授权 + Fragment 解析
         ↓
-GET /api/runtime/pages/:id
+GET /api/pages/:id
         ↓
 JSON DSL
         ↓
@@ -116,7 +116,7 @@ JSON DSL
 示例：
 
 ```http
-GET /api/runtime/pages/console.home
+GET /api/pages/console.home
 ```
 
 ```json

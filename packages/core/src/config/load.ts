@@ -59,6 +59,8 @@ export interface ApplicationConfig {
   schemaVersion: '1.0'
   application: {
     id: string
+    /** Display name used by the Pactor client brand area. */
+    name?: string
     realm: Realm
     profile: AppProfile
     defaultLocale: string
@@ -78,6 +80,14 @@ export interface ApplicationConfig {
     publicRoot: string
     hmr: boolean
     modules: string[]
+    /** Built client bundle root (production static host and SPA fallback). */
+    clientRoot?: string
+    /** URL prefix for packed-module assets; defaults to `/modules`. */
+    moduleAssetsPath?: string
+    /** Default layout name sent to the client; defaults to the first layout. */
+    defaultLayout?: string
+    /** Client login route for anonymous redirects; defaults to `/login`. */
+    loginPath?: string
   }
   logging: {
     level: 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'

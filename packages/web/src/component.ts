@@ -89,14 +89,6 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       const pageResources = options.pageResources ?? new Map(
         (snapshot?.pages ?? []).map((page) => [page.id, page.resource])
       )
-      const navigation = {
-        visible: async (allowed: ReadonlySet<string>) => {
-          const service = ctx.get('navigation') as
-            | { visible(resources: ReadonlySet<string>): Promise<unknown> }
-            | undefined
-          return service ? service.visible(allowed) : []
-        }
-      }
       const permissions = {
         effectiveResourceCodes: async (principal: Principal, scope: Scope) => {
           const service = ctx.get('iam') as
@@ -107,43 +99,40 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       }
       const host = new WebHostService({
         applicationId: config.config.application.id,
+        ...(config.config.application.name !== undefined ? { applicationName: config.config.application.name } : {}),
         loader,
         pageResources,
-        navigation,
-        permissions
+        permissions,
+        ...(config.config.web?.defaultLayout !== undefined ? { defaultLayout: config.config.web.defaultLayout } : {}),
+        ...(config.config.web?.loginPath !== undefined ? { loginPath: config.config.web.loginPath } : {})
       })
       const api = ctx.get('api') as ApiRegistry
+      // Pactor-native runtime endpoints. These are the defaults that
+      // `@pactor-app/app`'s SitemapApp calls, so the client needs no mapping.
       api.register({
-        id: 'runtime.bootstrap',
+        id: 'runtime.sitemap',
         method: 'GET',
-        path: '/api/runtime/bootstrap',
+        path: '/api/sitemap',
         access: { type: 'public' },
         responseMode: 'native',
-        handler: async (request: RouteRequest) => host.bootstrap(request.context)
+        handler: async (request: RouteRequest) => host.mergedSitemap(request.context)
       })
       api.register({
         id: 'runtime.pages.get',
         method: 'GET',
-        path: '/api/runtime/pages/:id',
+        path: '/api/pages/:id',
         access: { type: 'public' },
         responseMode: 'native',
-        handler: async (request: RouteRequest) => host.page((request.params as { id: string }).id, request.context)
+        handler: async (request: RouteRequest) =>
+          host.pageResource((request.params as { id: string }).id, request.context)
       })
       api.register({
-        id: 'runtime.sitemap',
+        id: 'runtime.fragments.get',
         method: 'GET',
-        path: '/api/runtime/sitemap',
+        path: '/api/fragments/:id',
         access: { type: 'public' },
         responseMode: 'native',
-        handler: async (request: RouteRequest) => host.sitemap(request.context)
-      })
-      api.register({
-        id: 'runtime.modules',
-        method: 'GET',
-        path: '/api/runtime/modules',
-        access: { type: 'authenticated' },
-        responseMode: 'native',
-        handler: () => host.modules()
+        handler: async (request: RouteRequest) => host.fragment((request.params as { id: string }).id)
       })
       const dispose = ctx.provide('web', host)
       return () => dispose()

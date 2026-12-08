@@ -23,7 +23,7 @@
 | **Fragment** | 可复用片段 | 页面里通过 `FragmentRef` 引用的公共组件树 |
 | **Module** | 前端功能模块 | 一个包含 Pactor 页面资源的包 |
 | **Bootstrap** | 首屏初始化数据 | 用户、权限、菜单、语言、时区、模块列表 |
-| **Runtime API** | 前端读取数据的接口 | `/api/runtime/bootstrap`、`pages/:id` 等 |
+| **Runtime API** | 前端读取数据的接口 | `/api/sitemap`、`/api/pages/:id`、`/api/fragments/:id` |
 | **Resource** | 权限资源码 | 例如 `crm.customer:list`，决定页面/菜单是否可见 |
 
 一句话：
@@ -50,7 +50,7 @@
 packages/web/src/
   pactor/loader.ts    读取和校验 YAML 资源
   host/service.ts     组装 bootstrap、页面授权、sitemap
-  component.ts        Cordis 组件，注册 /api/runtime/* 路由
+  component.ts        Cordis 组件，注册 /api/sitemap、/api/pages/:id、/api/fragments/:id 路由
   vite/index.ts       可选的 Vite middleware 适配器
   index.ts            公共入口
 ```
@@ -135,7 +135,7 @@ access:
 运行时页面路由是公共路由：
 
 ```text
-GET /api/runtime/pages/:id   access: public
+GET /api/pages/:id   access: public
 ```
 
 原因是不同页面的访问规则不一样，必须进入页面后再判断。`WebHostService.page()`
@@ -337,56 +337,95 @@ const sitemap = await host.sitemap(requestContext)
 
 ## 7. 运行时 API
 
-`webComponent` 注册以下原生路由：
+`webComponent` 注册以下原生路由。路径与形状是 `@pactor-app/app` 的 `SitemapApp`
+默认值，客户端不需要写任何映射：
 
 | 路径 | 访问策略 | 说明 |
 |---|---|---|
-| `GET /api/runtime/bootstrap` | public | 用户、权限、菜单、布局、语言、时区、模块 |
-| `GET /api/runtime/pages/:id` | public（页内授权） | 返回单页 DSL |
-| `GET /api/runtime/sitemap` | public（按权限过滤） | 按资源过滤的页面目录 |
-| `GET /api/runtime/modules` | authenticated | 已注册模块列表 |
+| `GET /api/sitemap` | public（按权限裁剪） | 聚合 sitemap：app / user / permissions / pages / menus / layouts / auth / locale |
+| `GET /api/pages/:id` | public（页级独立授权） | `PageResource` 信封，DSL 在 `schema` 下 |
+| `GET /api/fragments/:id` | public（同页级） | `FragmentResource` 信封 |
 
 这些路由使用 `responseMode: 'native'`，不套 `Result` 信封，符合 Pactor 原生协议。
 
-### 7.1 Bootstrap 示例
+**已删除**（BREAKING，v0.1 后无兼容层）：`/api/runtime/bootstrap`、
+`/api/runtime/sitemap`、`/api/runtime/pages/:id`、`/api/runtime/modules`。
+客户端需要的模块信息在构建期已固化进 bundle，运行期不再下发。
+
+### 7.1 页面 id 命名空间
+
+| 来源 | 页面 id | 对外 path |
+|---|---|---|
+| 应用 `src/server/yaml/pages/*.page.yaml` | 文件内 `page.id` 原样 | `sitemap.yaml` 的 `pages[].path`，缺省 `/<page.id>` |
+| 打包模块 `dist-module/` | `<manifest.id>:<pageId>` | `manifest.basePath + page.path` |
+| 纯 YAML 包（`@comlino/ui-*`） | 保持原 id | 同应用规则 |
+
+模块页 id 带 `:`，Fastify 的 `:id` 参数可原样匹配（已实测），无需编码。
+
+### 7.2 Sitemap 示例
 
 ```http
-GET /api/runtime/bootstrap
+GET /api/sitemap
 Authorization: Bearer <token>
 x-comlino-tenant: t1
 ```
 
 ```json
 {
-  "app": { "id": "portal" },
-  "user": { "id": "u1", "kind": "user", "anonymous": false },
+  "id": "portal",
+  "resourceType": "sitemap",
+  "version": 1,
+  "dslVersion": "1.0",
+  "app": { "id": "portal", "name": "Portal" },
+  "layout": "admin",
+  "auth": { "loginPath": "/login" },
+  "layouts": { "admin": { "dsl": "1.0", "body": { "type": "Layout" } } },
+  "pages": [
+    { "id": "console.home", "path": "/", "title": "Home", "version": 1 },
+    { "id": "pactor-app-profile:overview", "path": "/profile/overview", "title": "概览", "version": 1 }
+  ],
+  "menus": [
+    { "id": "home", "type": "page", "title": "首页", "pageId": "console.home", "path": "/" }
+  ],
+  "user": { "id": "u1", "kind": "user", "name": "Alice" },
   "permissions": ["crm.customer:list"],
-  "menus": [],
-  "layout": { "id": "default" },
-  "locale": "zh-CN",
-  "timezone": "Asia/Shanghai",
-  "modules": []
+  "locale": "zh-CN"
 }
 ```
 
-### 7.2 页面示例
+匿名请求不返回 `user` / `permissions`，且 `pages` 只保留 `access: public` 的页面。
+
+**菜单只来自应用 `sitemap.yaml`**：模块 sitemap 的 `menus` 被忽略（打包期也会 strip），
+避免"两份菜单真相"。过滤规则：条目 `resource` 需命中权限；`page` 条目跟随目标页面可见性；
+`group` 子项全被过滤则整组移除。
+
+### 7.3 页面示例
 
 ```http
-GET /api/runtime/pages/crm.customer.list
+GET /api/pages/pactor-app-profile:overview
 ```
 
 ```json
 {
-  "dsl": "1.0",
-  "page": { "id": "crm.customer.list", "title": "客户列表" },
-  "access": { "type": "resource", "resource": "crm.customer:list" },
-  "body": {
-    "type": "Page",
-    "props": { "title": "客户列表" },
-    "children": []
+  "id": "pactor-app-profile:overview",
+  "resourceType": "page",
+  "version": 1,
+  "dslVersion": "1.0",
+  "schema": {
+    "dsl": "1.0",
+    "page": { "id": "overview", "title": "概览" },
+    "body": { "type": "Page", "props": { "title": "概览" } }
   }
 }
 ```
+
+未登录访问非 public 页面返回 **401**，已登录无权限返回 **403**，未知 id 返回 **404**。
+
+### 7.4 打包模块静态资源
+
+打包模块的 `dist-module/assets/` 挂到 `/modules/<manifest.id>/<manifest.version>/`，
+只读、防目录穿越、走 `HttpServerOptions.assets`（框架自有静态挂载，不经 API registry）。
+`WebHostService.assetMounts()` 返回这些映射，`httpComponent` 自动收集。
 
 ---
 

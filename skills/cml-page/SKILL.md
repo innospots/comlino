@@ -27,9 +27,16 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
 - YAML stays server-side; never expose `server/yaml`, config or modules as static files.
 - Validate page/sitemap/fragment ids, paths, access and module targets at load.
 - Reject traversal, symlink escapes, duplicate ids/paths/resources/fragments.
-- Runtime bootstrap/pages/sitemap are public routes with internal authorization;
-  modules is authenticated.
-- Sitemap is filtered by effective resources, but page lookup must re-authorize.
+- Runtime routes are `/api/sitemap`, `/api/pages/:id`, `/api/fragments/:id` — the
+  `SitemapApp` defaults. All are public routes with internal authorization; there is no
+  separate `bootstrap` or `modules` endpoint.
+- Menus come from the application `sitemap.yaml` only. A module's sitemap contributes pages,
+  never navigation. One menu source of truth.
+- The aggregated sitemap is filtered by effective resources and page access, but
+  `/api/pages/:id` must re-authorize: menu visibility is not authorization.
+  401 = not signed in, 403 = signed in without the grant, 404 = unknown page.
+- Packed module pages are namespaced `<manifest.id>:<pageId>` with routes under
+  `manifest.basePath`; assets mount at `/modules/<id>/<version>/`.
 - Page dataSource APIs independently enforce auth/resource/tenant rules.
 - Native runtime responses are not Result envelopes.
 - Keep Pactor DSL native; do not invent a second page schema.

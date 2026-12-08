@@ -109,6 +109,18 @@ async function setup(options: { packedId?: string; start?: boolean } = {}) {
 
   const yamlRoot = join(root, 'app-yaml')
   await mkdir(join(yamlRoot, 'pages'), { recursive: true })
+  await mkdir(join(yamlRoot, 'layouts'), { recursive: true })
+  await writeFile(
+    join(yamlRoot, 'layouts', 'admin.layout.yaml'),
+    `dsl: '1.0'
+body:
+  type: Layout
+  children:
+    - type: Content
+      children:
+        - type: PageOutlet
+`
+  )
   await writeFile(
     join(yamlRoot, 'pages', 'home.page.yaml'),
     `dsl: '1.0'
@@ -194,6 +206,86 @@ describe('extension-declared frontend modules', () => {
       expect(web.assetMounts()).toEqual([
         { prefix: '/modules/pactor-app-profile/0.1.0', root: expect.stringContaining('dist-module/assets') }
       ])
+    } finally {
+      await app.stop()
+    }
+  })
+
+  it('serves the Pactor-native sitemap and page endpoints', async () => {
+    const { app } = await setup()
+    try {
+      const server = app.ctx.get('http') as {
+        inject(input: unknown): Promise<{ statusCode: number; json(): any }>
+      }
+      // Anonymous sitemap: only public pages. Module pages are private by
+      // default, so `pactor-app-profile:overview` is correctly filtered out and
+      // its menu entry disappears with it.
+      const sitemap = await server.inject({ method: 'GET', url: '/api/sitemap' })
+      expect(sitemap.statusCode).toBe(200)
+      const body = sitemap.json()
+      expect(body.resourceType).toBe('sitemap')
+      expect(body.layout).toBe('admin')
+      expect(Object.keys(body.layouts)).toEqual(['admin'])
+      expect(body.auth).toEqual({ loginPath: '/login' })
+      expect(body.user).toBeUndefined()
+      expect(body.pages).toEqual([
+        { id: 'example.home', path: '/', title: 'Home', version: 1 }
+      ])
+      // The module sitemap declares a menu; it must never be served.
+      expect(body.menus.map((menu: { id: string }) => menu.id)).toEqual(['home'])
+
+      // Module pages are private by default: anonymous direct access is 403,
+      // proving page authorization is independent from the sitemap.
+      expect((await server.inject({ method: 'GET', url: '/api/pages/pactor-app-profile:overview' })).statusCode).toBe(401)
+      expect((await server.inject({ method: 'GET', url: '/api/pages/nope' })).statusCode).toBe(404)
+
+      // After login the module page is served as a PageResource envelope.
+      const register = await server.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        payload: { username: 'module-user', password: 'correct horse battery' }
+      })
+      expect(register.statusCode).toBe(201)
+      const login = await server.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'module-user', password: 'correct horse battery' }
+      })
+      const token = login.json().data.token as string
+
+      const page = await server.inject({
+        method: 'GET',
+        url: '/api/pages/pactor-app-profile:overview',
+        headers: { authorization: `Bearer ${token}` }
+      })
+      expect(page.statusCode).toBe(200)
+      const pageBody = page.json()
+      expect(pageBody.resourceType).toBe('page')
+      expect(pageBody.dslVersion).toBe('1.0')
+      expect(pageBody.schema.page.id).toBe('overview')
+
+      // The authenticated sitemap now includes the module page and its menu.
+      const authed = await server.inject({
+        method: 'GET',
+        url: '/api/sitemap',
+        headers: { authorization: `Bearer ${token}` }
+      })
+      const authedBody = authed.json()
+      expect(authedBody.user.id).toBeTruthy()
+      expect(authedBody.pages).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'pactor-app-profile:overview', path: '/profile/overview' })
+        ])
+      )
+      expect(authedBody.menus.map((menu: { id: string }) => menu.id)).toEqual(['home', 'profile'])
+
+      // Fragment envelopes 404 for unknown ids.
+      expect((await server.inject({ method: 'GET', url: '/api/fragments/nope' })).statusCode).toBe(404)
+
+      // The legacy runtime routes are gone.
+      for (const removed of ['/api/runtime/bootstrap', '/api/runtime/sitemap', '/api/runtime/modules']) {
+        expect((await server.inject({ method: 'GET', url: removed })).statusCode).toBe(404)
+      }
     } finally {
       await app.stop()
     }

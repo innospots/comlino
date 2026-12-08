@@ -542,13 +542,12 @@ Portal 进程只装配 Portal 组件；不要在一个进程里同时启动 Admi
 `webComponent()` 提供：
 
 ```text
-GET /api/runtime/bootstrap
-GET /api/runtime/pages/:id
-GET /api/runtime/sitemap
-GET /api/runtime/modules
+GET /api/sitemap       聚合 sitemap（app/user/permissions/pages/menus/layouts/auth）
+GET /api/pages/:id     PageResource 信封（页级独立授权）
+GET /api/fragments/:id FragmentResource 信封
 ```
 
-Pactor 客户端通过 bootstrap 获得用户、权限、菜单、语言、时区、模块；
+Pactor 客户端通过 `/api/sitemap` 获得用户、权限、菜单、语言与布局；
 服务端 YAML 不会作为静态文件暴露。
 
 ### 8.3 和扩展对接

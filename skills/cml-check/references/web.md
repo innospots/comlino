@@ -5,9 +5,10 @@
 `@comlino/web` is the server-side Pactor adapter. It:
 
 - loads server-side Pactor YAML pages, sitemap, layouts and fragments;
-- builds bootstrap/page/sitemap/modules payloads;
+- parses packed Pactor modules (`dist-module/`, Manifest V1);
+- aggregates the client sitemap (`/api/sitemap`) and serves page/fragment envelopes;
 - authorizes pages independently from menu visibility;
-- registers `/api/runtime/*` routes through `@comlino/service`;
+- registers the Pactor-native runtime routes through `@comlino/service`;
 - optionally adapts Vite middleware in development.
 
 It does not contain the browser Pactor runtime or a second frontend DSL.
@@ -39,44 +40,73 @@ data come through ports.
 ## Host authorization
 
 - `WebHostService.page()` checks page existence, page access, optional page-resource
-  mapping, authentication and effective resources.
+  mapping, authentication and effective resources. Anonymous access to a non-public page is
+  **401**; an authenticated principal without the grant is **403**; unknown id is **404**.
 - You cannot use menu visibility as page authorization.
 - `pageResources` can add protection to public/unmarked pages; an explicit page
   `access.type: resource` takes precedence.
-- Sitemap entries with no `resource` are public; private pages need an explicit resource
-  or must be omitted from the public sitemap.
-- `bootstrap` returns Pactor-native app/user/permissions/menus/layout/locale/timezone/modules.
-- Missing IAM/navigation ports degrade to empty permissions/menus, not bypass.
+- Pages the caller cannot open are dropped from the aggregated sitemap entirely, so the
+  client never renders a menu entry that fails on navigation.
+- Menus come from the application `sitemap.yaml` only. Module sitemaps contribute pages,
+  never navigation: there is one menu source of truth. `group` entries are removed when all
+  children are filtered out.
+- Missing IAM port degrades to empty permissions, never to bypass.
 
 ## Runtime routes
 
+Paths and shapes are the defaults of `@pactor-app/app`'s `SitemapApp`; the client needs no
+mapping.
+
 | Route | Policy |
 |---|---|
-| `GET /api/runtime/bootstrap` | public |
-| `GET /api/runtime/pages/:id` | public route, page-level authorization |
-| `GET /api/runtime/sitemap` | public, permission-filtered |
-| `GET /api/runtime/modules` | authenticated |
+| `GET /api/sitemap` | public, permission-filtered aggregate (app/user/permissions/pages/menus/layouts/auth/locale) |
+| `GET /api/pages/:id` | public route, page-level authorization, `PageResource` envelope |
+| `GET /api/fragments/:id` | public, `FragmentResource` envelope |
+
+Removed (breaking, no compatibility layer): `/api/runtime/bootstrap`,
+`/api/runtime/sitemap`, `/api/runtime/pages/:id`, `/api/runtime/modules`. Module metadata is
+frozen into the client bundle at build time, so it is not served at runtime.
 
 These use native responses, not the Result envelope, because Pactor expects its native
-payloads.
+payloads. Page ids are namespaced `<manifest.id>:<pageId>` for packed modules; Fastify's
+`:id` parameter matches them verbatim (no encoding needed).
+
+## Packed modules (`dist-module/`)
+
+- `pactor module build` emits Manifest V1: `manifest.json`, `dsl/`, `client/`, `assets/`,
+  optional `server/`. The loader reads `dist-module/manifest.json`; packages without it fall
+  back to scanning `yaml/` and `module/yaml/`.
+- `manifest.sitemap` is relative to `dist-module/`, not to `dslRoot`.
+- Pages not listed in the module sitemap get a derived route `<basePath>/<pageId>`.
+- Module assets mount read-only at `/modules/<id>/<version>/` through
+  `HttpServerOptions.assets`, never through the API registry.
+- A declared module id must equal the packed `manifest.id`; a mismatch fails startup.
+- Extension `frontend.modules` reaches the contribution snapshot even for UI-only extensions
+  (a declaration-only source is synthesized), so installing an extension wires its frontend
+  module without editing the application config.
+- Module ids may be hyphenated (`pactor-app-profile`); do not require reverse-domain form.
 
 ## Vite
 
 - Vite is optional and lazily imported.
-- Middleware mode reuses the existing HTTP server; no second listener.
+- Middleware mode reuses the existing HTTP server; no second listener. `@fastify/middie@^9`
+  is an optional dependency imported only when `HttpServerOptions.middleware` is set; the
+  `/api`, `/health`, `/docs`, `/assets`, `/ws` prefixes always bypass it.
 - Dev host should remain loopback by default.
+- `HttpServer.httpServer` exposes the shared Node listener for HMR upgrade attachment.
 - Full same-port HMR upgrade handling is still an adapter boundary; production uses
   the Vite build + service static host.
 
 ## Review checklist
 
 - [ ] Root and every resource path reject symlinks/escape.
-- [ ] Page/sitemap DSL and resource codes are validated.
-- [ ] Page access is independent from menu/sitemap filtering.
+- [ ] Page/sitemap DSL, menu structure and resource codes are validated.
+- [ ] Page access is independent from menu/sitemap filtering (401 vs 403 vs 404).
+- [ ] Module sitemaps never contribute menus.
 - [ ] Anonymous access is denied by default for non-public pages.
 - [ ] Page fragments resolve safely and terminate.
-- [ ] Missing ports degrade to empty permissions/menus, never access.
-- [ ] Configured installed module errors fail startup.
+- [ ] Missing IAM port degrades to empty permissions, never access.
+- [ ] Configured installed module errors and id mismatches fail startup.
 - [ ] Static/YAML resources are never served through the public static root.
 - [ ] Runtime routes use native responses and correct access policies.
 - [ ] Tests cover missing/symlink roots, invalid sitemap/resources, fragments and

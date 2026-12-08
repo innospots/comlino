@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ANONYMOUS_PRINCIPAL, AuthorizationError, type RequestContext } from '@comlino/base'
+import { ANONYMOUS_PRINCIPAL, AuthenticationError, type RequestContext } from '@comlino/base'
 import { PactorResourceLoader, WebHostService, validateResourceRoot } from '@comlino/web'
 
 const dirs: string[] = []
@@ -196,20 +196,32 @@ describe('web host', () => {
       applicationId: 'app',
       loader,
       pageResources: new Map([['crm.customer.list', 'crm.customer:list']]),
-      navigation: { visible: async (resources) => [{ code: 'home', resource: 'console.home:read', allowed: resources.has('console.home:read') }] },
       permissions: { effectiveResourceCodes: async () => allowed }
     })
-    const anonymous = await host.bootstrap(context())
-    expect(anonymous.user.anonymous).toBe(true)
-    expect(anonymous.menus).toEqual([{ code: 'home', resource: 'console.home:read', allowed: false }])
-    await expect(host.page('crm.customer.list', context())).rejects.toThrow(AuthorizationError)
+    // Anonymous: only the public page survives; the resource page is dropped.
+    const anonymous = await host.mergedSitemap(context())
+    expect(anonymous.user).toBeUndefined()
+    expect(anonymous.pages.map((page) => page.id)).toEqual(['console.home'])
+    // Authorization is independent from the sitemap: anonymous access to a
+    // resource page is unauthenticated (401), not merely forbidden.
+    await expect(host.page('crm.customer.list', context())).rejects.toThrow(AuthenticationError)
+
     const user = context({ id: 'u1', kind: 'user' })
     const page = await host.page('crm.customer.list', user)
     expect(page.page.id).toBe('crm.customer.list')
     await expect(host.page('console.home', context({ id: 'u1', kind: 'user' }))).resolves.toBeTruthy()
+
+    // With the resource granted, the page and its menu entry become visible.
+    const granted = await host.mergedSitemap(user)
+    expect(granted.pages.map((entry) => entry.id)).toEqual(['console.home', 'crm.customer.list'])
+    expect(granted.user?.id).toBe('u1')
+    expect(granted.permissions).toEqual(['crm.customer:list'])
+
     allowed = new Set()
-    const sitemap = await host.sitemap(user)
-    expect(sitemap).toHaveLength(1)
+    const revoked = await host.sitemap(user)
+    expect(revoked).toHaveLength(1)
+    const revokedMerged = await host.mergedSitemap(user)
+    expect(revokedMerged.pages.map((entry) => entry.id)).toEqual(['console.home'])
   })
 
   it('returns not found for unknown pages', async () => {

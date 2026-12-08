@@ -31,7 +31,7 @@ PactorResourceLoader（服务端）
         ↓
 WebHostService 授权 / 页面过滤 / Fragment 解析
         ↓
-GET /api/runtime/pages/:id
+GET /api/pages/:id
         ↓
 JSON DSL
         ↓
@@ -195,7 +195,7 @@ frontend:
 ### 4.1 读取 bootstrap
 
 ```http
-GET /api/runtime/bootstrap
+GET /api/sitemap
 ```
 
 返回用户、权限、菜单、布局、语言、时区、模块列表。
@@ -203,7 +203,7 @@ GET /api/runtime/bootstrap
 ### 4.2 读取页面
 
 ```http
-GET /api/runtime/pages/comlino.shared.home
+GET /api/pages/comlino.shared.home
 ```
 
 返回 JSON：
@@ -495,7 +495,7 @@ frontend:
 - [ ] 需要出现在菜单时补 `sitemap.yaml` 或 `meta.path`；
 - [ ] 需要 Fragment 时放入 `yaml/fragments/`；
 - [ ] 应用 `config.web.modules` 引用包名；
-- [ ] 页面通过 `/api/runtime/pages/:id` 验证；
+- [ ] 页面通过 `/api/pages/:id` 验证；
 - [ ] 页面资源权限由 IAM/`pageResources` 校验；
 - [ ] 样式/静态资源放在应用 `public` 或 Pactor Module 构建产物；
 - [ ] 不要把服务端 YAML 放进 `public/`。
@@ -507,7 +507,7 @@ frontend:
 1. 本包只有服务端 YAML 资源，没有 React 客户端组件。
 2. `module/package.json` 只是模块标记，不是完整 Pactor Module Pack descriptor。
 3. `webComponent` 不编译 TSX，也不加载远程 JavaScript。
-4. YAML 不进入浏览器静态目录，只能通过 `/api/runtime/pages/:id` 获取。
+4. YAML 不进入浏览器静态目录，只能通过 `/api/pages/:id` 获取。
 5. 样式和静态资源目前不由本包自动托管。
 6. 页面经过服务端授权/过滤后以 JSON 返回，不是原始 YAML。
 7. 精确 Pactor Module Pack/客户端构建契约仍以锁定的上游 starter 为准。

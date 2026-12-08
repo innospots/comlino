@@ -261,7 +261,7 @@ async function collectYamlFiles(directory: string): Promise<string[]> {
  */
 export class PactorResourceLoader {
   private readonly pages = new Map<string, PactorPage>()
-  private readonly layouts = new Map<string, unknown>()
+  private readonly layoutMap = new Map<string, unknown>()
   private readonly fragments = new Map<string, unknown>()
   private readonly sitemap: SitemapEntry[] = []
   private menus: MenuEntry[] = []
@@ -313,7 +313,7 @@ export class PactorResourceLoader {
     if (!this.options.allowPagesWithoutSitemap && this.sitemap.length === 0) {
       throw new ResourceValidationError('No sitemap or pages found', absoluteRoot)
     }
-    await this.loadAuxiliary(absoluteRoot, 'layouts', this.layouts)
+    await this.loadAuxiliary(absoluteRoot, 'layouts', this.layoutMap)
     await this.loadAuxiliary(absoluteRoot, 'fragments', this.fragments)
   }
 
@@ -440,7 +440,11 @@ export class PactorResourceLoader {
         if (record.id !== undefined && (typeof record.id !== 'string' || !record.id.trim())) {
           throw new ResourceValidationError(`${name} id must be a non-empty string`, file)
         }
-        const id = (record.id as string | undefined) ?? relative(directory, file).replace(/\.ya?ml$/i, '')
+        const declared = record.id as string | undefined
+        const fileId = relative(directory, file).replace(/\.ya?ml$/i, '')
+        // Pactor layout files are conventionally `<name>.layout.yaml` while the
+        // sitemap references the layout by `<name>`.
+        const id = declared ?? (name === 'layouts' ? fileId.replace(/\.layout$/i, '') : fileId)
         if (target.has(id)) throw new ResourceValidationError(`Duplicate ${name} id: ${id}`, file)
         target.set(id, parsed)
       }
@@ -593,7 +597,12 @@ export class PactorResourceLoader {
 
   /** Find a layout by id. */
   layout(id: string): unknown {
-    return this.layouts.get(id)
+    return this.layoutMap.get(id)
+  }
+
+  /** All declared layouts keyed by name. */
+  layouts(): Record<string, unknown> {
+    return Object.fromEntries(this.layoutMap)
   }
 
   /** Find a fragment by id. */
