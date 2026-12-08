@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ComponentProps } from 'react'
 // Base packages only: the `pactor-app` meta package pulls chat/blocks/chart/graph
 // component families (and the G6 graph engine) into every build. `Login` is
 // registered explicitly below, which is the documented way to add a block.
@@ -11,6 +11,17 @@ import { resolveActiveTenant } from './tenant'
 
 /** Stable across renders: the runtime reuses it as a page-factory input. */
 const httpAdapter = createComlinoHttpAdapter()
+
+/**
+ * Component and action shapes `SitemapApp` accepts.
+ *
+ * Derived from its props rather than imported: the handler type lives in
+ * `@pactor-app/runtime`, which is a transitive dependency — naming it directly
+ * would tie this app to a package it does not declare.
+ */
+type SitemapProps = ComponentProps<typeof SitemapApp>
+type AppComponent = NonNullable<SitemapProps['components']>[string]
+type AppAction = NonNullable<SitemapProps['actions']>[string]
 
 /**
  * Portal client entry.
@@ -29,7 +40,10 @@ const httpAdapter = createComlinoHttpAdapter()
  * is provided by `SitemapApp`.
  */
 export function App() {
-  const merged = useMemo(() => mergeModuleExtensions(moduleExtensions), [])
+  const merged = useMemo(
+    () => mergeModuleExtensions<AppComponent, AppAction>(moduleExtensions),
+    []
+  )
   // Resolve the tenant once before mounting; anonymous visitors simply have none.
   const [ready, setReady] = useState(false)
 

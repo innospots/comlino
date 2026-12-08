@@ -13,20 +13,26 @@
  * used from any host and unit-tested without a DOM.
  */
 
-/** Per-module client surface. */
-export interface ModuleExtensionBundle {
+/**
+ * Per-module client surface.
+ *
+ * Value types are generic because this package must not depend on Pactor: the
+ * host knows what a component or action handler is, this layer does not. Defaults
+ * are `unknown`, which is the shape a module's untyped export really has.
+ */
+export interface ModuleExtensionBundle<TComponent = unknown, TAction = unknown> {
   /** DSL component name -> component implementation. */
-  components?: Record<string, unknown>
+  components?: Record<string, TComponent>
   /** DSL action name -> action handler. */
-  actions?: Record<string, unknown>
+  actions?: Record<string, TAction>
   /** locale -> flat `key -> text` table (module i18n). */
   messages?: Record<string, Record<string, string>>
 }
 
 /** Merged result handed to `SitemapApp`. */
-export interface MergedModuleExtensions {
-  components: Record<string, unknown>
-  actions: Record<string, unknown>
+export interface MergedModuleExtensions<TComponent = unknown, TAction = unknown> {
+  components: Record<string, TComponent>
+  actions: Record<string, TAction>
   messages: Record<string, Record<string, string>>
   /** Human-readable conflict reports, also forwarded to `onConflict`. */
   conflicts: string[]
@@ -92,24 +98,30 @@ function mergeMessages(
  * Modules are merged in the given order, so the last module wins on conflicts.
  * Deterministic ordering is the caller's responsibility (the Vite plugin sorts
  * by module id) so builds are reproducible.
+ *
+ * The output types are chosen by the caller: a module's `extensions` export is
+ * plain JavaScript with no type information at this boundary, so this layer
+ * cannot know what a component or action handler is. The host names them (for
+ * example by deriving them from its app component's props) and, in doing so,
+ * asserts the contract its own build produced.
  */
-export function mergeModuleExtensions(
+export function mergeModuleExtensions<TComponent = unknown, TAction = unknown>(
   extensions: Record<string, ModuleExtensionBundle>,
   options: MergeOptions = {}
-): MergedModuleExtensions {
+): MergedModuleExtensions<TComponent, TAction> {
   const onConflict =
     options.onConflict ?? ((message: string) => console.warn(message))
   const conflicts: string[] = []
   const entries = Object.entries(extensions)
   return {
-    components: mergeRecord(
-      entries.map(([id, bundle]) => [id, bundle.components] as [string, Record<string, unknown> | undefined]),
+    components: mergeRecord<TComponent>(
+      entries.map(([id, bundle]) => [id, bundle.components] as [string, Record<string, TComponent> | undefined]),
       'component',
       conflicts,
       onConflict
     ),
-    actions: mergeRecord(
-      entries.map(([id, bundle]) => [id, bundle.actions] as [string, Record<string, unknown> | undefined]),
+    actions: mergeRecord<TAction>(
+      entries.map(([id, bundle]) => [id, bundle.actions] as [string, Record<string, TAction> | undefined]),
       'action',
       conflicts,
       onConflict
