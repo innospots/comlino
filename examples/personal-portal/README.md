@@ -1,52 +1,82 @@
 # 个人 Portal 示例
 
-一个标准的 Comlino 服务工程：前端宿主、后端服务、可安装模块三者分离，生产环境单进程对外。
+一个标准的 Comlino 服务工程：单个应用 + 可安装模块，开发与生产都是一个进程一个端口。
 
 ## 工程结构
 
 ```text
 personal-portal/
-├── apps/web/                 # 前端宿主（Vite + Pactor Runtime）
-│   ├── src/main.tsx          # 挂载入口，引入 shell 基线样式
-│   ├── src/App.tsx           # SitemapApp + 模块注册表 + 登录区块
-│   ├── src/tenant.ts         # 解析当前租户（Comlino 按租户授权）
-│   ├── src/http-adapter.ts   # Comlino 响应包裹 + 租户头注入
-│   └── vite.config.ts        # comlinoModules() 静态装配 + /api 代理
-├── apps/server/              # 后端服务（Comlino + Fastify）
-│   ├── src/app.ts            # 应用装配：preset + 扩展 + 静态托管
-│   ├── src/yaml/             # 应用页面、布局、sitemap（菜单唯一来源）
-│   └── config/               # application.dev.yaml / .prod.yaml
-├── modules/profile/          # 业务模块：一次交付，两种制品
-│   ├── client.tsx            # 前端入口（Pactor Module）
-│   ├── server.tsx            # 后端入口（Comlino 扩展组件）
-│   ├── extension.yaml        # 扩展清单
-│   └── pactor.module.json    # 前端打包清单
-└── config/                   # 扩展期望状态与锁（工作区级）
+├── package.json                 # 工作区脚本（setup / dev / build）
+├── pnpm-workspace.yaml          # apps/portal + apps/modules/*
+├── apps/
+│   ├── portal/                  # 应用本身（一个 package.json，一套依赖）
+│   │   ├── config/              # application.{dev,prod}.yaml
+│   │   ├── data/                # SQLite 数据目录（数据库文件不入库）
+│   │   ├── public/              # 静态资源
+│   │   ├── index.html           # Vite 入口
+│   │   ├── vite.config.ts
+│   │   ├── test/                # 应用级测试
+│   │   └── src/
+│   │       ├── server/          # Fastify 进程
+│   │       │   ├── app.ts       # 装配：preset + 扩展 + 静态托管
+│   │       │   ├── dev.ts       # 开发入口（Vite 挂成 middleware）
+│   │       │   ├── main.ts      # 生产入口（托管构建产物）
+│   │       │   └── yaml/        # 页面、布局、sitemap（菜单唯一来源）
+│   │       └── web/             # 浏览器入口
+│   │           ├── main.tsx
+│   │           ├── styles.css
+│   │           └── frontend/    # App / 租户解析 / HTTP adapter
+│   ├── config/                  # 扩展期望状态与锁（入库）
+│   ├── extensions/              # 已安装制品（机器本地，不入库）
+│   └── modules/
+│       └── profile/             # 模块工程：前端 + 后端同一个工程
+│           ├── module/client.tsx    # Pactor 前端入口
+│           ├── pactor.module.json   # 前端打包清单
+│           ├── src/server.ts        # Comlino 扩展组件
+│           ├── extension.yaml       # 扩展清单
+│           ├── src/backend/pages/   # 模块页面 DSL
+│           ├── src/frontend/        # 自定义组件与样式
+│           ├── config/              # 扩展配置 schema 与默认值
+│           └── migrations/          # 三方言迁移目录
 ```
 
 ## 快速开始
 
 ```bash
+pnpm install
+
+# 首次必须执行：构建模块并安装它的扩展
+#   期望状态（apps/config）入库，制品（apps/extensions）是本机的，
+#   全新克隆若不执行这一步，启动会报 "example.profile is not installed"
+pnpm setup
+
+# 生成密钥写入 .env
 cp .env.example .env
-# 生成 base64 密钥填入：
 #   COMLINO_MASTER_KEY=$(openssl rand -base64 32)
 #   PORTAL_AUTH_KEY=$(openssl rand -base64 32)
 
-pnpm install
-pnpm build:module        # 构建模块（前端 dist-module + 后端 dist）
-pnpm dev                 # 前端 5173，后端 8092，浏览器访问 5173
+pnpm dev                    # http://127.0.0.1:8092
 ```
 
-生产单进程：
+生产：
 
 ```bash
-pnpm build               # 先 web 再 server
-pnpm start               # 8092 同时提供 API 与前端
+pnpm build                  # 模块 + 前端 + 服务端
+pnpm start                  # 8092 同时提供 API 与前端
+```
+
+测试：
+
+```bash
+pnpm --filter @example/personal-portal test
 ```
 
 ## 关键约定
 
-**菜单唯一来源**：只由 `apps/server/src/yaml/sitemap.yaml` 定义，模块不贡献菜单。
+**开发单进程**：`apps/portal/src/server/dev.ts` 把 Vite 挂到 Fastify 的同一个 listener 上，
+HMR 复用该端口。生产由 `main.ts` 托管 `dist/web`，SPA fallback 不会吞掉 `/api`。
+
+**菜单唯一来源**：只由 `apps/portal/src/server/yaml/sitemap.yaml` 定义，模块不贡献菜单。
 模块页面通过全局 id `<manifest.id>:<pageId>` 在 `menus[].pageId` 中引用。
 
 **授权按租户**：Comlino 以 tenant 为隔离边界。前端在首个请求前解析当前租户并注入
@@ -59,8 +89,8 @@ pnpm start               # 8092 同时提供 API 与前端
 
 | 制品 | 命令 | 安装方式 |
 |---|---|---|
-| 前端模块 | `pnpm pack:module` → tgz | `pnpm add` |
-| 后端扩展 | `pnpm pack:extension` → zip | `comlino extension install` |
+| 前端模块 | `pnpm --filter profile-module run pack:client` → tgz | `pnpm add` |
+| 后端扩展 | `pnpm --filter profile-module run pack` → zip | `comlino extension install` |
 
 ## 业务接口
 
