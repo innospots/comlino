@@ -13,6 +13,10 @@ export function registerInviteMemberEndpoint(api: ApiRegistry, tenants: TenantSe
     access: { type: 'resource', resource: 'tenant.membership:invite', scope: 'tenant' },
     successStatus: 201,
     schema: { body: INVITATION_CREATE_SCHEMA },
+    // The inviter must receive the token: it is the only way to deliver the
+    // invitation, and it is returned exactly once. Everything else in the
+    // response is still subject to the normal secret-name filtering.
+    exposeSecretFields: ['token'],
     handler: async (request) => {
       const tenantId = assertTenant(request.context, (request.params as { id: string }).id)
       const body = request.body as { identity: string; roleTemplateRef?: string }

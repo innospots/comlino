@@ -2,7 +2,7 @@ import { Context } from 'cordis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
 import { createOrm, DatabaseService, type Orm } from '@comlino/core/database'
-import { SettingsService, consoleEntities } from '@comlino/console'
+import { SettingRepository, SettingsService, consoleEntities } from '@comlino/console'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 
 /**
@@ -77,7 +77,7 @@ function contextFor(scope: AuthorizationContext['scope'], resource = 'system.set
 
 describe('settings scope', () => {
   it('refuses to write application-wide settings from a tenant scope', async () => {
-    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', repository: new SettingRepository(db, { applicationId: 'app', realm: 'portal' }), snapshot })
     const tenantContext = contextFor({ type: 'tenant', tenantId: 't1' })
     // A tenant administrator must not be able to change configuration that every
     // other tenant inherits.
@@ -92,7 +92,7 @@ describe('settings scope', () => {
   })
 
   it('allows tenant and user scopes inside the caller tenant', async () => {
-    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', repository: new SettingRepository(db, { applicationId: 'app', realm: 'portal' }), snapshot })
     const tenantContext = contextFor({ type: 'tenant', tenantId: 't1' })
     await expect(
       settings.set({
@@ -113,7 +113,7 @@ describe('settings scope', () => {
   })
 
   it('refuses a tenant scope that does not match the selected tenant', async () => {
-    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', repository: new SettingRepository(db, { applicationId: 'app', realm: 'portal' }), snapshot })
     const tenantContext = contextFor({ type: 'tenant', tenantId: 't1' })
     await expect(
       settings.set({
@@ -127,7 +127,7 @@ describe('settings scope', () => {
   })
 
   it('keeps the security floor: an application-only setting cannot be scoped down', async () => {
-    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', repository: new SettingRepository(db, { applicationId: 'app', realm: 'portal' }), snapshot })
     const tenantContext = contextFor({ type: 'tenant', tenantId: 't1' })
     await expect(
       settings.set({

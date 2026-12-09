@@ -25,6 +25,20 @@ export interface TenantInitializer {
   required(em: EntityManager, input: { tenantId: string; ownerUserId: string; applicationId: string }): Promise<void>
   /** Optional initializers run after commit, idempotently. */
   optional?(input: { tenantId: string; ownerUserId: string; applicationId: string }): Promise<void>
+  /**
+   * Bind a membership that just joined an existing tenant, in the same
+   * transaction as the membership itself.
+   *
+   * Without a binding the newcomer is an active member with no role, so every
+   * resource check fails and the application looks broken to them. `roleTemplateRef`
+   * comes from the invitation and is a role code inside this tenant only.
+   */
+  memberJoined?(em: EntityManager, input: {
+    tenantId: string
+    membershipId: string
+    userId: string
+    roleTemplateRef?: string
+  }): Promise<void>
   /** Move the generated owner role binding inside the transfer transaction. */
   transferOwner?(em: EntityManager, input: {
     tenantId: string
@@ -223,6 +237,14 @@ export class TenantService {
         membership.status = 'ACTIVE'
       }
       await em.flush()
+      // A membership without a role can sign in but can do nothing: the same
+      // reason invitation acceptance binds one.
+      await this.options.initializer?.memberJoined?.(em, {
+        tenantId,
+        membershipId: membership.membershipId,
+        userId
+      })
+      await em.flush()
       return { membershipId: membership.membershipId }
     })
     await this.options.onAuthorizationChanged?.()
@@ -412,6 +434,15 @@ export class TenantService {
       }
       invitation.status = 'CONSUMED'
       invitation.consumedAt = new Date()
+      await em.flush()
+      // Bind the new membership before commit: a member with no role is
+      // indistinguishable from a broken account.
+      await this.options.initializer?.memberJoined?.(em, {
+        tenantId: invitation.tenantId,
+        membershipId: membership.membershipId,
+        userId: input.userId,
+        ...(invitation.roleTemplateRef !== undefined ? { roleTemplateRef: invitation.roleTemplateRef } : {})
+      })
       await em.flush()
       return { tenantId: invitation.tenantId, membershipId: membership.membershipId }
     })

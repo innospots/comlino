@@ -4,6 +4,10 @@
  * Values resolve user > tenant > application > definition default. Security-floor
  * definitions cannot be weakened by lower scopes; secret values require the secret
  * service rather than plaintext settings.
+ *
+ * Writes are bounded by the caller's authorized scope: `app` needs a system
+ * caller, a `tenant:` write must be the caller's own tenant, and a `user:` write
+ * must target the caller.
  */
 import {
   AuthorizationError,
@@ -12,36 +16,28 @@ import {
   ValidationError,
   type AuthorizationContext
 } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot, SettingDefinition } from '@comlino/core/runtime'
 import { validateSchema } from '@comlino/service/validation'
-import { SettingEntity } from '../domain/entity/settings.entity.js'
+import type { SettingModel } from '../domain/model/setting.model.js'
+import type { SettingRepository } from '../repository/setting.repository.js'
 
-/** Resolved setting with source and secret metadata. */
-export interface SettingView {
-  key: string
-  type: string
-  labelKey: string
-  scope: string
-  value: unknown
-  source: 'user' | 'tenant' | 'application' | 'definition'
-  secret: boolean
+/** Dependencies for the settings domain. */
+export interface SettingsServiceOptions {
+  applicationId: string
+  realm: 'admin' | 'portal' | 'standalone'
+  repository: SettingRepository
+  snapshot: ContributionSnapshot
 }
+
+/** Resolved settings with source and secret metadata. */
+export type SettingView = SettingModel
 
 /**
  * Settings resolve in the order user > tenant > application > definition
  * default. Security-floor definitions cannot be weakened by lower scopes.
  */
 export class SettingsService {
-  constructor(
-    private readonly options: {
-      applicationId: string
-      realm: 'admin' | 'portal' | 'standalone'
-      db: DatabaseService
-      snapshot: ContributionSnapshot
-    }
-  ) {
-  }
+  constructor(private readonly options: SettingsServiceOptions) {}
 
   /** List declared settings definitions. */
   definitions(): ReadonlyArray<SettingDefinition> {
@@ -49,34 +45,44 @@ export class SettingsService {
   }
 
   /** Resolve settings across user/tenant/application/default scopes. */
-  async list(input: { tenantId?: string; userId?: string; locale?: string } = {}): Promise<SettingView[]> {
+  async list(input: { tenantId?: string; userId?: string; locale?: string } = {}): Promise<SettingModel[]> {
     const definitions = this.definitions()
-    const scopes = ['app', input.tenantId ? `tenant:${input.tenantId}` : undefined, input.userId ? `user:${input.userId}` : undefined].filter(
-      (scope): scope is string => !!scope
-    )
-    const rows = await this.options.db.withEntityManager((em) =>
-      em.find(SettingEntity, {
-        applicationId: this.options.applicationId,
-        realm: this.options.realm,
-        scopeKey: { $in: scopes }
-      } as never)
-    )
-    const byKey = new Map<string, SettingEntity>()
-    const rank = { app: 0, [`tenant:${input.tenantId}`]: 1, [`user:${input.userId}`]: 2 } as Record<string, number>
+    const appKey = 'app'
+    const tenantKey = input.tenantId ? `tenant:${input.tenantId}` : undefined
+    const userKey = input.userId ? `user:${input.userId}` : undefined
+    // Precedence, ascending: later entries win.
+    const precedence = [appKey, tenantKey, userKey].filter((key): key is string => key !== undefined)
+
+    const rows = await this.options.repository.findInScopes(precedence)
+    const byKey = new Map<string, (typeof rows)[number]>()
+    const rank = new Map(precedence.map((key, index) => [key, index]))
     for (const row of rows) {
       const current = byKey.get(row.key)
-      if (!current || (rank[row.scopeKey] ?? 0) >= (rank[current.scopeKey] ?? 0)) byKey.set(row.key, row)
+      // A later scope (higher index) always wins; equal rank cannot happen because
+      // the keys are distinct.
+      if (!current || (rank.get(row.scopeKey) ?? 0) >= (rank.get(current.scopeKey) ?? 0)) {
+        byKey.set(row.key, row)
+      }
     }
+
     return definitions.map((definition) => {
       const key = `${definition.namespace}.${definition.key}`
       const row = byKey.get(key)
+      const source: SettingModel['source'] =
+        row === undefined
+          ? 'definition'
+          : row.scopeKey === userKey
+            ? 'user'
+            : row.scopeKey === tenantKey
+              ? 'tenant'
+              : 'application'
       return {
         key,
         type: definition.type,
         labelKey: definition.labelKey,
-        scope: row?.scopeKey ?? 'app',
+        scope: row?.scopeKey ?? appKey,
         value: row?.valueJson ?? definition.defaultValue,
-        source: row ? (row.scopeKey === `user:${input.userId}` ? 'user' : row.scopeKey === `tenant:${input.tenantId}` ? 'tenant' : 'application') : 'definition',
+        source,
         secret: definition.secret ?? false
       }
     })
@@ -97,36 +103,73 @@ export class SettingsService {
     value: unknown
     actor: AuthorizationContext
   }): Promise<void> {
+    this.assertScopeInput(input)
+    const definition = this.definition(input.key)
+    if (!definition) {
+      throw new ValidationError(
+        [{ field: 'key', code: 'UNKNOWN', message: 'unknown setting' }],
+        CommonCodes.INVALID_ARGUMENT
+      )
+    }
+    this.assertWriteAllowed(input, definition)
+    this.assertValueType(definition, input.value)
+
+    const scopeKey =
+      input.scopeKey === 'app' ? 'app' : input.scopeKey === 'tenant' ? `tenant:${input.tenantId}` : `user:${input.userId}`
+    await this.options.repository.save({
+      scopeKey,
+      key: input.key,
+      value: input.value,
+      actorId: input.actor.principal.id
+    })
+  }
+
+  /** Shape checks that do not need the definition. */
+  private assertScopeInput(input: { scopeKey: string; tenantId?: string; userId?: string }): void {
     if (input.scopeKey !== 'app' && input.scopeKey !== 'tenant' && input.scopeKey !== 'user') {
-      throw new ValidationError([{ field: 'scope', code: 'INVALID', message: 'invalid setting scope' }], CommonCodes.INVALID_ARGUMENT)
+      throw new ValidationError(
+        [{ field: 'scope', code: 'INVALID', message: 'invalid setting scope' }],
+        CommonCodes.INVALID_ARGUMENT
+      )
     }
     if (input.scopeKey === 'tenant' && !input.tenantId) {
-      throw new ValidationError([{ field: 'tenantId', code: 'REQUIRED', message: 'tenantId is required' }], CommonCodes.INVALID_ARGUMENT)
+      throw new ValidationError(
+        [{ field: 'tenantId', code: 'REQUIRED', message: 'tenantId is required' }],
+        CommonCodes.INVALID_ARGUMENT
+      )
     }
     if (input.scopeKey === 'user' && !input.userId) {
-      throw new ValidationError([{ field: 'userId', code: 'REQUIRED', message: 'userId is required' }], CommonCodes.INVALID_ARGUMENT)
+      throw new ValidationError(
+        [{ field: 'userId', code: 'REQUIRED', message: 'userId is required' }],
+        CommonCodes.INVALID_ARGUMENT
+      )
     }
-    const definition = this.definition(input.key)
-    if (!definition) throw new ValidationError([{ field: 'key', code: 'UNKNOWN', message: 'unknown setting' }], CommonCodes.INVALID_ARGUMENT)
+  }
 
-    // Scope escalation guard. `system.setting:update` is a tenant-scoped resource,
-    // so the caller administers one tenant. Writing `app` would change the value
-    // every other tenant inherits, and a `tenant:` key must be the caller's own.
+  /**
+   * Scope escalation guard.
+   *
+   * `system.setting:update` is a tenant-scoped resource, so the caller administers
+   * one tenant. Writing `app` would change the value every other tenant inherits,
+   * a `tenant:` key must be the caller's own, and a `user:` write is only ever the
+   * caller's own preference.
+   */
+  private assertWriteAllowed(
+    input: { scopeKey: 'app' | 'tenant' | 'user'; tenantId?: string; userId?: string; actor: AuthorizationContext },
+    definition: SettingDefinition
+  ): void {
     const callerScope = input.actor.scope.type
-    const tenantId = 'tenantId' in input.actor.scope ? input.actor.scope.tenantId : undefined
+    const callerTenant = 'tenantId' in input.actor.scope ? input.actor.scope.tenantId : undefined
 
     if (input.scopeKey === 'app') {
-      // Application-wide values are a system/platform concern; a tenant-scoped
-      // grant must not reach them.
       if (callerScope !== 'system' && callerScope !== 'platform') {
         throw new AuthorizationError(undefined, { reason: 'application scope requires a system grant' })
       }
-    } else if (tenantId === undefined) {
+    } else if (callerTenant === undefined) {
       throw new AuthorizationError(undefined, { reason: 'setting write requires a tenant scope' })
-    } else if (input.scopeKey === 'tenant' && input.tenantId !== tenantId) {
+    } else if (input.scopeKey === 'tenant' && input.tenantId !== callerTenant) {
       throw new AuthorizationError(undefined, { reason: 'tenant scope must match the selected tenant' })
     } else if (input.scopeKey === 'user' && input.userId !== input.actor.principal.id) {
-      // A user-scope write is only ever the caller's own preference.
       throw new AuthorizationError(undefined, { reason: 'can only write own preferences' })
     }
 
@@ -143,55 +186,27 @@ export class SettingsService {
         CommonCodes.INVALID_ARGUMENT
       )
     }
-    const expectedType = definition.type
-    if (expectedType === 'number' && typeof input.value !== 'number') {
+  }
+
+  /** Reject a value whose runtime type does not match the declaration. */
+  private assertValueType(definition: SettingDefinition, value: unknown): void {
+    const expected = definition.type
+    if (expected === 'number' && typeof value !== 'number') {
       throw new ValidationError([{ field: 'value', code: 'TYPE', message: 'number required' }], CommonCodes.VALIDATION_FAILED)
     }
-    if (expectedType === 'boolean' && typeof input.value !== 'boolean') {
+    if (expected === 'boolean' && typeof value !== 'boolean') {
       throw new ValidationError([{ field: 'value', code: 'TYPE', message: 'boolean required' }], CommonCodes.VALIDATION_FAILED)
     }
-    if (expectedType === 'string' && typeof input.value !== 'string') {
+    if (expected === 'string' && typeof value !== 'string') {
       throw new ValidationError([{ field: 'value', code: 'TYPE', message: 'string required' }], CommonCodes.VALIDATION_FAILED)
     }
-    if (expectedType === 'json' && (input.value === undefined || typeof input.value !== 'object')) {
+    if (expected === 'json' && (value === undefined || typeof value !== 'object')) {
       throw new ValidationError([{ field: 'value', code: 'TYPE', message: 'JSON value required' }], CommonCodes.VALIDATION_FAILED)
     }
-    if (definition.validator && input.value !== undefined) {
-      const result = validateSchema(definition.validator, input.value, 'value')
+    if (definition.validator && value !== undefined) {
+      const result = validateSchema(definition.validator, value, 'value')
       if (!result.valid) throw new ValidationError(result.details ?? [], CommonCodes.VALIDATION_FAILED)
     }
-    const scopeKey =
-      input.scopeKey === 'app'
-        ? 'app'
-        : input.scopeKey === 'tenant'
-          ? `tenant:${input.tenantId}`
-          : `user:${input.userId}`
-    await this.options.db.withEntityManager(async (em) => {
-      const existing = await em.findOne(SettingEntity, {
-        applicationId: this.options.applicationId,
-        realm: this.options.realm,
-        scopeKey,
-        key: input.key
-      } as never)
-      if (existing) {
-        existing.valueJson = input.value
-        existing.version++
-        existing.updatedBy = input.actor.principal.id
-      } else {
-        em.persist(
-          em.create(SettingEntity, {
-            applicationId: this.options.applicationId,
-            realm: this.options.realm,
-            scopeKey,
-            key: input.key,
-            valueJson: input.value,
-            version: 1,
-            updatedBy: input.actor.principal.id
-          } as never)
-        )
-      }
-      await em.flush()
-    })
   }
 
   private definition(key: string): SettingDefinition | undefined {

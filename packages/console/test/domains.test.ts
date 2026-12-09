@@ -12,6 +12,7 @@ import {
   ProjectRepository,
   ProjectService,
   ResourceService,
+  SettingRepository,
   SettingsService,
   TenantProfileService,
   TenantService,
@@ -269,7 +270,7 @@ describe('console domain services', () => {
   })
 
   it('resolves settings with user > tenant > application precedence', async () => {
-    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', repository: new SettingRepository(db, { applicationId: 'app', realm: 'portal' }), snapshot })
     const actor = context()
     // Application-wide values are a system concern; a tenant actor may only write
     // its own tenant/user scopes (see settings-scope.test.ts).
@@ -295,7 +296,7 @@ describe('console domain services', () => {
     })
     expect(await settings.get('console.pagination.pageSize', { tenantId: 't1', userId: 'u1' })).toBe(50)
     expect(await settings.get('console.pagination.pageSize', { tenantId: 't1' })).toBe(40)
-    const adminSettings = new SettingsService({ applicationId: 'app', realm: 'admin', db, snapshot })
+    const adminSettings = new SettingsService({ applicationId: 'app', realm: 'admin', repository: new SettingRepository(db, { applicationId: 'app', realm: 'admin' }), snapshot })
     await adminSettings.set({
       key: 'console.pagination.pageSize',
       scopeKey: 'app',

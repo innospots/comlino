@@ -8,6 +8,7 @@
 import type { Context } from 'cordis'
 import type { ComlinoComponentDefinition, ContributionSnapshot } from '@comlino/core/runtime'
 import type { DatabaseService } from '@comlino/core/database'
+import type { ConfigService } from '@comlino/core/config'
 import type { SecurityService } from '@comlino/core/security'
 import type { StorageService } from '@comlino/core/storage'
 import { ApiRegistry } from '@comlino/service'
@@ -26,6 +27,7 @@ import { ProjectService } from './project/service/project.service.js'
 import { ProjectRepository } from './project/repository/project.repository.js'
 import { ResourceService } from './resource/service/resource.service.js'
 import { SettingsService } from './settings/service/settings.service.js'
+import { SettingRepository } from './settings/repository/setting.repository.js'
 import { TenantService, type TenantInitializer } from './tenant/service/tenant.service.js'
 import type { TenantType } from './tenant/domain/entity/index.js'
 import { TenantProfileService } from './tenant/service/tenant-profile.service.js'
@@ -190,11 +192,21 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
     {
       id: 'console.identity',
       provides: ['identity'],
-      inject: ['database', 'security', 'audit', 'tenants', 'iam', 'api', ...(capabilities.tenantProfile ? ['tenantProfiles'] : [])],
+      inject: [
+        'config',
+        'database',
+        'security',
+        'audit',
+        'tenants',
+        'iam',
+        'api',
+        ...(capabilities.tenantProfile ? ['tenantProfiles'] : [])
+      ],
       apply(ctx) {
         const audit = ctx.get('audit') as AuditService
         const security = ctx.get('security') as SecurityService
         const tenants = ctx.get('tenants') as TenantService
+        const config = ctx.get('config') as ConfigService
         const identity = new IdentityService(
           {
             applicationId: options.applicationId,
@@ -245,7 +257,12 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
           // `/api/auth/me` reports the caller's effective resources from the same
           // authorization engine every request uses, so a client never has to
           // guess its grants from menu visibility.
-          iam: ctx.get('iam') as IamService
+          iam: ctx.get('iam') as IamService,
+          // The scope-switch route proves membership and the
+          // workspace/project chain before rewriting the selection cookies.
+          tenants,
+          db: getDb(ctx),
+          cookie: cookieOptions(config)
         })
         return ctx.provide('identity', identity)
       }
@@ -306,7 +323,10 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
         const settings = new SettingsService({
           applicationId: options.applicationId,
           realm: options.realm,
-          db: getDb(ctx),
+          repository: new SettingRepository(getDb(ctx), {
+            applicationId: options.applicationId,
+            realm: options.realm
+          }),
           snapshot: getSnapshot(ctx, options.snapshot)
         })
         registerSettingsEndpoints(getApi(ctx), settings)
@@ -354,4 +374,15 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
   if (capabilities.workspace) components.push(workspaceComponent)
   if (capabilities.project) components.push(projectComponent)
   return components
+}
+
+/**
+ * Cookie policy for the selected-scope cookies.
+ *
+ * Mirrors `security.cookie` so a scope cookie is exactly as protected as the
+ * session cookie: `Secure` in production, the same `SameSite`.
+ */
+function cookieOptions(config: ConfigService): { secure: boolean; sameSite: 'lax' | 'strict' | 'none' } {
+  const cookie = config.config.security?.cookie
+  return { secure: cookie?.secure ?? false, sameSite: cookie?.sameSite ?? 'lax' }
 }

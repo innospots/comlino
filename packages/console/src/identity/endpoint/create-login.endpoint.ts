@@ -1,9 +1,21 @@
 import type { ApiRegistry } from '@comlino/service'
+import { scopeCookies, sessionCookies, type CookiePolicy } from '@comlino/service/context'
 import type { IdentityService } from '../service/identity.service.js'
 import { LOGIN_SCHEMA } from '../domain/request/identity.schema.js'
 
-/** One route: `identity.auth.login`. Domain rules live in the service; this only maps transport. */
-export function registerCreateLoginEndpoint(api: ApiRegistry, identity: IdentityService): void {
+/**
+ * One route: `identity.auth.login`. Domain rules live in the service; this only
+ * maps transport.
+ *
+ * The cookie attributes come from `security.cookie`, so a production deployment
+ * that requires `Secure` and `SameSite=Strict` actually gets it: these used to be
+ * hard-coded to `SameSite=Lax` without `Secure`.
+ */
+export function registerCreateLoginEndpoint(
+  api: ApiRegistry,
+  identity: IdentityService,
+  cookiePolicy: CookiePolicy = {}
+): void {
   api.register({
     id: 'identity.auth.login',
     method: 'POST',
@@ -28,15 +40,18 @@ export function registerCreateLoginEndpoint(api: ApiRegistry, identity: Identity
       return {
         statusCode: 200,
         headers: {
-          // Two cookies on purpose:
+          // Cookies on purpose:
           // - the session token stays `httpOnly` so page scripts cannot read it;
           // - the CSRF token is deliberately readable by the page, because the
           //   client must echo it in `x-comlino-csrf` (double submit). A
-          //   cross-site attacker can send the cookie but cannot read it.
+          //   cross-site attacker can send the cookie but cannot read it;
+          // - the selected scope is cleared, because it belonged to whoever was
+          //   signed in before. A shared browser would otherwise hand the new
+          //   user the *previous* user's tenant/workspace/project selection.
           'set-cookie': [
-            `comlino_session=${result.token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax`,
-            `comlino_csrf=${result.csrfToken}; Path=/; Max-Age=${maxAge}; SameSite=Lax`
-          ].join(', ')
+            ...sessionCookies({ token: result.token, csrfToken: result.csrfToken, maxAge }, cookiePolicy),
+            ...scopeCookies({ type: 'system' }, { ...cookiePolicy, maxAge: 0 })
+          ]
         },
         body: {
           success: true,

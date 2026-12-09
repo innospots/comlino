@@ -87,9 +87,18 @@ describe('CSRF protection for cookie-authenticated writes', () => {
       const session = cookie('comlino_session', login.headers['set-cookie'])
       const csrfToken = cookie('comlino_csrf', login.headers['set-cookie'])
       expect(session).toBeTruthy()
+      // One `set-cookie` entry per cookie: folding them into one comma-separated
+      // value is not legal and a browser would keep one only. Login also clears
+      // any inherited scope cookies, so the count is not exactly two.
+      const setCookie = login.headers['set-cookie']
+      const entries = Array.isArray(setCookie) ? setCookie : [setCookie]
+      expect(entries.length).toBeGreaterThanOrEqual(2)
+      expect(entries.filter((entry) => /^comlino_session=/.test(entry!))).toHaveLength(1)
+      expect(entries.filter((entry) => /^comlino_csrf=/.test(entry!))).toHaveLength(1)
       // The CSRF cookie must be readable by page scripts, the session must not.
-      expect(login.headers['set-cookie']).toEqual(expect.stringContaining('comlino_csrf='))
-      expect(String(login.headers['set-cookie'])).not.toMatch(/comlino_csrf=[^;]*; HttpOnly/)
+      expect(setCookie).toEqual(expect.arrayContaining([expect.stringContaining('comlino_csrf=')]))
+      expect(String(setCookie)).not.toMatch(/comlino_csrf=[^;]*; HttpOnly/)
+      expect(String(setCookie)).toMatch(/comlino_session=[^;]*; Path=\/; Max-Age=\d+; HttpOnly/)
 
       const sessionCookie = `comlino_session=${session}`
 

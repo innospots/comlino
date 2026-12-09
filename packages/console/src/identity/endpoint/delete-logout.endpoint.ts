@@ -1,9 +1,24 @@
 import type { ApiRegistry } from '@comlino/service'
+import {
+  CSRF_COOKIE,
+  SESSION_COOKIE,
+  clearedCookies,
+  scopeCookies,
+  type CookiePolicy
+} from '@comlino/service/context'
 import type { IdentityService } from '../service/identity.service.js'
 import { sessionTokenOf } from '../../shared/request-context.js'
 
-/** One route: `identity.auth.logout`. Domain rules live in the service; this only maps transport. */
-export function registerDeleteLogoutEndpoint(api: ApiRegistry, identity: IdentityService): void {
+/**
+ * One route: `identity.auth.logout`. Domain rules live in the service; this only
+ * maps transport. The clearing cookies carry the same policy as the originals, or
+ * a `Secure`/`SameSite` mismatch would leave the browser holding the value.
+ */
+export function registerDeleteLogoutEndpoint(
+  api: ApiRegistry,
+  identity: IdentityService,
+  cookiePolicy: CookiePolicy = {}
+): void {
   api.register({
     id: 'identity.auth.logout',
     method: 'POST',
@@ -16,10 +31,16 @@ export function registerDeleteLogoutEndpoint(api: ApiRegistry, identity: Identit
     handler: async (request) => {
       const token = sessionTokenOf(request.headers)
       if (token) await identity.logout(token)
-      const cleared = 'Path=/; Max-Age=0; SameSite=Lax'
       return {
         statusCode: 200,
-        headers: { 'set-cookie': [`comlino_session=; ${cleared}`, `comlino_csrf=; ${cleared}`].join(', ') },
+        headers: {
+          // The selection is part of the session: leaving it behind would carry
+          // one user's tenant into the next login on the same browser.
+          'set-cookie': [
+            ...clearedCookies([SESSION_COOKIE, CSRF_COOKIE], cookiePolicy),
+            ...scopeCookies({ type: 'system' }, { ...cookiePolicy, maxAge: 0 })
+          ]
+        },
         body: { success: true, code: 'OK', data: { loggedOut: true }, requestId: request.requestId }
       }
     }

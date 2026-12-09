@@ -36,3 +36,20 @@ export const API_KEY_CREATE_SCHEMA = {
   properties: { name: { type: 'string' }, ttlMs: { type: 'integer', minimum: 1000 } },
   additionalProperties: false
 }
+
+/**
+ * Request body for switching the active scope.
+ *
+ * The tenant is required; workspace and project narrow it. Omitting a narrower id
+ * clears the corresponding cookie, so switching back up is the same call.
+ */
+export const SWITCH_SCOPE_SCHEMA = {
+  type: 'object',
+  required: ['tenantId'],
+  properties: {
+    tenantId: { type: 'string', minLength: 1 },
+    workspaceId: { type: 'string', minLength: 1 },
+    projectId: { type: 'string', minLength: 1 }
+  },
+  additionalProperties: false
+}
