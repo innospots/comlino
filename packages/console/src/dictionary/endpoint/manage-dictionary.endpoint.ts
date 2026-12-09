@@ -1,6 +1,6 @@
 import type { ApiRegistry } from '@comlino/service'
 import type { DictionaryService } from '../service/dictionary.service.js'
-import { tenantOf } from '../../shared/request-context.js'
+import { authorizationOf, tenantOf } from '../../shared/request-context.js'
 import { DICTIONARY_SCHEMA } from '../domain/request/dictionary.schema.js'
 
 /** One route: `system.dictionaries.manage`. Domain rules live in the service; this only maps transport. */
@@ -19,7 +19,7 @@ export function registerManageDictionaryEndpoint(api: ApiRegistry, dictionaries:
         namespace: params.namespace,
         code: params.code,
         items: body.items,
-        actorId: request.context.principal.id
+        actor: authorizationOf(request)
       })
       return { updated: true }
     }

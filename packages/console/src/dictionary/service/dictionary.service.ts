@@ -2,7 +2,12 @@
  * Dictionary definitions and tenant overrides.
  */
 import { randomUUID } from 'node:crypto'
-import { ConflictError, type ExecutionContext } from '@comlino/base'
+import {
+  AuthorizationError,
+  ConflictError,
+  type AuthorizationContext,
+  type ExecutionContext
+} from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { DictionaryEntity, DictionaryItemEntity } from '../domain/entity/index.js'
@@ -155,7 +160,8 @@ export class DictionaryService {
     code: string
     labelKey?: string
     items: Array<{ value: string; labelI18n: Record<string, string>; sortOrder?: number }>
-    actorId?: string
+    /** Caller identity and selected scope; the write is bounded by it. */
+    actor: AuthorizationContext
   }): Promise<{ id: string }> {
     if (!Array.isArray(input.items)) {
       throw new ConflictError(undefined, { reason: 'dictionary items must be an array' })
@@ -168,6 +174,18 @@ export class DictionaryService {
         throw new ConflictError(undefined, { reason: 'dictionary labelI18n must be an object' })
       }
       values.add(item.value)
+    }
+    // `system.dictionary:manage` is tenant-scoped, so the caller administers its
+    // own tenant. Falling back to `app` would let one tenant rewrite the
+    // dictionary every other tenant reads.
+    const callerScope = input.actor.scope
+    const callerTenant = 'tenantId' in callerScope ? callerScope.tenantId : undefined
+    if (input.tenantId === undefined) {
+      if (callerScope.type !== 'system' && callerScope.type !== 'platform') {
+        throw new AuthorizationError(undefined, { reason: 'application dictionary requires a system grant' })
+      }
+    } else if (callerTenant === undefined || callerTenant !== input.tenantId) {
+      throw new AuthorizationError(undefined, { reason: 'tenant scope must match the selected tenant' })
     }
     const scopeKey = input.tenantId ? `tenant:${input.tenantId}` : 'app'
     return this.options.db.transaction(this.systemContext(), async (em) => {
@@ -186,8 +204,8 @@ export class DictionaryService {
           labelKey: input.labelKey ?? `${input.namespace}.${input.code}`,
           status: 'ACTIVE',
           system: false,
-          createdBy: input.actorId ?? 'system',
-          updatedBy: input.actorId ?? 'system'
+          createdBy: input.actor.principal.id,
+          updatedBy: input.actor.principal.id
         } as never)
         em.persist(dictionary)
       } else if (dictionary.system) {

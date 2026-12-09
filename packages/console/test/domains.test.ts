@@ -271,7 +271,13 @@ describe('console domain services', () => {
   it('resolves settings with user > tenant > application precedence', async () => {
     const settings = new SettingsService({ applicationId: 'app', realm: 'portal', db, snapshot })
     const actor = context()
-    await settings.set({ key: 'console.pagination.pageSize', scopeKey: 'app', value: 30, actor })
+    // Application-wide values are a system concern; a tenant actor may only write
+    // its own tenant/user scopes (see settings-scope.test.ts).
+    const systemActor = {
+      ...actor,
+      scope: { type: 'system' as const }
+    } as AuthorizationContext
+    await settings.set({ key: 'console.pagination.pageSize', scopeKey: 'app', value: 30, actor: systemActor })
     await settings.set({
       key: 'console.pagination.pageSize',
       scopeKey: 'tenant',
@@ -290,7 +296,12 @@ describe('console domain services', () => {
     expect(await settings.get('console.pagination.pageSize', { tenantId: 't1', userId: 'u1' })).toBe(50)
     expect(await settings.get('console.pagination.pageSize', { tenantId: 't1' })).toBe(40)
     const adminSettings = new SettingsService({ applicationId: 'app', realm: 'admin', db, snapshot })
-    await adminSettings.set({ key: 'console.pagination.pageSize', scopeKey: 'app', value: 10, actor })
+    await adminSettings.set({
+      key: 'console.pagination.pageSize',
+      scopeKey: 'app',
+      value: 10,
+      actor: systemActor
+    })
     expect(await settings.get('console.pagination.pageSize', { tenantId: 't1' })).toBe(40)
     expect(await adminSettings.get('console.pagination.pageSize')).toBe(10)
     await expect(
@@ -316,21 +327,28 @@ describe('console domain services', () => {
     const dictionaries = new DictionaryService({ applicationId: 'app', db, snapshot })
     await dictionaries.sync()
     expect((await dictionaries.list()).some((dictionary) => dictionary.code === 'record-status')).toBe(true)
+
+    const tenantActor = contextWithResource('system.dictionary:manage', 't1')
+    const systemActor = { ...contextWithResource('system.dictionary:manage', 't1'), scope: { type: 'system' as const } } as AuthorizationContext
+
     await dictionaries.setItems({
       tenantId: 't1',
       namespace: 'tenant',
       code: 'priority',
-      items: [{ value: 'HIGH', labelI18n: { 'en-US': 'High' } }]
+      items: [{ value: 'HIGH', labelI18n: { 'en-US': 'High' } }],
+      actor: tenantActor
     })
     expect((await dictionaries.list('t1')).some((dictionary) => dictionary.code === 'priority')).toBe(true)
+    // Reaching the system-dictionary check requires an application-scope writer.
     await expect(
-      dictionaries.setItems({ namespace: 'console', code: 'record-status', items: [] })
+      dictionaries.setItems({ namespace: 'console', code: 'record-status', items: [], actor: systemActor })
     ).rejects.toThrow(/system dictionary/)
     await dictionaries.setItems({
       tenantId: 't1',
       namespace: 'console',
       code: 'record-status',
-      items: [{ value: 'ACTIVE', labelI18n: { 'en-US': 'Active' } }]
+      items: [{ value: 'ACTIVE', labelI18n: { 'en-US': 'Active' } }],
+      actor: tenantActor
     })
     expect((await dictionaries.list('t1')).filter((dictionary) => dictionary.code === 'record-status')).toHaveLength(1)
   })

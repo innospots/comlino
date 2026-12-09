@@ -325,7 +325,18 @@ describe('console portal application', () => {
       const settings = app.ctx.get('settings') as {
         set(input: { key: string; scopeKey: 'app'; value: unknown; actor: AuthorizationContext }): Promise<void>
       }
-      await settings.set({ key: 'console.file.maxBytes', scopeKey: 'app', value: 1024, actor: authz })
+      // The security floor is an application-wide value, so the writer must be a
+      // system-scope caller (tenant actors are refused by the settings service).
+      await settings.set({
+        key: 'console.file.maxBytes',
+        scopeKey: 'app',
+        value: 1024,
+        actor: issueAuthorizationContext({
+          context: { ...context, scope: { type: 'system' } },
+          resource: 'system.setting:update',
+          policyVersion: '1'
+        })
+      })
       const tooLarge = await files.upload(authz, Buffer.alloc(2048), { name: 'big.bin' }).catch((error) => error)
       expect(String(tooLarge)).toMatch(/FILE_TOO_LARGE|file/i)
       const downloadAuthz = issueAuthorizationContext({ context, resource: 'cm.file:download', policyVersion: '1' })

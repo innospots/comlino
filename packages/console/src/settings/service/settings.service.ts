@@ -5,7 +5,13 @@
  * definitions cannot be weakened by lower scopes; secret values require the secret
  * service rather than plaintext settings.
  */
-import { CommonCodes, ConflictError, ValidationError, type AuthorizationContext } from '@comlino/base'
+import {
+  AuthorizationError,
+  CommonCodes,
+  ConflictError,
+  ValidationError,
+  type AuthorizationContext
+} from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot, SettingDefinition } from '@comlino/core/runtime'
 import { validateSchema } from '@comlino/service/validation'
@@ -102,6 +108,28 @@ export class SettingsService {
     }
     const definition = this.definition(input.key)
     if (!definition) throw new ValidationError([{ field: 'key', code: 'UNKNOWN', message: 'unknown setting' }], CommonCodes.INVALID_ARGUMENT)
+
+    // Scope escalation guard. `system.setting:update` is a tenant-scoped resource,
+    // so the caller administers one tenant. Writing `app` would change the value
+    // every other tenant inherits, and a `tenant:` key must be the caller's own.
+    const callerScope = input.actor.scope.type
+    const tenantId = 'tenantId' in input.actor.scope ? input.actor.scope.tenantId : undefined
+
+    if (input.scopeKey === 'app') {
+      // Application-wide values are a system/platform concern; a tenant-scoped
+      // grant must not reach them.
+      if (callerScope !== 'system' && callerScope !== 'platform') {
+        throw new AuthorizationError(undefined, { reason: 'application scope requires a system grant' })
+      }
+    } else if (tenantId === undefined) {
+      throw new AuthorizationError(undefined, { reason: 'setting write requires a tenant scope' })
+    } else if (input.scopeKey === 'tenant' && input.tenantId !== tenantId) {
+      throw new AuthorizationError(undefined, { reason: 'tenant scope must match the selected tenant' })
+    } else if (input.scopeKey === 'user' && input.userId !== input.actor.principal.id) {
+      // A user-scope write is only ever the caller's own preference.
+      throw new AuthorizationError(undefined, { reason: 'can only write own preferences' })
+    }
+
     if (definition.securityFloor && input.scopeKey !== 'app') {
       throw new ConflictError(undefined, { reason: 'security floor cannot be overridden' })
     }
