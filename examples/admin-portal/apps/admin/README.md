@@ -10,8 +10,9 @@ Admin 端的运行壳。它负责运营端的进程、身份域、菜单和 Pact
 - Admin 进程装配：`createAdminPreset()` + `loadDeployment()`。
 - Admin realm 配置：端口、共享数据库、`ADMIN_AUTH_KEY`、扩展文件路径。
 - Admin 身份域和 bootstrap super-admin。
-- shell 页面：管理台首页、管理员登录页、布局。
+- shell 页面：管理台首页、布局。
 - `sitemap.yaml`：Admin 路由和菜单，包括 platform console / operations 页面。
+  登录页本身来自 `@comlino/ui-admin`（`comlino.admin.login`），应用只在菜单里引用。
 - Pactor host：`src/web/host/App.tsx`、Admin HTTP adapter（无 tenant header）。
 - 托管构建后的前端和扩展模块静态资源。
 - app 级测试。
@@ -39,7 +40,7 @@ apps/admin/
 │   ├── dev.ts / main.ts
 │   └── yaml/
 │       ├── sitemap.yaml            # admin shell 菜单
-│       ├── pages/{home,login}.page.yaml
+│       ├── pages/home.page.yaml    # 登录页由 @comlino/ui-admin 提供
 │       └── layouts/{admin,login}.layout.yaml
 ├── src/web/
 │   ├── main.tsx
@@ -224,7 +225,12 @@ opt01 / Opt12345
 
 ## 7. 登录与身份
 
-- 登录页：`src/server/yaml/pages/login.page.yaml`，路由 `/login`。
+- 登录页：来自 `@comlino/ui-admin` 的 `comlino.admin.login`（Pactor `Login` block
+  分栏形态，左侧品牌面板 + 右侧认证卡片）。包内默认路径是 `/admin/login`，应用侧在
+  `sitemap.yaml` 里用菜单项把它的 `path` 指到 `/login`（即 `web.loginPath` 和客户端
+  guard 重定向的目标），并用只含 `PageOutlet` 的 `login` 布局避免套后台外壳。
+- 应用自己**不再**声明 `pages/login.page.yaml`：同一个 id / path 只能声明一次，
+  重复声明会让加载器启动时报 `Duplicate sitemap entry`。
 - 登录接口：`POST /api/auth/login`，返回 token/csrfToken 并设置 `comlino_session`。
 - Admin 请求不带 `x-comlino-tenant`；按 system scope 解析。
 - Admin 不共享 Portal 的用户、Token、Session 或 Auth Key。

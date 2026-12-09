@@ -1,0 +1,90 @@
+# Admin 分栏登录页（Pactor Login block，layout: split）。
+#
+# 左侧品牌面板 + 右侧认证卡片：`brandRatio` 控制分栏比例（0.2–0.8，此处 0.48
+# 让品牌区略窄于认证区），`authVariant: card` 保持常规卡片宽度，`decor` 保留
+# 品牌面板的圆斑/圆环背景装饰。要反转方向改 `brandSide: right` 即可。
+#
+# 登录请求与跳转全部由 DSL 编排，组件不内置接口调用：
+# POST /api/auth/login（服务端同时下发 session cookie）成功后整页 reload，
+# 让 /api/sitemap 以新会话重新签发菜单与权限。
+#
+# 接入前提（应用侧，缺一不可）：
+# 1. 客户端注册 `Login` 组件（`@pactor-app/blocks`，不在基础组件表内）；
+# 2. 应用 sitemap 增加指向本页的菜单项（`pageId: comlino.admin.login`），并指定
+#    裸布局（如 `layout: login`）——Pactor 路由由菜单驱动，没有菜单项进不来，
+#    后台外壳也不适合套在全屏登录页外面。包内默认路径是 `/admin/login`，应用可用
+#    菜单 `path` 改挂到 `/login`；
+# 3. 同一个 sitemap 里 `/admin/login` 这个路径只能出现一次，应用不要把本页再复制一份。
+dsl: '1.0'
+page:
+  id: comlino.admin.login
+  title: 管理员登录
+  name: login
+  description: Admin 运营端登录页，左侧品牌面板、右侧认证卡片
+access:
+  type: public
+
+state:
+  # 内联错误开关：提交前复位，请求失败时置位。
+  loginFailed: false
+
+body:
+  type: Login
+  props:
+    layout: split
+    brandSide: left
+    brandRatio: 0.48
+    authVariant: card
+    brandPanelBackground: true
+    decor: true
+    brand:
+      name: Comlino Admin
+      title: 管理台登录
+      description: 使用管理员账号登录，进入运营工作区。
+    title: 欢迎回来
+    subtitle: 请输入管理员账号与密码
+    usernameLabel: 用户名
+    usernamePlaceholder: 请输入用户名
+    passwordLabel: 密码
+    passwordPlaceholder: 请输入密码
+    submitText: 登 录
+    errorMessage: 用户名或密码错误
+    errorVisible: ${state.loginFailed}
+    forgotLink:
+      text: 忘记密码？
+    footer: '© 2026 Comlino · 仅限授权运营人员访问'
+  events:
+    onSubmit:
+      - action: setState
+        params:
+          loginFailed: false
+      - id: loginResult
+        action: request
+        params:
+          method: POST
+          url: /api/auth/login
+          body:
+            username: ${event.username}
+            password: ${event.password}
+      # 适配器解包 Comlino 信封，成功返回 { user, token, csrfToken, expiresAt }；
+      # 缺失 token 视为失败。
+      - action: setState
+        condition: ${actions.loginResult == null || actions.loginResult.token == null}
+        params:
+          loginFailed: true
+      - action: if
+        params:
+          condition: ${actions.loginResult != null && actions.loginResult.token != null}
+          then:
+            - action: message
+              params:
+                messageType: success
+                text: 登录成功，正在跳转…
+            - action: app.reload
+              params:
+                to: /
+    onForgotClick:
+      - action: message
+        params:
+          messageType: info
+          text: 请联系平台管理员重置密码。

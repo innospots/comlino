@@ -37,7 +37,11 @@ sequenceDiagram
 Bootstrap 返回 app/user/permissions/menus/layout 等 Pactor 原生契约；匿名登录入口及静态资源显式 public。菜单按 realm、scope、资源、模块、状态、feature policy 过滤，移除空分组，外链白名单；不能通过换菜单资源解除页面固有授权。页面接口直接访问同样鉴权；按钮显隐仅 UX，API 和数据层独立校验。页面授权注册由扩展贡献（不依赖修改 Pactor DSL 字段）；布局片段需检查其访问边界。缓存公共编译资源可按 digest；个性化 bootstrap/页面响应不得跨身份复用，Cache-Control private/no-store 或正确 vary；scope/权限变更主动失效。
 
 ## App 与 Package 的页面边界
-- `apps/<realm>/src/server/yaml/` 只放 shell 页面（home/login）、布局和菜单。
+- `apps/<realm>/src/server/yaml/` 放 shell 页面（home）、布局和菜单。
+- 登录页可以由应用自己声明，也可以直接用公共 UI 包提供的版本：`@comlino/ui-admin`
+  提供 `comlino.admin.login`（`Login` block 分栏形态），应用只需在 `sitemap.yaml`
+  用菜单项引用并把 `path` 指到 `/login`。两种方式**只能选一种**——sitemap 按 id 和
+  path 去重，重复声明会让加载器启动失败。
 - 业务页面放在 Pactor Module 包内：`packages/<domain>-portal` / `-admin`，通过
   extension `frontend.modules` 安装。
 - 菜单仍由 app `sitemap.yaml` 唯一提供；Pactor 路由解析依赖菜单，因此没有菜单项的

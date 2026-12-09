@@ -1,4 +1,12 @@
 pages:
+  # 分栏登录页：左侧品牌面板 + 右侧认证卡片。public 页面，匿名可访问。
+  #
+  # 包内默认路由走本包的 `/admin/*` 前缀，和 `/admin/operations` 等保持一致，也避免
+  # 和应用自己的 `/login` 抢路由：Pactor 的路由由菜单驱动，应用只需在 sitemap 里加
+  # 一条 `pageId: comlino.admin.login` 的菜单项，用菜单 `path` 把它挂到 `/login`。
+  - id: comlino.admin.login
+    path: /admin/login
+    title: 管理员登录
   - id: comlino.admin.operations
     path: /admin/operations
     title: 运营管理

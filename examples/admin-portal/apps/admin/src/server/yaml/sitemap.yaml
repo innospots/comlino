@@ -3,13 +3,15 @@
 # Business pages come from installed packages; framework console/admin pages are
 # contributed by @comlino/ui-console and @comlino/ui-admin. They need menu
 # entries here because the web host does not yet consume module navigation.
+#
+# The login page itself lives in @comlino/ui-admin (`comlino.admin.login`,
+# declared at /admin/login). The menu below re-points it at /login, which is what
+# `web.loginPath` and the client guard redirect to; the app must NOT also declare
+# its own /login page or the loader rejects the duplicate path at startup.
 pages:
   - id: example-admin-home
     path: /
     title: 管理台
-  - id: example-admin-login
-    path: /login
-    title: 管理员登录
 
 menus:
   - id: home
@@ -21,7 +23,7 @@ menus:
 
   - id: login
     type: page
-    pageId: example-admin-login
+    pageId: comlino.admin.login
     path: /login
     title: 管理员登录
     layout: login

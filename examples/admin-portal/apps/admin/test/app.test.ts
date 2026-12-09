@@ -7,6 +7,8 @@ import { PactorResourceLoader, WebHostService } from '@comlino/web'
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url))
 const yamlRoot = join(appRoot, 'src', 'server', 'yaml')
+/** Framework package the running app loads through `web.modules`. */
+const uiAdminRoot = fileURLToPath(new URL('../../../../../packages/ui-admin', import.meta.url))
 
 function context(principal: { id: string; kind: string; displayName?: string }) {
   return {
@@ -29,16 +31,45 @@ async function appResources(): Promise<PactorResourceLoader> {
   return loader
 }
 
+/** App resources plus the framework packages `web.modules` declares. */
+async function deployedResources(): Promise<PactorResourceLoader> {
+  const loader = await appResources()
+  await loader.registerModule({ id: '@comlino/ui-admin', root: uiAdminRoot })
+  return loader
+}
+
 describe('admin shell sitemap', () => {
-  it('serves only shell pages to anonymous visitors', async () => {
+  it('declares only shell pages itself', async () => {
     const loader = await appResources()
     const host = new WebHostService({ applicationId: 'example.admin-portal', loader })
-    const sitemap = await host.mergedSitemap(context(anonymous))
-    expect(sitemap.pages.map((page) => page.id)).toEqual([
-      'example-admin-home',
-      'example-admin-login'
+    // The login page belongs to @comlino/ui-admin; the app must not redeclare it
+    // or the loader rejects the duplicate path at startup.
+    expect((await host.mergedSitemap(context(anonymous))).pages.map((page) => page.id)).toEqual([
+      'example-admin-home'
     ])
+  })
+
+  it('routes the package login page to /login for anonymous visitors', async () => {
+    const loader = await deployedResources()
+    const host = new WebHostService({ applicationId: 'example.admin-portal', loader })
+    const sitemap = await host.mergedSitemap(context(anonymous))
+    // The package page keeps its own /admin/login path; the app menu is what
+    // routes it to /login, which is where `web.loginPath` sends anonymous users.
+    expect(sitemap.pages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'example-admin-home', path: '/' }),
+        expect.objectContaining({ id: 'comlino.admin.login', path: '/admin/login' })
+      ])
+    )
+    expect(sitemap.menus).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'login', pageId: 'comlino.admin.login', path: '/login' })
+      ])
+    )
     expect(sitemap.menus.map((menu) => menu.id)).toEqual(['home', 'login'])
+    // Anonymous redirects land on /login, so the target must be fetchable
+    // without a session; page authorization is independent of the sitemap.
+    await expect(host.page('comlino.admin.login', context(anonymous))).resolves.toBeTruthy()
   })
 
   it('keeps the module page out of the admin shell until the module is installed', async () => {
@@ -60,7 +91,7 @@ describe('admin sitemap source of truth', () => {
       ...(menu.pageId !== undefined ? [menu.pageId] : []),
       ...(menu.children ?? []).flatMap((child) => (child.pageId !== undefined ? [child.pageId] : []))
     ])
-    // Unnamespaced ids are either app shell pages or framework console pages
+    // Unnamespaced ids are either app shell pages or framework console/admin pages
     // contributed by @comlino/ui-console / @comlino/ui-admin.
     expect(
       referenced

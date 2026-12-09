@@ -8,6 +8,7 @@
 
 | 页面 | 资源 | 数据源 |
 |---|---|---|
+| `comlino.admin.login` | public | — |
 | `comlino.admin.operations` | `operations.tenant:list` | `/api/operations/tenants` |
 | `comlino.admin.tenants` | `operations.tenant:list` | `/api/operations/tenants` |
 | `comlino.admin.users` | `operations.user:list` | `/api/operations/users` |
@@ -18,8 +19,10 @@
 - 运营工作台用于入口导航；
 - 租户/用户/审计页包含表格、筛选和分页；
 - 不包含完整详情、删除或审批工作流。
+- 登录页是分栏形态（见下节），只做结构、校验和值上抛。
 
-页面只使用 Pactor 原生组件，不依赖自定义 React 组件。
+页面只使用 Pactor 原生组件，不依赖自定义 React 组件（`Login` 来自
+`@pactor-app/blocks`，需在客户端注册）。
 
 ## 如何使用
 
@@ -66,6 +69,53 @@ frontend:
       package: '@comlino/ui-admin'
       targets: [admin]
 ```
+
+## 登录页（分栏形态）
+
+`comlino.admin.login` 是 Admin 运营端的整页登录页，使用 Pactor `Login` block 的
+`split` 变体：左侧品牌面板（渐变背景 + 装饰，可通过 `brandPanelBackground` /
+`decor` 关闭），右侧认证卡片。分栏比例由 `brandRatio` 控制（钳制 0.2–0.8），
+`brandSide: right` 可整体镜像。
+
+登录请求和跳转全部由页面 DSL 编排，组件不内置任何接口调用：
+
+```yaml
+events:
+  onSubmit:
+    - action: request          # POST /api/auth/login，服务端同时下发 session cookie
+    - action: if               # 拿到 token 才算成功
+    - action: app.reload       # 整页 reload，让 /api/sitemap 按新会话重新签发
+```
+
+接入一个 Admin 应用需要两件事：
+
+1. 客户端注册 `Login` 组件（它在 `@pactor-app/blocks`，不在基础组件表内）：
+
+   ```tsx
+   import { SitemapApp } from '@pactor-app/app'
+   import { Login } from '@pactor-app/blocks'
+   // ...
+   <SitemapApp components={{ ...merged.components, Login }} ... />
+   ```
+
+2. 应用 `sitemap.yaml` 增加指向本页的菜单项。Pactor 路由由菜单驱动，且全屏登录页
+   不该套后台外壳，所以要指定裸布局：
+
+   ```yaml
+   menus:
+     - id: login
+       type: page
+       pageId: comlino.admin.login
+       path: /login          # 覆盖包内的 /admin/login
+       title: 管理员登录
+       layout: login         # 只含 PageOutlet 的裸布局
+       hidden: true
+   ```
+
+> 包内默认路径是 `/admin/login`（与本包其它 `/admin/*` 页面一致），所以应用如果
+> 还保留自己的 `/login` 页面也不会冲突。但**同一个 id 或同一个 path 只能声明一次**：
+> 重复会让加载器在启动时抛 `Duplicate sitemap entry`。
+> 应用侧布局文件（如只含 `PageOutlet` 的 `login.layout.yaml`）由应用自己提供。
 
 ## 页面如何到浏览器
 
