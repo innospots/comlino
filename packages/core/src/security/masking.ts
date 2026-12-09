@@ -54,7 +54,28 @@ export function maskValue(type: MaskingType, value: unknown): unknown {
   }
 }
 
-const SENSITIVE_FIELD = /^(password|passwd|pwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential|session[-_]?hash)$/i
+const SENSITIVE_FIELD =
+  /^(password|passwd|pwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential|session[-_]?hash|secret[-_]?hash|token[-_]?hash)$/i
+
+/**
+ * Objects whose contents are not addressable as named fields.
+ *
+ * A field policy names properties such as `email` or `tenantId`; it has nothing to
+ * say about a `Date`'s internal slots. Treating these as plain objects rebuilt them
+ * as `{}` (a `Date` has no enumerable own properties), which corrupted every
+ * timestamp in a resource response.
+ */
+function isOpaqueValue(value: object): boolean {
+  return (
+    value instanceof Date ||
+    value instanceof RegExp ||
+    value instanceof Map ||
+    value instanceof Set ||
+    value instanceof Error ||
+    ArrayBuffer.isView(value) ||
+    value instanceof ArrayBuffer
+  )
+}
 
 /**
  * Apply a field policy to an object or array. Policies are applied recursively;
@@ -64,18 +85,38 @@ const SENSITIVE_FIELD = /^(password|passwd|pwd|secret|token|authorization|cookie
 export function applyFieldPolicy<T>(
   value: T,
   policy: Readonly<Record<string, FieldAccess>>,
-  options: { maskTypes?: Readonly<Record<string, MaskingType>>; omitSecrets?: boolean } = {}
+  options: {
+    maskTypes?: Readonly<Record<string, MaskingType>>
+    omitSecrets?: boolean
+    /**
+     * Field names this response is *declared* to carry on purpose.
+     *
+     * Name-based secret detection exists to catch an accidentally serialized
+     * `secretHash`/`tokenHash`. A route whose job is to hand the caller a
+     * credential it just minted (an invitation token, a fresh API key) must be
+     * able to say so; otherwise the value is silently dropped and the feature
+     * cannot work at all.
+     */
+    allowSecretFields?: ReadonlyArray<string>
+  } = {}
 ): T {
   const omitSecrets = options.omitSecrets ?? true
+  const allowed = new Set(options.allowSecretFields ?? [])
   const walk = (current: unknown, path: string): unknown => {
     if (current === null || current === undefined) return current
     if (Array.isArray(current)) return current.map((item, index) => walk(item, `${path}[${index}]`))
     if (typeof current !== 'object') return current
+    // Container types whose contents are not named fields. A `Date` has no
+    // enumerable own properties, so rebuilding it key by key emitted `{}` and
+    // silently destroyed every timestamp in a resource response. Other objects
+    // (including entity instances) are still walked, because masking must apply
+    // to whatever a handler returns.
+    if (isOpaqueValue(current)) return current
     const result: Record<string, unknown> = {}
     for (const [key, child] of Object.entries(current as Record<string, unknown>)) {
       const fieldPath = path ? `${path}.${key}` : key
       const direct = policy[fieldPath] ?? policy[key]
-      const isSecret = omitSecrets && SENSITIVE_FIELD.test(key)
+      const isSecret = omitSecrets && SENSITIVE_FIELD.test(key) && !allowed.has(fieldPath) && !allowed.has(key)
       if (direct === 'omit' || isSecret) continue
       if (direct === 'mask') {
         const inferred: MaskingType = /email/i.test(key) ? 'email' : /phone|mobile/i.test(key) ? 'phone' : 'generic'

@@ -57,6 +57,8 @@ export interface HttpComponentOptions {
   auditService?: string
   docs?: HttpServerOptions['docs']
   multipart?: boolean
+  /** Per-file multipart size cap; independent of `bodyLimit` (see HttpServerOptions). */
+  multipartFileSize?: number
   static?: HttpServerOptions['static']
   /** Extra read-only asset mounts (packed module assets). */
   assets?: HttpServerOptions['assets']
@@ -156,6 +158,7 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
         audit,
         docs: options.docs,
         multipart: options.multipart,
+        multipartFileSize: options.multipartFileSize,
         static: options.static,
         assets: webAssets,
         middleware: options.middleware,

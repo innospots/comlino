@@ -91,6 +91,16 @@ export interface RouteDefinition<Q = unknown, B = unknown, P = unknown, R = unkn
   system?: boolean
   /** Success status for result mode (default 200; use 201 for creation). */
   successStatus?: number
+  /**
+   * Response fields that are secrets *by design*, such as a token the route just
+   * minted and will never return again.
+   *
+   * The response boundary omits secret-shaped names (`token`, `secretHash`, …) to
+   * catch accidental leakage. A route that deliberately hands out a credential has
+   * to name the field, otherwise the value is dropped and the feature breaks.
+   * Everything not named here is still omitted.
+   */
+  exposeSecretFields?: ReadonlyArray<string>
   /** Handler runs only after authentication, authorization and schema validation. */
   handler: (request: RouteRequest<Q, B, P>) => unknown | Promise<unknown>
 }
@@ -158,12 +168,19 @@ export class ApiRegistry {
   match(method: string, path: string): RouteMatch | undefined {
     const normalizedMethod = method.toUpperCase()
     const normalizedPath = normalizePath(path)
+    let best: { route: RouteDefinition; params: Record<string, string> } | undefined
     for (const route of this.routes.values()) {
       if (route.method !== normalizedMethod) continue
       const params = matchPath(route.path, normalizedPath)
-      if (params) return { route, params }
+      // A literal segment beats a parameter: `/api/iam/roles/options` is the
+      // options route, not `roles/:id` with id=options. Registration order must
+      // not decide this, or the same URL would resolve differently depending on
+      // which domain happened to declare its route first.
+      if (params && (best === undefined || moreSpecific(route.path, best.route.path))) {
+        best = { route, params }
+      }
     }
-    return undefined
+    return best
   }
 
   /**
@@ -184,15 +201,24 @@ export class ApiRegistry {
     const bare = path.replace(/^[a-z]+:\/\/[^/]+/i, '').split(/[?#]/)[0] || '/'
     const template = normalizePath(bare.replace(/\$\{[^}]*\}/g, ':expression'))
     const parts = template.split('/')
+    let best: RouteDefinition | undefined
+    let bestScore = -1
     for (const route of this.routes.values()) {
       if (route.method !== normalizedMethod) continue
       const pattern = route.path.split('/')
       if (pattern.length !== parts.length) continue
-      if (pattern.every((expected, index) => segmentMatches(expected, parts[index]!))) {
-        return route.access
+      const score = scoreMatch(pattern, parts)
+      if (score === undefined) continue
+      // Same precedence rule as `match()`: a page button must be gated by the
+      // contract the request will actually reach. A declared template segment is
+      // an opaque value, so the parameterized route is the right contract for it
+      // even when another route has a literal segment there.
+      if (score > bestScore) {
+        best = route
+        bestScore = score
       }
     }
-    return undefined
+    return best?.access
   }
 
   /** Freeze the registry before listen; later registrations fail. */
@@ -238,6 +264,55 @@ export class ApiRegistry {
   private assertOpen(): void {
     if (this.frozen) throw new Error('API registry is frozen; routes cannot be added after startup')
   }
+}
+
+/**
+ * Score how specifically `pattern` matches `parts`; `undefined` means no match.
+ *
+ * One point per segment where both sides agree, and one extra where a literal
+ * pattern segment matched a literal request segment. A `:expression` placeholder
+ * (a page's `${row.id}`) scores zero against a literal pattern segment but one
+ * against a parameterized one, because an opaque runtime value is what a
+ * parameter means — that keeps `accessOf('/api/x/${row.id}')` on the `:id`
+ * contract instead of a static sibling such as `/api/x/options`.
+ */
+function scoreMatch(pattern: string[], parts: string[]): number | undefined {
+  let score = 0
+  for (let index = 0; index < pattern.length; index++) {
+    const expected = pattern[index]!
+    const actual = parts[index]!
+    if (expected === actual) {
+      score += actual.startsWith(':') ? 1 : 2
+      continue
+    }
+    const expectedParam = expected.startsWith(':')
+    const actualParam = actual.startsWith(':')
+    if (!expectedParam && !actualParam) return undefined
+    // A parameter pattern segment matches anything; a literal pattern segment
+    // may only match a placeholder, and only weakly.
+    if (expectedParam) score += 1
+    else if (!actualParam) return undefined
+  }
+  return score
+}
+
+/**
+ * True when `candidate` is a strictly better match than `current`.
+ *
+ * The router (Fastify/find-my-way) prefers literal segments over parameters, so
+ * the registry must apply the same precedence; otherwise `accessOf()` could gate
+ * a button by one contract while the request reaches another. When both paths are
+ * equally specific the earlier registration wins, which keeps the result stable.
+ */
+function moreSpecific(candidate: string, current: string): boolean {
+  const left = candidate.split('/')
+  const right = current.split('/')
+  for (let index = 0; index < Math.min(left.length, right.length); index++) {
+    const leftParam = left[index]!.startsWith(':')
+    const rightParam = right[index]!.startsWith(':')
+    if (leftParam !== rightParam) return !leftParam
+  }
+  return false
 }
 
 /**

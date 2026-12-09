@@ -19,3 +19,13 @@ export {
   type ModuleExtensionBundle
 } from './extensions.js'
 export { CSRF_COOKIE, CSRF_HEADER, readCsrfToken, withCsrfHeader } from './csrf.js'
+export {
+  PROJECT_COOKIE,
+  SCOPE_ENDPOINT,
+  TENANT_COOKIE,
+  WORKSPACE_COOKIE,
+  readCookie,
+  switchScope,
+  type ScopeSelection,
+  type SwitchScopeResult
+} from './scope.js'

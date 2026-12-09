@@ -419,8 +419,9 @@ x-comlino-scope: tenant:t1
 |---|---|
 | `Authorization: Bearer ...` | 会话令牌；Console Identity 也接受 Cookie `comlino_session` |
 | `x-api-key` | API Key 认证 |
-| `x-comlino-scope` | 紧凑或 JSON scope selector，优先级最高 |
-| `x-comlino-tenant` / `x-comlino-workspace` / `x-comlino-project` | 分字段 scope selector |
+| `Cookie: comlino_tenant=...` | **浏览器默认的 scope 选择**；登录后用 `POST /api/auth/scope` 写入 |
+| `x-comlino-scope` | 紧凑或 JSON scope selector，仅用于程序化调用，优先级最高 |
+| `x-comlino-tenant` / `x-comlino-workspace` / `x-comlino-project` | 分字段 scope selector，程序化调用覆盖 cookie 时使用 |
 | `x-comlino-locale` / `Accept-Language` | 错误消息本地化 |
 | `x-comlino-timezone` | 请求时区；未提供时使用 I18n/application 时区 |
 | `x-request-id` | 客户端关联 id；只有符合严格格式才复用，否则重新生成 |
@@ -555,7 +556,30 @@ cm.file:download
 
 ## Scope selector
 
-Scope 表示“当前请求在哪个数据边界内操作”，不是权限本身：
+Scope 表示“当前请求在哪个数据边界内操作”，不是权限本身。
+
+浏览器里，选择放在 **cookie** 里，不放 URL、也不放 header：
+
+```http
+Cookie: comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1
+```
+
+这样选择属于这个浏览器会话：刷新、前进后退、`<img src>`、`fetch` 全部自动带上，链接和 referer 不会泄漏别人的选择。cookie 由唯一一个写入点产生，它会先校验再写：
+
+```http
+POST /api/auth/scope
+Content-Type: application/json
+x-comlino-csrf: <comlino_csrf>
+
+{"tenantId":"t1","workspaceId":"w1","projectId":"p1"}
+```
+
+- 需要登录（`authenticated`），校验顺序是 membership → workspace 属于该 tenant → project 属于该 workspace；
+- 不通过返回 404（而不是 403）：租户/空间是否存在不属于调用方的信息；
+- 未出现在请求体里的层级会被**清除**，从 project 切回 tenant 不会留下旧的 workspace cookie；
+- cookie 属性沿用 `security.cookie`（`Secure`、`SameSite`），与会话 cookie 同级。
+
+程序化调用（CI、服务间、测试）继续用 header，优先级高于 cookie：
 
 ```http
 x-comlino-scope: tenant:t1
@@ -573,12 +597,13 @@ x-comlino-project: p1
 
 规则：
 
-- `x-comlino-scope` 优先；没有时按 tenant/workspace/project 组合；
-- query 的 `tenantId`/`workspaceId`/`projectId` 只作为 GET/HEAD 只读 selector 的回退；写操作必须使用 header；
+- 优先级：`x-comlino-scope` → 分字段 header → cookie → 只读 query → `system`；
+- query 的 `tenantId`/`workspaceId`/`projectId` 只作为 GET/HEAD 只读 selector 的回退；写操作必须用 cookie 或 header；
 - 没有 selector 时默认 `system` scope；malformed compact/JSON selector 直接返回 `SCOPE.INVALID_SCOPE`（HTTP 400）；
-- selector 永远是不可信输入；IAM 会重新校验 membership、父子关系和 role binding；
+- selector（无论 cookie 还是 header）永远是不可信输入；IAM 会重新校验 membership、父子关系和 role binding，伪造 cookie 只会得到 403 而不是越权；
 - 资源声明的 `scope` 决定所需数据范围，例如 `tenant` 资源要求请求处于 tenant（或 platform/system 管理范围）；
-- 授权上下文中的 scope 不得比请求选择的范围更宽。
+- 授权上下文中的 scope 不得比请求选择的范围更宽；
+- 同时写多个 cookie 时必须发出多个 `set-cookie` 头，不能用逗号拼成一个（RFC 6265 不允许，浏览器只会保留一个）。
 
 ## 哪些接口忽略 Auth / Permission
 

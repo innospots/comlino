@@ -4,7 +4,19 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ArtifactStore, ExtensionInstaller } from '@comlino/extensions'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
-import { mergeModuleExtensions, CSRF_COOKIE, CSRF_HEADER, readCsrfToken, withCsrfHeader } from '@comlino/ui-modules'
+import {
+  mergeModuleExtensions,
+  CSRF_COOKIE,
+  CSRF_HEADER,
+  PROJECT_COOKIE,
+  SCOPE_ENDPOINT,
+  TENANT_COOKIE,
+  WORKSPACE_COOKIE,
+  readCookie,
+  readCsrfToken,
+  switchScope,
+  withCsrfHeader
+} from '@comlino/ui-modules'
 import { discoverFrontendModules, ModuleDiscoveryError } from '@comlino/ui-modules/discover'
 import {
   comlinoModules,
@@ -687,5 +699,64 @@ describe('CSRF client helper', () => {
     const result = withCsrfHeader(request, `${CSRF_COOKIE}=a%3Db`)
     expect(result.headers[CSRF_HEADER]).toBe('a=b')
     expect(JSON.stringify(request)).toBe(original)
+  })
+})
+
+describe('scope switching client helper', () => {
+  it('reads one named cookie without confusing a longer name', () => {
+    const header = `${TENANT_COOKIE}=t1; ${TENANT_COOKIE}_backup=x; ${PROJECT_COOKIE}=p1`
+    expect(readCookie(TENANT_COOKIE, header)).toBe('t1')
+    expect(readCookie(WORKSPACE_COOKIE, header)).toBeUndefined()
+    expect(readCookie(PROJECT_COOKIE, header)).toBe('p1')
+    expect(readCookie(TENANT_COOKIE, `${TENANT_COOKIE}=`)).toBeUndefined()
+    expect(readCookie(TENANT_COOKIE, '')).toBeUndefined()
+  })
+
+  it('posts the selection with credentials and the CSRF header', async () => {
+    let seen: { url: string; init: RequestInit } | undefined
+    const fakeFetch = (async (url: string, init: RequestInit) => {
+      seen = { url, init }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: { scope: { type: 'tenant', tenantId: 't1' } } })
+      } as unknown as Response
+    }) as unknown as typeof fetch
+
+    const result = await switchScope(
+      { tenantId: 't1' },
+      { fetch: fakeFetch, cookieHeader: `${CSRF_COOKIE}=tok` }
+    )
+
+    expect(result).toEqual({ ok: true, scope: { type: 'tenant', tenantId: 't1' } })
+    expect(seen?.url).toBe(SCOPE_ENDPOINT)
+    expect(seen?.init.method).toBe('POST')
+    // The response writes cookies, so the request must be willing to receive them.
+    expect(seen?.init.credentials).toBe('include')
+    expect(JSON.parse(String(seen?.init.body))).toEqual({ tenantId: 't1' })
+    expect((seen?.init.headers as Record<string, string>)[CSRF_HEADER]).toBe('tok')
+  })
+
+  it('reports a refused selection instead of throwing', async () => {
+    const refused = (async () =>
+      ({
+        ok: false,
+        status: 404,
+        json: async () => ({ success: false, code: 'NOT_FOUND', message: 'Not Found' })
+      }) as unknown as Response) as unknown as typeof fetch
+    // A shell bootstraps on this call; an anonymous visitor must fall back to
+    // public pages rather than break the page.
+    await expect(switchScope({ tenantId: 't1' }, { fetch: refused })).resolves.toMatchObject({
+      ok: false,
+      status: 404
+    })
+
+    const offline = (async () => {
+      throw new Error('boom')
+    }) as unknown as typeof fetch
+    await expect(switchScope({ tenantId: 't1' }, { fetch: offline })).resolves.toMatchObject({
+      ok: false,
+      status: 0
+    })
   })
 })

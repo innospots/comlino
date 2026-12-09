@@ -18,9 +18,20 @@ import {
   type Scope
 } from '@comlino/base'
 import type { RequestContext } from '@comlino/base'
+import { PROJECT_COOKIE, TENANT_COOKIE, WORKSPACE_COOKIE, parseCookieHeader } from './scope-cookies.js'
 
-/** Untrusted scope selector inputs from headers/query. */
+/**
+ * Untrusted scope selector inputs.
+ *
+ * The active scope is normally carried in cookies, so a selection survives
+ * navigation and never appears in the URL. Headers stay supported for
+ * programmatic callers (service tokens, CI, tests) and take precedence: an
+ * explicit per-request selector is a deliberate narrowing, while the cookie is the
+ * session default.
+ */
 export interface ScopeSelectorInput {
+  /** `cookie` header; the selected scope cookies live here. */
+  cookieHeader?: string
   /** `x-comlino-scope` JSON or compact `tenant:t1` value. */
   scopeHeader?: string
   tenantHeader?: string
@@ -48,10 +59,40 @@ export function resolveTraceId(incoming?: string, generate = randomUUID): string
   return generate()
 }
 
+/** Identifier shape an id must satisfy to appear in a scope (`parseScope` rule). */
+const SCOPE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
+
+/**
+ * A cookie value is only usable as an id when it looks like one.
+ *
+ * Cookies are ambient: they may be left over from another deployment, edited by
+ * the user, or written by a browser extension. Rejecting the whole request would
+ * be a self-inflicted outage — `/api/sitemap` and `/api/auth/logout` would both
+ * fail, so the page could neither render nor clear the bad cookie. A malformed
+ * cookie is therefore treated as *absent*: the request falls back to a narrower
+ * or empty selection, which authorization then handles as usual.
+ *
+ * Header selectors keep the strict behavior: those come from a programmatic
+ * caller that can be told it made a mistake.
+ */
+function usableCookieId(value: string | undefined): string | undefined {
+  return value !== undefined && SCOPE_ID.test(value) ? value : undefined
+}
+
 /**
  * Parse a scope selector. Clients may select a scope they can access, but the
- * authorization service re-validates membership, parent relationships and
- * role bindings. The selector itself is never trusted.
+ * authorization service re-validates membership, parent relationships and role
+ * bindings. The selector itself is never trusted.
+ *
+ * Resolution order, most specific first:
+ * 1. an explicit `x-comlino-scope` header (programmatic callers);
+ * 2. per-id selector headers (`x-comlino-tenant`, …);
+ * 3. the selected-scope cookies written by the switch endpoint;
+ * 4. a read-only query fallback;
+ * 5. `system`.
+ *
+ * A malformed header/query is rejected with `SCOPE.INVALID_SCOPE`; a malformed
+ * cookie is skipped (see {@link usableCookieId}).
  */
 export function parseScopeSelector(input: ScopeSelectorInput): Scope {
   if (input.scopeHeader) {
@@ -65,11 +106,28 @@ export function parseScopeSelector(input: ScopeSelectorInput): Scope {
       })
     }
   }
-  const tenantId = input.tenantHeader ?? (typeof input.query?.tenantId === 'string' ? input.query.tenantId : undefined)
+  // Cookies are the normal path: the switch endpoint writes them, and the client
+  // never has to attach a selector to each request.
+  const cookies = parseCookieHeader(input.cookieHeader)
+  const fromCookie = (name: string): string | undefined => {
+    const value = cookies[name]
+    return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+  }
+  const tenantId =
+    input.tenantHeader ??
+    usableCookieId(fromCookie(TENANT_COOKIE)) ??
+    (typeof input.query?.tenantId === 'string' ? input.query.tenantId : undefined)
   const workspaceId =
-    input.workspaceHeader ?? (typeof input.query?.workspaceId === 'string' ? input.query.workspaceId : undefined)
-  const projectId = input.projectHeader ?? (typeof input.query?.projectId === 'string' ? input.query.projectId : undefined)
+    input.workspaceHeader ??
+    usableCookieId(fromCookie(WORKSPACE_COOKIE)) ??
+    (typeof input.query?.workspaceId === 'string' ? input.query.workspaceId : undefined)
+  const projectId =
+    input.projectHeader ??
+    usableCookieId(fromCookie(PROJECT_COOKIE)) ??
+    (typeof input.query?.projectId === 'string' ? input.query.projectId : undefined)
   if (projectId && workspaceId && tenantId) return parseScope({ type: 'project', tenantId, workspaceId, projectId })
+  // A project id without a workspace cannot form a scope; ignore it rather than
+  // fail the request, since the tenant/workspace pair is still usable.
   if (workspaceId && tenantId) return parseScope({ type: 'workspace', tenantId, workspaceId })
   if (tenantId) return parseScope({ type: 'tenant', tenantId })
   return { type: 'system' }
@@ -145,3 +203,6 @@ export function createRequestContext(input: CreateRequestContextInput): RequestC
     userAgent: input.userAgent
   })
 }
+
+export * from './scope-cookies.js'
+export * from './session-cookies.js'

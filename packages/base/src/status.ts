@@ -73,7 +73,13 @@ export const OK: StatusCode = Object.freeze({
 /** Common codes shared by every domain. */
 export const CommonCodes = defineCodes('COMMON', {
   INVALID_ARGUMENT: { httpStatus: 400, messageKey: 'common.invalidArgument' },
-  VALIDATION_FAILED: { httpStatus: 400, messageKey: 'common.validationFailed' }
+  VALIDATION_FAILED: { httpStatus: 400, messageKey: 'common.validationFailed' },
+  /** Body could not be parsed (malformed JSON, unsupported charset, …). */
+  MALFORMED_BODY: { httpStatus: 400, messageKey: 'common.malformedBody' },
+  /** Body exceeded the route or server limit. */
+  PAYLOAD_TOO_LARGE: { httpStatus: 413, messageKey: 'common.payloadTooLarge' },
+  /** Content-Type the server cannot decode. */
+  UNSUPPORTED_MEDIA_TYPE: { httpStatus: 415, messageKey: 'common.unsupportedMediaType' }
 })
 
 export const AuthCodes = defineCodes('AUTH', {

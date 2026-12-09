@@ -164,6 +164,36 @@ describe('masking', () => {
     expect(result.name).toBe('Alice')
     expect(JSON.stringify(redactSecrets(value))).not.toContain('secret')
   })
+
+  it('preserves non-plain objects such as Date instead of flattening them to {}', () => {
+    // Rebuilding a Date from its (empty) enumerable properties produced `{}`,
+    // which silently destroyed every timestamp in a resource response.
+    const created = new Date('2026-01-02T03:04:05.000Z')
+    const result = applyFieldPolicy(
+      { id: 'x', createdAt: created, nested: { updatedAt: created }, at: 'keep' },
+      {}
+    ) as Record<string, unknown>
+    expect(result.createdAt).toBeInstanceOf(Date)
+    expect((result.createdAt as Date).toISOString()).toBe(created.toISOString())
+    expect(((result.nested as Record<string, unknown>).updatedAt as Date).toISOString()).toBe(
+      created.toISOString()
+    )
+    // It must also survive JSON serialization with a real value.
+    expect(JSON.parse(JSON.stringify(result)).createdAt).toBe('2026-01-02T03:04:05.000Z')
+  })
+
+  it('omits secret-named fields unless the route declares them on purpose', () => {
+    const value = { id: 'i1', token: 'returned-once', secretHash: 'h' }
+    const guarded = applyFieldPolicy(value, {}) as Record<string, unknown>
+    expect(guarded.token).toBeUndefined()
+    expect(guarded.secretHash).toBeUndefined()
+
+    // A route that mints a credential must be able to hand it over exactly once.
+    const exposed = applyFieldPolicy(value, {}, { allowSecretFields: ['token'] }) as Record<string, unknown>
+    expect(exposed.token).toBe('returned-once')
+    // Everything not named is still filtered.
+    expect(exposed.secretHash).toBeUndefined()
+  })
 })
 
 describe('secret service', () => {

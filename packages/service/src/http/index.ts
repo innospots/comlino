@@ -76,6 +76,19 @@ export interface HttpServerOptions {
   docs?: { enabled: boolean; path?: string; title?: string; version?: string }
   /** Enable multipart upload parsing. */
   multipart?: boolean
+  /**
+   * Per-file size cap for multipart uploads.
+   *
+   * Deliberately separate from `bodyLimit`: that one bounds a JSON body (1 MiB by
+   * default) while an upload legitimately carries far more. Tying them together
+   * made `@fastify/multipart` stop reading at the JSON limit and hand the handler a
+   * *truncated* stream, which the caller then stored as if it were complete.
+   *
+   * The business layer (file service, settings) remains the authority on the real
+   * limit; this is only a transport safety net. Handlers must still check
+   * `truncated` on the stream they receive.
+   */
+  multipartFileSize?: number
   /** Same-port static assets and SPA fallback (production build output). */
   static?: { root: string; prefix?: string; spa?: boolean; index?: string }
   /**
@@ -200,10 +213,11 @@ export class HttpServer {
       }
       await this.app.register(cors, {
         origin(origin, callback) {
-          if (!origin || corsConfig.origins.includes('*') || corsConfig.origins.includes(origin)) {
-            return callback(null, true)
-          }
-          return callback(new Error('Origin not allowed'), false)
+          // A rejected origin must not become a 500: the policy is "do not grant
+          // CORS", so the response is served without `access-control-allow-origin`
+          // and the browser blocks the read. Throwing here would turn every
+          // request from an unknown origin into a server error.
+          callback(null, !origin || corsConfig.origins.includes('*') || corsConfig.origins.includes(origin))
         },
         credentials: corsConfig.credentials,
         methods: corsConfig.methods,
@@ -214,7 +228,7 @@ export class HttpServer {
     }
     if (this.options.multipart) {
       await this.app.register(multipart, {
-        limits: { fileSize: this.options.bodyLimit ?? 1024 * 1024, files: 10 }
+        limits: { fileSize: this.options.multipartFileSize ?? 512 * 1024 * 1024, files: 10 }
       })
     }
     if (this.options.static) {
@@ -497,11 +511,14 @@ export class HttpServer {
     const query = (request.query ?? {}) as Record<string, unknown>
     const readOnly = request.method === 'GET' || request.method === 'HEAD'
     const scope = parseScopeSelector({
+      // The selected scope normally arrives as cookies; the headers stay for
+      // programmatic callers and explicitly override the cookie value.
+      cookieHeader: headerValue(request.headers, 'cookie'),
       scopeHeader: headerValue(request.headers, 'x-comlino-scope'),
       tenantHeader: headerValue(request.headers, 'x-comlino-tenant'),
       workspaceHeader: headerValue(request.headers, 'x-comlino-workspace'),
       projectHeader: headerValue(request.headers, 'x-comlino-project'),
-      // Query selectors are a read-only convenience; mutations must use headers.
+      // Query selectors are a read-only convenience; mutations must use cookies.
       query: readOnly ? query : undefined
     })
     const locale = this.options.i18n.resolveLocale({
@@ -625,6 +642,11 @@ export class HttpServer {
           if (typeof streamResult.fileName !== 'string') throw new Error('Stream fileName must be a string')
           reply.header('content-disposition', contentDisposition(streamResult.fileName))
         }
+        // Downloads are authorized per caller and the URL alone is not a
+        // capability (`/api/files/:id/content`), so a shared proxy must not keep
+        // the body: otherwise the next caller could be served it without any
+        // authorization at all.
+        if (reply.getHeader('cache-control') === undefined) reply.header('cache-control', 'private, no-store')
         return reply.send(streamResult.body)
       }
       if (result === undefined || result === null) return reply.status(204).send()
@@ -632,7 +654,17 @@ export class HttpServer {
     }
     if (mode === 'native') {
       if (result && typeof result === 'object' && 'statusCode' in (result as Record<string, unknown>)) {
-        const native = result as { statusCode: number; body: unknown; headers?: Record<string, string> }
+        const native = result as {
+          statusCode: number
+          body: unknown
+          /**
+           * Response headers. An array value emits the header once per entry,
+           * which is required for `set-cookie`: RFC 6265 forbids folding several
+           * cookies into one comma-separated value, and a browser would then keep
+           * only a single mangled cookie.
+           */
+          headers?: Record<string, string | string[]>
+        }
         if (!Number.isInteger(native.statusCode) || native.statusCode < 100 || native.statusCode > 599) {
           throw new Error(`Invalid native response status: ${String(native.statusCode)}`)
         }
@@ -652,7 +684,11 @@ export class HttpServer {
     reply.header('cache-control', 'no-store')
     // Field policies are enforced in the presentation boundary as well as in
     // repositories/DTOs; SECRET fields are omitted by default.
-    const data = authorization ? applyFieldPolicy(result, authorization.fields ?? {}) : result
+    const data = authorization
+      ? applyFieldPolicy(result, authorization.fields ?? {}, {
+          ...(route.exposeSecretFields !== undefined ? { allowSecretFields: route.exposeSecretFields } : {})
+        })
+      : result
     return reply.status(this.successStatus(route)).send({
       success: true,
       code: 'OK',
@@ -716,19 +752,30 @@ export class HttpServer {
     request: { params?: unknown; body?: unknown; query?: unknown }
   ): Promise<void> {
     if (!route.audit) return
-    await this.audit.record({
-      route,
-      declaration: route.audit,
-      context,
-      authorization,
-      success: true,
-      code: 'OK',
-      durationMs,
-      targetId: resolveAuditTarget(route.audit, request),
-      detail: captureAuditFields(route.audit, request),
-      requestId: state.requestId,
-      traceId: state.traceId
-    })
+    try {
+      await this.audit.record({
+        route,
+        declaration: route.audit,
+        context,
+        authorization,
+        success: true,
+        code: 'OK',
+        durationMs,
+        targetId: resolveAuditTarget(route.audit, request),
+        detail: captureAuditFields(route.audit, request),
+        requestId: state.requestId,
+        traceId: state.traceId
+      })
+    } catch (error) {
+      // The handler already ran: its writes are committed. Answering 500 here
+      // would invite the client to retry a *successful* mutation, so only a
+      // `critical` declaration may fail the request; anything else is logged and
+      // the caller still learns the truth.
+      if (route.audit.critical) throw error
+      this.options.logging
+        .get('http.audit')
+        .error({ error: (error as Error).message, action: route.audit.action }, 'audit write failed')
+    }
   }
 
   private async recordAuditFailure(

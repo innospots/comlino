@@ -12,7 +12,8 @@ import {
   failure,
   normalizeError,
   type ErrorDetail,
-  type Result
+  type Result,
+  type StatusCode
 } from '@comlino/base'
 import type { I18nService } from '@comlino/core/i18n'
 
@@ -29,24 +30,50 @@ export interface HttpErrorResult {
 }
 
 /**
+ * Map a transport-level parse failure to its own stable code.
+ *
+ * Fastify raises `FastifyError` for a body it could not read. Those are *client*
+ * mistakes and must not be reported as `SYSTEM.INTERNAL_ERROR`: a 500 tells the
+ * caller to retry and tells operators to look at the server, when the actual
+ * answer is "send valid JSON" or "the payload is too large". Kept as a small
+ * mapping rather than a Fastify dependency so the adapter stays transport-neutral.
+ */
+const TRANSPORT_CODES: Record<string, StatusCode> = {
+  FST_ERR_CTP_INVALID_JSON_BODY: CommonCodes.MALFORMED_BODY,
+  FST_ERR_CTP_EMPTY_JSON_BODY: CommonCodes.MALFORMED_BODY,
+  FST_ERR_CTP_INVALID_MEDIA_TYPE: CommonCodes.UNSUPPORTED_MEDIA_TYPE,
+  FST_ERR_CTP_INVALID_CONTENT_LENGTH: CommonCodes.MALFORMED_BODY,
+  FST_ERR_CTP_BODY_TOO_LARGE: CommonCodes.PAYLOAD_TOO_LARGE
+}
+
+function transportStatus(error: unknown): StatusCode | undefined {
+  const code = (error as { code?: unknown } | undefined)?.code
+  return typeof code === 'string' ? TRANSPORT_CODES[code] : undefined
+}
+
+/**
  * Convert any thrown value into a safe HTTP result. Unknown errors never leak
  * SQL, configuration or secrets; only stable code/messageKey and requestId.
  */
 export function toHttpError(error: unknown, requestId: string, i18n?: I18nService, locale?: string): HttpErrorResult {
-  const normalized = normalizeError(error)
-  const status = normalized.status
+  // A body the server could not parse is a client mistake, not a server fault:
+  // answering 500 would both mislead the caller and hide a real bug in logs.
+  const transport = transportStatus(error)
+  const normalized = transport ? undefined : normalizeError(error)
+  const status = transport ?? normalized!.status
+  const details = normalized?.details
   const message = i18n
-    ? i18n.translateStatus(status, locale, normalized.args)
+    ? i18n.translateStatus(status, locale, normalized?.args)
     : status.messageKey
-  const body = failure(status, message, requestId, normalized.details)
+  const body = failure(status, message, requestId, details)
   return {
     status: status.httpStatus,
     body,
     log: {
       code: status.code,
       message,
-      expected: normalized.expected,
-      details: normalized.details
+      expected: normalized?.expected ?? true,
+      details
     }
   }
 }
