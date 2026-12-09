@@ -50,7 +50,7 @@ describe('profile admin package contract', () => {
     const page = readYaml<{
       access?: { resource?: string }
       dataSources?: Record<string, { request?: { url?: string } }>
-    }>('src/pages/preferences.page.yaml')
+    }>('src/pages/preference/preferences.page.yaml')
     expect(page.access?.resource).toBe(ADMIN_PREFERENCE_LIST)
     expect(Object.values(page.dataSources ?? {}).map((source) => source.request?.url)).toContain(
       `${ADMIN_PREFERENCE_API}?page=1&pageSize=50`

@@ -1,0 +1,5 @@
+export * from './domain/request/contact-update.request.js'
+export * from './domain/request/contact-update.schema.js'
+export * from './domain/vo/contact.vo.js'
+export * from './endpoint/register-contact-endpoints.js'
+export * from './mapper/contact.mapper.js'

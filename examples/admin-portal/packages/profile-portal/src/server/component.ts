@@ -1,8 +1,8 @@
 import type { Context } from 'cordis'
 import type { ApiRegistry } from '@comlino/service'
 import type { ProfileServices } from '@example/profile-core'
-import { registerContactEndpoints } from './endpoints/contact.endpoint.js'
-import { registerPreferenceEndpoints } from './endpoints/preference.endpoint.js'
+import { registerContactEndpoints } from './contact/index.js'
+import { registerPreferenceEndpoints } from './preference/index.js'
 
 /**
  * Portal adapter component.

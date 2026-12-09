@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
@@ -125,10 +125,20 @@ describe('admin-portal composition', () => {
   })
 
   it('has a source page for every module sitemap entry', () => {
+    const pageFiles = (directory: string): string[] => {
+      const result: string[] = []
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name)
+        if (entry.isDirectory()) result.push(...pageFiles(path))
+        else if (entry.name.endsWith('.page.yaml')) result.push(path)
+      }
+      return result
+    }
     for (const name of ['profile-portal', 'profile-admin', 'workbench']) {
       const sitemap = readYaml<{ pages: Array<{ id: string }> }>(`packages/${name}/src/pages/sitemap.yaml`)
+      const files = pageFiles(join(root, 'packages', name, 'src', 'pages'))
       for (const page of sitemap.pages) {
-        expect(existsSync(join(root, 'packages', name, 'src', 'pages', `${page.id}.page.yaml`))).toBe(true)
+        expect(files.some((file) => file.endsWith(`${page.id}.page.yaml`)), `${name}:${page.id}`).toBe(true)
       }
     }
   })

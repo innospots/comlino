@@ -7,5 +7,9 @@
   "example.profile.admin.preference.read": "查看用户资料详情",
   "example.profile.page.preferences": "个人资料",
   "example.profile.page.contacts": "联系方式",
-  "example.profile.page.adminPreferences": "用户资料"
+  "example.profile.page.adminPreferences": "用户资料",
+  "profile.contact.invalidEmail": "邮箱格式不正确",
+  "profile.contact.invalidWebsite": "网址必须是有效的 http/https URL",
+  "profile.preference.invalidLocale": "语言格式不正确",
+  "profile.preference.invalidTimezone": "时区不正确"
 }

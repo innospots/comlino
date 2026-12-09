@@ -2,22 +2,27 @@
 
 Shared business core for the profile domain:
 
-按业务领域组织，每个领域内部再分技术层：
+业务功能优先，功能内部再分技术层：
 
 ```text
-src/domains/preference/
-  entity/       preference.entity.ts
-  model/        preference.model.ts
-  request/      preference.request.ts
-  mapper/       preference.mapper.ts
-  store/        preference.store.ts
-  repository/   preference.repository.ts / preference.admin.repository.ts
-  service/      preference.service.ts / preference.admin.service.ts
-  contract.ts   resource codes / API path
+src/preference/
+  domain/
+    constants/    preference.constants.ts / preference.admin.constants.ts
+    entity/       preference.entity.ts
+    model/        preference.model.ts / preference.admin.model.ts
+    request/      preference.request.ts
+    status/       preference.status.ts (PROFILE_PREFERENCE.*)
+    mapper/       preference.mapper.ts / preference.admin.mapper.ts
+    store/        preference.store.ts
+  repository/     preference.repository.ts / preference.admin.repository.ts
+  service/        preference.service.ts / preference.admin.service.ts
   index.ts
 
-src/domains/contact/
-  ... 同样的 entity / model / request / mapper / store / repository / service
+src/contact/
+  domain/{constants,entity,model,request,mapper,store}/
+  repository/     contact.repository.ts
+  service/        contact.service.ts
+  index.ts
 ```
 
 - `profile_preference`、`profile_contact` 两张共享表

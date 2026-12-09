@@ -59,7 +59,7 @@ describe('profile portal package contract', () => {
       const page = readYaml<{
         access?: { resource?: string }
         dataSources?: Record<string, { request?: { url?: string } }>
-      }>(`src/pages/${id}.page.yaml`)
+      }>(`src/pages/${id === 'preferences' ? 'preference' : 'contact'}/${id}.page.yaml`)
       expect(page.access?.resource).toBe(contract.resource)
       expect(Object.values(page.dataSources ?? {}).map((source) => source.request?.url)).toContain(contract.url)
     }

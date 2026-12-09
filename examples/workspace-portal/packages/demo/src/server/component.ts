@@ -1,9 +1,9 @@
 import type { Context } from 'cordis'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ApiRegistry } from '@comlino/service'
-import { WorkspaceNoteRepository } from './domains/note/note.repository.js'
-import { WorkspaceNoteService } from './domains/note/note.service.js'
-import { registerNoteEndpoints } from './endpoints/note.endpoint.js'
+import { registerNoteEndpoints } from './note/index.js'
+import { WorkspaceNoteRepository } from './note/repository/workspace-note.repository.js'
+import { WorkspaceNoteService } from './note/service/workspace-note.service.js'
 
 export default function component(context: Context): void {
   const db = context.get('database') as DatabaseService

@@ -6,11 +6,32 @@ description: Use for Comlino implementation: app composition, API, auth/tenancy,
 # Comlino Dev
 
 Read [cml-check](../cml-check/SKILL.md), then
-[standards](../cml-check/references/standards.md) and
+[standards](../cml-check/references/standards.md),
+[code standards](../cml-check/references/code-standards.md),
+[integration standards](../cml-check/references/integration-standards.md),
+[status code standards](../cml-check/references/status-codes.md) and
 [testing](../cml-check/references/testing.md). Load only the relevant reference for
 the implementation slice below; do not create or assume separate dev sub-skills.
 
-## 1. Application composition
+## 1. Code structure and file rules
+
+Reference: [code standards](../cml-check/references/code-standards.md).
+
+- Organize business code by feature: `<feature>/{domain,repository,service,endpoint}`.
+- Put entity/model/request/VO/mapper/store/constants in separate files under `domain/`.
+- Core owns domain/repository/service; portal/admin own endpoint/client/pages and depend
+  on core. Do not import one realm package from the other.
+- One endpoint file registers exactly one route; aggregate with
+  `register-<feature>-endpoints.ts`.
+- `index.ts` only re-exports. Use kebab-case files, PascalCase types, `.js` server imports
+  and explicit React imports in TSX.
+- Model -> VO conversion belongs at the endpoint boundary; services return domain models.
+- Business errors use `<Feature>Codes` in `domain/status/` and the HTTP mapping in
+  [status code standards](../cml-check/references/status-codes.md); framework codes cover
+  auth/scope/not-found/conflict/validation.
+- Comments explain invariants/why; no commented-out code or stale boilerplate.
+
+## 2. Application composition
 
 Reference: [admin](../cml-check/references/admin.md),
 [portal](../cml-check/references/portal.md),
@@ -26,12 +47,13 @@ Rules:
 - Extension deployment is loaded before start with `verifyLock: true`.
 - Production never auto-creates schema, enables HMR or weak cookies.
 
-## 2. API implementation
+## 3. API implementation
 
 Reference: [service](../cml-check/references/service.md),
 [console](../cml-check/references/console.md).
 
-- Register through `ApiRegistry`; never raw Fastify.
+- Register through `ApiRegistry`; never raw Fastify. Add `summary`, `tags`, schemas and
+  `successStatus` for OpenAPI; see [integration standards](../cml-check/references/integration-standards.md).
 - Declare access explicitly:
   - `public` — anonymous;
   - `authenticated` — login only, no resource/tenant authorization;
@@ -43,7 +65,7 @@ Reference: [service](../cml-check/references/service.md),
 - Tenant/resource target IDs must be rechecked; `authenticated` alone is not tenant access.
 - Add 401/403/400/no-side-effect tests.
 
-## 3. Auth and tenancy
+## 4. Auth and tenancy
 
 Reference: [console](../cml-check/references/console.md),
 [service](../cml-check/references/service.md).
@@ -57,7 +79,7 @@ Reference: [console](../cml-check/references/console.md),
 - Sessions/API keys store digests; plaintext returned once.
 - Test cross-tenant read + mutation, system-role protection and revocation.
 
-## 4. Domain and data
+## 5. Domain and data
 
 Reference: [base](../cml-check/references/base.md),
 [core](../cml-check/references/core.md),
@@ -72,7 +94,7 @@ Reference: [base](../cml-check/references/base.md),
   entity changes and provide existing-DB migration.
 - Do not bypass scoped repositories with raw EntityManager in business code.
 
-## 5. Extensions
+## 6. Extensions
 
 Reference: [extensions](../cml-check/references/extensions.md).
 
@@ -83,7 +105,7 @@ Reference: [extensions](../cml-check/references/extensions.md).
 - Activation is lease/drain/timeout based; deployment verifies lock at startup.
 - Extension code is trusted in-process code, not a sandbox.
 
-## 6. Security and secrets
+## 7. Security and secrets
 
 Reference: [core](../cml-check/references/core.md),
 [console](../cml-check/references/console.md).
@@ -94,7 +116,7 @@ Reference: [core](../cml-check/references/core.md),
 - Secret store operations enforce scope/purpose/ownership; masking is not authorization.
 - Production key/cookie/config guards fail closed.
 
-## 6. Package composition, bootstrap and release
+## 8. Package composition, bootstrap and release
 
 - App shell owns only preset/config/deployment, shell pages, menus, login and Pactor host.
 - Business domain packages: `<domain>-core` owns entity/DB/service/migrations;
@@ -105,6 +127,8 @@ Reference: [core](../cml-check/references/core.md),
 - Optional bootstrap files: `config/bootstrap/{roles,users}.yaml`. Admin roles use system
   scope; Portal roles are tenant-scoped and applied to bootstrapped users' tenants.
   `resources` is a flat resource-code list; `administrator: true` means all realm resources.
+  Resource codes follow `<extension>.<entity>:<action>` and must be declared by the owning
+  package with matching scope/targets.
 - Bootstrap is idempotent; never overwrite existing passwords or duplicate bindings.
 - Per-realm release: build, package tgz, ship extensions + runtime packages + node_modules,
   and expose `scripts/service.sh` (POSIX) over `service.mjs` for lifecycle commands.

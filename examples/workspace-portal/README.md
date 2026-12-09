@@ -26,10 +26,13 @@ examples/workspace-portal/
 │   ├── config/{schema.json,defaults.yaml}
 │   ├── migrations/{sqlite,mysql,postgresql}/001_init.sql
 │   ├── public/logo.svg                    # 自定义图片，打包进模块资源
-│   ├── src/server/domains/note/           # 领域模型 / 仓储 / 服务
-│   ├── src/server/endpoints/              # workspace scope 模块 API
-│   ├── src/client/                        # 自定义 React 组件 + CSS
-│   ├── src/pages/overview.page.yaml       # 使用自定义组件和图片
+│   ├── src/server/note/                  # 业务功能：note
+│   │   ├── domain/{constants,entity,model,request,status,vo}/ # 常量、实体、模型、请求、状态码、VO 分文件
+│   │   ├── repository/
+│   │   ├── service/
+│   │   └── endpoint/                     # 一个 endpoint 一个文件
+│   ├── src/client/note/                  # 组件 / props / CSS / messages
+│   ├── src/pages/note/overview.page.yaml # 使用自定义组件和图片
 │   └── test/service.test.ts
 ├── config/extensions.portal.yaml + lock
 ├── data/ extensions/
@@ -42,12 +45,12 @@ examples/workspace-portal/
 
 | 层 | 内容 | 位置 |
 |---|---|---|
-| 领域实体 | `WorkspaceNoteEntity extends WorkspaceEntity` | `src/server/domains/note/note.entity.ts` |
-| 数据访问 | `WorkspaceRepository`，资源 `example.workspace.demo.note:manage` | `note.repository.ts` |
-| 领域服务 | 列表 / 创建 / 输出视图转换 | `note.service.ts` |
-| 模块 API | `GET/POST /api/modules/example.workspace.demo/notes`，scope `workspace` | `src/server/endpoints/note.endpoint.ts` |
+| 领域实体 | `WorkspaceNoteEntity extends WorkspaceEntity` | `src/server/note/domain/entity/workspace-note.entity.ts` |
+| 数据访问 | `WorkspaceRepository`，资源 `example.workspace.demo.note:manage` | `src/server/note/repository/workspace-note.repository.ts` |
+| 领域服务 | 列表 / 创建 / 输出视图转换 | `src/server/note/service/workspace-note.service.ts` |
+| 模块 API | `GET/POST /api/modules/example.workspace.demo/notes`，scope `workspace` | `src/server/note/endpoint/{list-notes,create-note}.endpoint.ts` |
 | 数据库 | `demo_workspace_note`，含 tenant/workspace 外键列 | `migrations/` |
-| 前端 | `WorkspaceNoteBoard` React 组件 + 独立 CSS | `src/client/` |
+| 前端 | `WorkspaceNoteBoard` React 组件 + 独立 CSS | `src/client/note/` |
 | 图片 | `public/logo.svg`，构建后由 Pactor 写入模块资源路径 | `public/` |
 
 页面访问需要 workspace resource 权限。首次注册的用户会成为固定 Tenant 的 owner，

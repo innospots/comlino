@@ -12,11 +12,12 @@
     "./manifest": "./dist-module/manifest.json"
   },
   "scripts": {
-    "build": "pactor module build",
+    "build": "pnpm clean && pactor module build",
     "prepack": "pnpm build",
     "pack": "node ../../scripts/pack-module.mjs",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist-module *.tsbuildinfo"
   },
   "publishConfig": {
     "access": "public"

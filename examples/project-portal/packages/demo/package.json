@@ -11,7 +11,8 @@
     "config",
     "migrations",
     "README.md",
-    "public"
+    "public",
+    "resources"
   ],
   "exports": {
     "./manifest": "./dist-module/manifest.json",
@@ -19,12 +20,13 @@
     "./styles.css": "./dist-module/client/index.css"
   },
   "scripts": {
-    "build": "pnpm build:server && pnpm build:client",
+    "build": "pnpm clean && pnpm build:server && pnpm build:client",
     "build:server": "tsc -p tsconfig.server.json",
     "build:client": "pactor module build",
     "pack": "pnpm build && comlino extension pack . --format tgz",
     "typecheck": "tsc -p tsconfig.server.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "clean": "rm -rf dist dist-module *.tsbuildinfo"
   },
   "dependencies": {
     "@comlino/base": "workspace:*",

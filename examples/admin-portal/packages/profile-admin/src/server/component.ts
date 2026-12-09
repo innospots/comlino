@@ -1,5 +1,5 @@
 import type { Context } from 'cordis'
-import { registerPreferenceEndpoints } from './endpoints/preference.endpoint.js'
+import { registerPreferenceEndpoints } from './preference/index.js'
 
 /**
  * Admin adapter component. Domain/database access is provided by the core

@@ -4,14 +4,14 @@ Workspace 级全栈 Pactor 扩展包示例，可单独打包、安装到任意�
 
 ## 包含内容
 
-- **领域后端**：`WorkspaceNoteEntity`、`WorkspaceRepository`、`WorkspaceNoteService`。
+- **领域后端**：`src/server/note/{domain,repository,service,endpoint}`；实体、模型、请求、VO、状态码各一个文件，每个 endpoint 一个文件。业务错误使用 `WORKSPACE_NOTE.*`。
 - **模块 API**：`GET/POST /api/modules/example.workspace.demo/notes`，资源
   `example.workspace.demo.note:manage`，scope `workspace`。
 - **数据库**：`demo_workspace_note`，提供 sqlite / mysql / postgresql 迁移。
-- **自定义前端**：`WorkspaceNoteBoard` React 组件与独立 `styles.css`。
+- **自定义前端**：`src/client/note/` 下的 `WorkspaceNoteBoard` 组件、props 类型、独立 `styles.css` 与 messages。
 - **自定义图片**：`public/logo.svg`，构建后进入 `dist-module/assets`，通过
   `/modules/<extension-id>/<version>/logo.svg` 访问。
-- **Pactor 页面**：`src/pages/overview.page.yaml` 使用自定义组件、图片和模块 API。
+- **Pactor 页面**：`src/pages/note/overview.page.yaml` 使用自定义组件、图片和模块 API。
 
 ## 构建与打包
 
@@ -24,7 +24,7 @@ pnpm test       # 服务层单元测试
 产物：
 
 ```text
-dist/server/                  # 扩展后端 contributions/component
+dist/server/                  # contributions/component + note/{domain,repository,service,endpoint}
 dist-module/client/           # 自定义 React 组件、CSS 与 sourcemap
 dist-module/dsl/              # 页面 DSL，图片 URL 已改写为模块资源路径
 dist-module/assets/logo.svg   # 自定义图片

@@ -3,8 +3,8 @@ import { SitemapApp } from '@pactor-app/app'
 import { Login } from '@pactor-app/blocks'
 import { moduleExtensions } from 'virtual:comlino-modules'
 import { mergeModuleExtensions } from '@comlino/ui-modules'
-import { createComlinoHttpAdapter } from './http-adapter'
-import { resolveActiveScope } from './context'
+import { createComlinoHttpAdapter } from './http-adapter.js'
+import { resolveActiveScope } from './context.js'
 
 const httpAdapter = createComlinoHttpAdapter()
 

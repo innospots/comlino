@@ -27,10 +27,13 @@ examples/project-portal/
 │   ├── config/{schema.json,defaults.yaml}
 │   ├── migrations/{sqlite,mysql,postgresql}/001_init.sql
 │   ├── public/logo.svg                    # 自定义图片，打包进模块资源
-│   ├── src/server/domains/task/           # 项目任务领域模型 / 仓储 / 服务
-│   ├── src/server/endpoints/              # project scope 模块 API
-│   ├── src/client/                        # 自定义 React 组件 + CSS
-│   ├── src/pages/overview.page.yaml       # 使用自定义组件和图片
+│   ├── src/server/task/                  # 业务功能：task
+│   │   ├── domain/{constants,entity,model,request,status,vo}/ # 常量、实体、模型、请求、状态码、VO 分文件
+│   │   ├── repository/
+│   │   ├── service/
+│   │   └── endpoint/                     # 一个 endpoint 一个文件
+│   ├── src/client/task/                  # 组件 / props / CSS / messages
+│   ├── src/pages/task/overview.page.yaml # 使用自定义组件和图片
 │   └── test/service.test.ts
 ├── config/extensions.portal.yaml + lock
 ├── data/ extensions/
@@ -43,12 +46,12 @@ examples/project-portal/
 
 | 层 | 内容 | 位置 |
 |---|---|---|
-| 领域实体 | `ProjectTaskEntity extends ProjectEntity` | `src/server/domains/task/task.entity.ts` |
-| 数据访问 | `ProjectRepository`，资源 `example.project.demo.task:manage` | `task.repository.ts` |
-| 领域服务 | 列表 / 创建 / 输出视图转换 | `task.service.ts` |
-| 模块 API | `GET/POST /api/modules/example.project.demo/tasks`，scope `project` | `src/server/endpoints/task.endpoint.ts` |
+| 领域实体 | `ProjectTaskEntity extends ProjectEntity` | `src/server/task/domain/entity/project-task.entity.ts` |
+| 数据访问 | `ProjectRepository`，资源 `example.project.demo.task:manage` | `src/server/task/repository/project-task.repository.ts` |
+| 领域服务 | 列表 / 创建 / 输出视图转换 | `src/server/task/service/project-task.service.ts` |
+| 模块 API | `GET/POST /api/modules/example.project.demo/tasks`，scope `project` | `src/server/task/endpoint/{list-tasks,create-task}.endpoint.ts` |
 | 数据库 | `demo_project_task`，含 tenant/workspace/project 列 | `migrations/` |
-| 前端 | `ProjectTaskBoard` React 组件 + 独立 CSS | `src/client/` |
+| 前端 | `ProjectTaskBoard` React 组件 + 独立 CSS | `src/client/task/` |
 | 图片 | `public/logo.svg`，构建后由 Pactor 写入模块资源路径 | `public/` |
 
 页面访问需要 project resource 权限。首次注册的用户会成为固定 Tenant 的 owner，

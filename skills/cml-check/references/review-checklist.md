@@ -1,7 +1,20 @@
 # Comlino Review Checklist
 
-Use this with [standards.md](standards.md) and [testing.md](testing.md) as a coverage
-checklist, not a substitute for reading the code.
+Use this with [standards.md](standards.md), [code-standards.md](code-standards.md),
+[integration-standards.md](integration-standards.md) and [testing.md](testing.md) as a
+coverage checklist, not a substitute for reading the code.
+
+## Code structure and naming
+
+- business code is feature-first; server layers are
+  `<feature>/{domain,repository,service,endpoint}`;
+- entity/model/request/VO/mapper/store/constants are separate files;
+- one endpoint file registers exactly one route and uses `ApiRegistry`;
+- services return domain models; endpoint maps model to VO;
+- `index.ts` only re-exports; no global endpoint/component/page buckets;
+- client and pages are grouped by feature; client has no server/Node imports;
+- names follow the code standard; no dead code/empty dirs/magic literals;
+- comments state invariants/why and match current behavior.
 
 ## Access and authorization
 
@@ -122,6 +135,26 @@ checklist, not a substitute for reading the code.
 - mount failure unmounts and records FAILED;
 - `loadDeployment({verifyLock:true})` checks version/digest/target/unplanned entries;
 - startup does not migrate/activate/rebuild.
+
+## Status codes and i18n
+
+- feature codes use a stable namespace/name and the correct HTTP mapping;
+- framework codes are reused for auth/scope/not-found/conflict/validation;
+- message keys exist in all supported locales;
+- codes are registered through contributions;
+- no duplicate/reused code with different meaning;
+- entity lifecycle values are typed fields, not error codes.
+
+## Integration and OpenAPI
+
+- extension id, Pactor module id, frontend module id and npm package reference agree;
+- extension targets and frontend module targets agree;
+- resource codes follow `<extension>.<entity>:<action>` and match scope/targets;
+- bootstrap roles use flat `resources`, not `grants`;
+- each business route declares `summary`, `tags`, access and request schemas;
+- `schema.response` is not treated as runtime validation;
+- docs are disabled or externally protected in production;
+- per-realm extension state/lock is not mixed.
 
 ## Cross-cutting
 

@@ -7,6 +7,12 @@ they must not duplicate or contradict them.
 
 - [Standards](standards.md) — cross-module security, boundary, API, data, extension,
   app composition and quality rules.
+- [Code standards](code-standards.md) — feature-first directories, naming, file
+  constraints, comments and entity/model/request/VO/repository/service/endpoint rules.
+- [Integration standards](integration-standards.md) — package/extension wiring, permission
+  resources, bootstrap roles/users and OpenAPI metadata.
+- [Status code standards](status-codes.md) — defineCodes namespaces, HTTP mapping, i18n keys
+  and per-module business status codes.
 - [Testing](testing.md) — required test layers and negative cases.
 - [Review checklist](review-checklist.md) — audit coverage checklist.
 

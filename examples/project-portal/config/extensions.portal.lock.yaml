@@ -1,9 +1,9 @@
 schemaVersion: "1.0"
-revision: rev-f9b62f9a
+revision: rev-41b29e94
 extensions:
   - id: example.project.demo
     version: 0.1.0
-    digest: sha256:8522f4e8ad4f2dab064aedaaf6943e092a84d6e3f5e9011c31ffe7ceddde2978
+    digest: sha256:e64bc151e2cd402574549aca28557816057755baea34b7e51aded0ad2585bc29
     source:
       type: tgz
       uri: packages/demo/dist/example.project.demo-0.1.0.tgz

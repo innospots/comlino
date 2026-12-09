@@ -7,5 +7,9 @@
   "example.profile.admin.preference.read": "Read user preference",
   "example.profile.page.preferences": "Preferences",
   "example.profile.page.contacts": "Contact",
-  "example.profile.page.adminPreferences": "User preferences"
+  "example.profile.page.adminPreferences": "User preferences",
+  "profile.contact.invalidEmail": "Invalid email address",
+  "profile.contact.invalidWebsite": "Website must be a valid http/https URL",
+  "profile.preference.invalidLocale": "Invalid locale format",
+  "profile.preference.invalidTimezone": "Invalid timezone"
 }
