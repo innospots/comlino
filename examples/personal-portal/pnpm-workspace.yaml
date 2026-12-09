@@ -1,8 +1,10 @@
 packages:
-  # One dependency tree, one lockfile.
-  #   apps/portal        — the application (server + web)
-  #   apps/modules/*     — module projects developed in this repository
-  - apps/portal
-  - apps/modules/*
+  # One dependency tree, one lockfile. Layout follows the framework's standard
+  # project shape: applications under `apps/`, module projects beside them.
+  #   apps/*        — applications (server + web)
+  #   modules/*     — module projects developed in this repository
+  # `apps/*` stays a wildcard so adding a second realm needs no workspace edit.
+  - apps/*
+  - modules/*
 allowBuilds:
   esbuild: true

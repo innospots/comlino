@@ -1,0 +1,12 @@
+schemaVersion: "1.0"
+revision: rev-115301bb
+extensions:
+  - id: example.profile
+    version: 0.1.0
+    digest: sha256:bbb8319231e87d61f68fcd36b81893685dd994798bec28c93a2a26cdba961f2e
+    source:
+      type: zip
+      uri: modules/profile/dist/example.profile-0.1.0.zip
+    targets:
+      - portal
+    dependencies: {}

@@ -12,9 +12,9 @@ dist-module/
 .env
 
 # Extension artifacts: the immutable store is machine-local, produced by
-# `comlino extension install`. Desired state and the lock under apps/config are
+# `comlino extension install`. Desired state and the lock under config/ are
 # committed; the installed bytes are not.
-apps/extensions/
+extensions/
 *.zip
 *.tgz
 

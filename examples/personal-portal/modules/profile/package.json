@@ -23,12 +23,12 @@
     "pack:client": "pnpm build:client && npm pack"
   },
   "dependencies": {
-    "@comlino/core": "link:../../../../../packages/core",
-    "@comlino/service": "link:../../../../../packages/service",
+    "@comlino/core": "link:../../../../packages/core",
+    "@comlino/service": "link:../../../../packages/service",
     "cordis": "4.0.0-rc.14"
   },
   "devDependencies": {
-    "@comlino/cli": "link:../../../../../packages/cli",
+    "@comlino/cli": "link:../../../../packages/cli",
     "@pactor-app/cli": "^1.72.0",
     "@pactor-app/core": "^1.72.0",
     "@pactor-app/runtime": "^1.72.0",

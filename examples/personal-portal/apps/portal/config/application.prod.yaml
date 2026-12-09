@@ -55,7 +55,7 @@ security:
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: PORTAL_AUTH_KEY
   masking: true
-# Extension state lives at the workspace root (see application.dev.yaml).
-extensionsRoot: ../extensions
-extensionsFile: ../config/extensions.yaml
-lockFile: ../config/extensions.lock.yaml
+# Extension state lives at the project root (see application.dev.yaml).
+extensionsRoot: ../../extensions
+extensionsFile: ../../config/extensions.yaml
+lockFile: ../../config/extensions.lock.yaml

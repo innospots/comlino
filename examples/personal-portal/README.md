@@ -7,37 +7,37 @@
 ```text
 personal-portal/
 ├── package.json                 # 工作区脚本（setup / dev / build）
-├── pnpm-workspace.yaml          # apps/portal + apps/modules/*
+├── pnpm-workspace.yaml          # apps/* + modules/*
+├── config/                      # 扩展期望状态与锁（入库）
+├── extensions/                  # 已安装制品（机器本地，gitignore）
 ├── apps/
-│   ├── portal/                  # 应用本身（一个 package.json，一套依赖）
-│   │   ├── config/              # application.{dev,prod}.yaml
-│   │   ├── data/                # SQLite 数据目录（数据库文件不入库）
-│   │   ├── public/              # 静态资源
-│   │   ├── index.html           # Vite 入口
-│   │   ├── vite.config.ts
-│   │   ├── test/                # 应用级测试
-│   │   └── src/
-│   │       ├── server/          # Fastify 进程
-│   │       │   ├── app.ts       # 装配：preset + 扩展 + 静态托管
-│   │       │   ├── dev.ts       # 开发入口（Vite 挂成 middleware）
-│   │       │   ├── main.ts      # 生产入口（托管构建产物）
-│   │       │   └── yaml/        # 页面、布局、sitemap（菜单唯一来源）
-│   │       └── web/             # 浏览器入口
-│   │           ├── main.tsx
-│   │           ├── styles.css
-│   │           └── frontend/    # App / 租户解析 / HTTP adapter
-│   ├── config/                  # 扩展期望状态与锁（入库）
-│   ├── extensions/              # 已安装制品（机器本地，不入库）
-│   └── modules/
-│       └── profile/             # 模块工程：前端 + 后端同一个工程
-│           ├── module/client.tsx    # Pactor 前端入口
-│           ├── pactor.module.json   # 前端打包清单
-│           ├── src/server.ts        # Comlino 扩展组件
-│           ├── extension.yaml       # 扩展清单
-│           ├── src/backend/pages/   # 模块页面 DSL
-│           ├── src/frontend/        # 自定义组件与样式
-│           ├── config/              # 扩展配置 schema 与默认值
-│           └── migrations/          # 三方言迁移目录
+│   └── portal/                  # 应用本身（一个 package.json，一套依赖）
+│       ├── config/              # application.{dev,prod}.yaml
+│       ├── data/                # SQLite 数据目录（数据库文件不入库）
+│       ├── public/              # 静态资源
+│       ├── index.html           # Vite 入口
+│       ├── vite.config.ts
+│       ├── test/                # 应用级测试
+│       └── src/
+│           ├── server/          # Fastify 进程
+│           │   ├── app.ts       # 装配：preset + 扩展 + 静态托管
+│           │   ├── dev.ts       # 开发入口（Vite 挂成 middleware）
+│           │   ├── main.ts      # 生产入口（托管构建产物）
+│           │   └── yaml/        # 页面、布局、sitemap（菜单唯一来源）
+│           └── web/             # 浏览器入口
+│               ├── main.tsx
+│               ├── styles.css
+│               └── frontend/    # App / 租户解析 / HTTP adapter
+└── modules/
+    └── profile/                 # 模块工程：前端 + 后端同一个工程
+        ├── module/client.tsx    # Pactor 前端入口
+        ├── pactor.module.json   # 前端打包清单
+        ├── src/server.ts        # Comlino 扩展组件
+        ├── extension.yaml       # 扩展清单
+        ├── src/backend/pages/   # 模块页面 DSL
+        ├── src/frontend/        # 自定义组件与样式
+        ├── config/              # 扩展配置 schema 与默认值
+        └── migrations/          # 三方言迁移目录
 ```
 
 ## 快速开始
@@ -46,7 +46,7 @@ personal-portal/
 pnpm install
 
 # 首次必须执行：构建模块并安装它的扩展
-#   期望状态（apps/config）入库，制品（apps/extensions）是本机的，
+#   期望状态（config/）入库，制品（extensions/）是本机的，
 #   全新克隆若不执行这一步，启动会报 "example.profile is not installed"
 pnpm setup
 

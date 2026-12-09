@@ -43,9 +43,9 @@ security:
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: PORTAL_AUTH_KEY
   masking: true
-# Extension state lives at the workspace root because `comlino extension install`
+# Extension state lives at the project root because `comlino extension install`
 # runs there, while this app runs from apps/portal. Declared explicitly so both
-# sides agree instead of relying on inference.
-extensionsRoot: ../extensions
-extensionsFile: ../config/extensions.yaml
-lockFile: ../config/extensions.lock.yaml
+# sides agree instead of relying on inference; paths resolve against the app root.
+extensionsRoot: ../../extensions
+extensionsFile: ../../config/extensions.yaml
+lockFile: ../../config/extensions.lock.yaml
