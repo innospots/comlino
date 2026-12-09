@@ -50,6 +50,16 @@ export interface RepositoryOptions<T extends object> {
   versionField?: string
 }
 
+/**
+ * Segments that never name an entity property.
+ *
+ * `__proto__` / `constructor` / `prototype` are reachable on any object, so a
+ * predicate path through them is not a column. MikroORM silently ignores such a
+ * condition instead of failing, which *widens* the result set: a data policy aimed
+ * at hiding rows would instead return every row in scope.
+ */
+const UNSAFE_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor'])
+
 const PROTECTED_FIELDS = new Set([
   'id',
   'createdAt',
@@ -164,7 +174,48 @@ export class BaseRepository<T extends object> {
     }
   }
 
+  /**
+   * Reject predicate paths that cannot be a column of this entity.
+   *
+   * The predicate is already structurally valid; this is the entity-aware half.
+   * It must fail closed: a dropped condition is indistinguishable from a wider
+   * grant, so an unknown or prototype-reaching field is an authorization error
+   * rather than a silently empty clause.
+   */
+  protected assertPredicateFields(predicate: Predicate): void {
+    const properties = new Set(this.entityProperties())
+    const visit = (node: Predicate): void => {
+      if ('children' in node) {
+        for (const child of node.children) visit(child)
+        return
+      }
+      const segments = node.field.split('.')
+      for (const segment of segments) {
+        if (UNSAFE_PATH_SEGMENTS.has(segment)) {
+          throw new AuthorizationError(undefined, { reason: `predicate path "${node.field}" is not a field` })
+        }
+      }
+      if (!properties.has(segments[0]!)) {
+        throw new AuthorizationError(undefined, { reason: `predicate field "${node.field}" does not exist` })
+      }
+    }
+    visit(predicate)
+  }
+
+  /** Entity property names, cached per instance. */
+  private entityPropertyNames?: ReadonlySet<string>
+  private entityProperties(): ReadonlySet<string> {
+    this.entityPropertyNames ??= new Set(
+      this.db.raw
+        .getMetadata()
+        .get(this.entity)
+        .props.map((property) => property.name)
+    )
+    return this.entityPropertyNames
+  }
+
   protected mandatoryFilter(context: AuthorizationContext, where?: FilterQuery<T>): FilterQuery<T> {
+    this.assertPredicateFields(context.rowPredicate)
     const clauses: FilterQuery<T>[] = [scopeFilter<T>(context.scope, this.scopeFields)]
     clauses.push(predicateToFilter<T>(context.rowPredicate))
     const softDeleteField = this.softDeleteField
@@ -177,6 +228,7 @@ export class BaseRepository<T extends object> {
 
   async findById(context: AuthorizationContext, id: string, options: { includeDeleted?: boolean } = {}): Promise<Loaded<T>> {
     this.authorize(context)
+    this.assertPredicateFields(context.rowPredicate)
     const clauses: FilterQuery<T>[] = [
       scopeFilter<T>(context.scope, this.scopeFields),
       predicateToFilter<T>(context.rowPredicate),
