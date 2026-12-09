@@ -3,8 +3,10 @@
  *
  * This is the **only** frontend surface of the module: it must not import
  * `@comlino/*` or any Node API, because the produced `dist-module/client/index.js`
- * runs in the browser. Backend capability lives in the separate `profile-service`
- * package, so backend dependencies never reach this bundle.
+ * runs in the browser. Backend capability lives in the server-side half of this
+ * same project (`src/server.ts` + `src/backend/`), compiled separately into
+ * `dist/` and loaded by the extension runtime, so backend dependencies never
+ * reach this bundle.
  */
 import '../src/frontend/styles.css'
 

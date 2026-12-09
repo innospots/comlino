@@ -30,11 +30,15 @@ personal-portal/
 │               └── frontend/    # App / 租户解析 / HTTP adapter
 └── modules/
     └── profile/                 # 模块工程：前端 + 后端同一个工程
-        ├── module/client.tsx    # Pactor 前端入口
+        ├── module/client.tsx    # Pactor 前端入口（只含浏览器代码）
         ├── pactor.module.json   # 前端打包清单
-        ├── src/server.ts        # Comlino 扩展组件
         ├── extension.yaml       # 扩展清单
-        ├── src/backend/pages/   # 模块页面 DSL
+        ├── src/server.ts        # 后端组件入口（只做装配）
+        ├── src/contributions.ts # 启动期贡献（资源声明）
+        ├── src/backend/         # ← 模块的服务端全部代码
+        │   ├── api/preferences.ts   # 路由 + 授权策略 + handler
+        │   ├── resources.ts         # 资源码定义
+        │   └── pages/yaml/          # 模块页面 DSL
         ├── src/frontend/        # 自定义组件与样式
         ├── config/              # 扩展配置 schema 与默认值
         └── migrations/          # 三方言迁移目录

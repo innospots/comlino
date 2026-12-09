@@ -1,9 +1,9 @@
 schemaVersion: "1.0"
-revision: rev-115301bb
+revision: rev-713b4517
 extensions:
   - id: example.profile
     version: 0.1.0
-    digest: sha256:bbb8319231e87d61f68fcd36b81893685dd994798bec28c93a2a26cdba961f2e
+    digest: sha256:7e4272ec03cd52031aca6d6c3f5d9f1e9dfb4b20a9113436635913a69653ab6b
     source:
       type: zip
       uri: modules/profile/dist/example.profile-0.1.0.zip
