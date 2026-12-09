@@ -104,7 +104,8 @@ describe('shipped page conventions', () => {
     // so a request-based guard would filter nothing and would only look like a
     // permission check.
     const NO_RESOURCE_ENDPOINT: Record<string, string> = {
-      'POST /api/tenants': 'tenant creation is authenticated-only, not resource-gated'
+      'POST /api/tenants': 'tenant creation is authenticated-only, not resource-gated',
+      'POST /api/auth/api-keys': 'minting your own API key is authenticated-only, not resource-gated'
     }
     const offenders: string[] = []
     for (const { file, doc } of pages()) {

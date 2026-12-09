@@ -1,0 +1,180 @@
+# API Key
+#
+# 自助页面（默认需要登录）：列出自己的 Key、创建、吊销。
+#
+# 明文 Key 只在创建响应里返回一次，服务端只存摘要，所以页面在创建成功后把明文
+# 显示在一个不可关闭的提示里，并提示"离开后无法再次查看"。列表只展示前缀 ——
+# 足够区分两个 Key，又不足以复用。
+dsl: '1.0'
+page:
+  id: comlino.identity.api-keys
+  title: API Key
+dataSources:
+  keys:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/auth/api-keys
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 账号
+          - label: API Key
+    - type: PageHeader
+      props:
+        title: API Key
+        description: 供脚本或服务调用使用。明文只在创建时返回一次。
+      children:
+        - type: Button
+          props:
+            text: 创建 API Key
+            variant: primary
+          events:
+            onClick:
+              - action: overlay.open
+                params:
+                  overlay:
+                    type: modal
+                    title: 创建 API Key
+                    width: 480
+                    content:
+                      type: Form
+                      props:
+                        name: apiKeyCreateForm
+                        layout: vertical
+                      events:
+                        onSubmit:
+                          - id: createKeyResult
+                            action: request
+                            params:
+                              method: POST
+                              url: /api/auth/api-keys
+                              body:
+                                name: ${event.name}
+                          - action: if
+                            params:
+                              condition: ${actions.createKeyResult != null && actions.createKeyResult.ok == false}
+                            then:
+                              - action: message
+                                params:
+                                  messageType: error
+                                  text: 创建失败，请检查名称。
+                            else:
+                              # 明文只此一次：留在页面状态里，直到用户离开。
+                              - action: setState
+                                params:
+                                  createdToken: ${actions.createKeyResult.token}
+                                  createdName: ${actions.createKeyResult.name}
+                              - action: overlay.close
+                              - action: reload
+                                params:
+                                  dataSource: keys
+                      children:
+                        - type: Field
+                          props:
+                            label: 名称
+                            required: true
+                          children:
+                            - type: Input
+                              props:
+                                name: name
+                                placeholder: 例如 ci-deploy
+                                rules:
+                                  - required: true
+                                    message: 请输入名称
+                        - type: Flex
+                          props:
+                            justify: end
+                            gap: small
+                            className: mt-4
+                          children:
+                            - type: Button
+                              props:
+                                text: 取消
+                              events:
+                                onClick:
+                                  - action: overlay.close
+                            - type: Button
+                              props:
+                                text: 创建
+                                variant: primary
+                                htmlType: submit
+
+    # 只在刚创建后出现；刷新页面即消失，因为明文不再可取回。
+    - type: Alert
+      props:
+        message: 新 Key 已创建，请立即复制
+        description: ${state.createdToken}
+        type: warning
+        closable: false
+        visible: "${state.createdToken != null}"
+
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.keys}
+            loading: ${dataStatus.keys.loading}
+            columns:
+              - title: 名称
+                dataIndex: name
+              - title: 前缀
+                dataIndex: prefix
+              - title: 创建时间
+                dataIndex: createdAt
+              - title: 过期时间
+                dataIndex: expiresAt
+              - title: 最近使用
+                dataIndex: lastUsedAt
+              - title: 状态
+                cell:
+                  type: Status
+                  props:
+                    status: "${row.revokedAt != null ? 'default' : 'success'}"
+                    text: "${row.revokedAt != null ? '已吊销' : '有效'}"
+              - title: 操作
+                cell:
+                  type: Popconfirm
+                  props:
+                    title: 吊销该 Key？
+                    description: 使用该 Key 的脚本会立即失败。
+                    confirmText: 吊销
+                    danger: true
+                  events:
+                    onConfirm:
+                      - id: revokeKey
+                        action: request
+                        params:
+                          method: DELETE
+                          url: /api/auth/api-keys/${row.id}
+                      - action: if
+                        params:
+                          condition: ${actions.revokeKey != null && actions.revokeKey.ok == false}
+                        then:
+                          - action: message
+                            params:
+                              messageType: error
+                              text: 吊销失败，请重试。
+                        else:
+                          - action: message
+                            params:
+                              messageType: success
+                              text: Key 已吊销
+                          - action: reload
+                            params:
+                              dataSource: keys
+                  children:
+                    - type: Button
+                      props:
+                        text: 吊销
+                        danger: true
+                        disabled: "${row.revokedAt != null}"
+        - type: Empty
+          props:
+            description: 还没有 API Key
+            visible: "${data.keys != null && data.keys.length == 0}"

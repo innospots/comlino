@@ -32,6 +32,9 @@ pages:
   - id: comlino.identity.sessions
     path: /account/sessions
     title: 登录会话
+  - id: comlino.identity.api-keys
+    path: /account/api-keys
+    title: API Key
   # Error pages are real routes so a failure renders inside the shell (with
   # navigation still available) instead of a dead end. `public` because a signed
   # out or under-privileged visitor is exactly who needs to see them.
@@ -104,6 +107,11 @@ menus:
         pageId: comlino.identity.sessions
         title: 登录会话
         icon: history
+      - id: account-api-keys
+        type: page
+        pageId: comlino.identity.api-keys
+        title: API Key
+        icon: key
   # Hidden: reachable by navigation, never listed in the sidebar.
   - id: error-404
     type: page
