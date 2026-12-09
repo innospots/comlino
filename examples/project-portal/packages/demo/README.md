@@ -1,0 +1,47 @@
+# @comlino/example-project-demo
+
+Project 级全栈 Pactor 扩展包示例，可单独打包、安装到启用 project capability 的
+Portal。
+
+## 包含内容
+
+- **领域后端**：`ProjectTaskEntity`、`ProjectRepository`、`ProjectTaskService`。
+- **模块 API**：`GET/POST /api/modules/example.project.demo/tasks`，资源
+  `example.project.demo.task:manage`，scope `project`。
+- **数据库**：`demo_project_task`，包含 tenant/workspace/project 列，提供
+  sqlite / mysql / postgresql 迁移。
+- **自定义前端**：`ProjectTaskBoard` React 组件、状态样式与独立 `styles.css`。
+- **自定义图片**：`public/logo.svg`，构建后进入 `dist-module/assets`，通过
+  `/modules/<extension-id>/<version>/logo.svg` 访问。
+- **Pactor 页面**：`src/pages/overview.page.yaml` 使用自定义组件、图片和模块 API。
+
+## 构建与打包
+
+```bash
+pnpm build      # 后端 dist + 前端 dist-module
+pnpm pack       # build 后生成 dist/example.project.demo-0.1.0.tgz
+pnpm test       # 服务层单元测试
+```
+
+产物：
+
+```text
+dist/server/                  # 扩展后端 contributions/component
+dist-module/client/           # 自定义 React 组件、CSS 与 sourcemap
+dist-module/dsl/              # 页面 DSL，图片 URL 已改写为模块资源路径
+dist-module/assets/logo.svg   # 自定义图片
+dist/example.project.demo-0.1.0.tgz
+```
+
+## 安装
+
+```bash
+comlino --root <example-root> extension install \
+  packages/demo/dist/example.project.demo-0.1.0.tgz --target portal
+comlino --root <example-root> extension plan --target portal --out .plan.json
+comlino --root <example-root> extension apply .plan.json
+```
+
+应用侧需要在依赖中提供扩展运行所需的共享包（`@comlino/base`、`@comlino/core`、
+`@comlino/service`、`cordis`、`@mikro-orm/*`、`reflect-metadata`）。宿主 app
+还需要依赖本包，Vite 才能通过 `frontend.modules[].package` 发现并打包客户端。

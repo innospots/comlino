@@ -15,7 +15,20 @@ agent-builder/
   extension.yaml package.json pnpm-lock.yaml README.md CHANGELOG.md
 ```
 
-小型 `modules/customer` 直接包含 `src/`, `module/`, `migrations/`, `config/`, `extension.yaml`。本地开发扩展和外部扩展使用相同规范，构建时统一形成发布包。依赖只通过公开 API、Service key、事件契约；不跨领域表 JOIN 或 FK，不引用 builder 工程私有目录。Agent Builder 仅依赖发布态 capability 查询/调用契约；用户生成代码不获得框架插件信任。
+小型 `modules/customer` 直接包含 `src/`, `module/`, `migrations/`, `config/`, `extension.yaml`。大型或多 realm 领域可按包拆分：
+
+```text
+packages/customer-core/      # entity / DB / domain service / migrations
+packages/customer-portal/    # portal endpoint / pages / client，依赖 core
+packages/customer-admin/     # admin endpoint / pages / client，依赖 core
+```
+
+core 是独立 extension，portal/admin 声明 `dependencies.extensions` 指向 core；三包分别
+发布、分别安装，portal/admin 不互相依赖。领域内部先按业务域划分，再在域内放
+entity/model/request/repository/service/mapper。endpoint 是 realm 适配层，必须按 target
+分包，不能复用。
+
+本地开发扩展和外部扩展使用相同规范，构建时统一形成发布包。依赖只通过公开 API、Service key、事件契约；不跨领域表 JOIN 或 FK，不引用 builder 工程私有目录。Agent Builder 仅依赖发布态 capability 查询/调用契约；用户生成代码不获得框架插件信任。
 
 ## 发布产物
 ```text

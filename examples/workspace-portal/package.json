@@ -3,18 +3,30 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "workspace-portal example: shell plus a fullstack workspace-scoped extension with custom client assets",
   "scripts": {
-    "dev": "tsx --env-file=.env src/server/main.ts",
-    "check": "tsx ../../packages/cli/src/bin.ts check --root ."
-  },
-  "dependencies": {
-    "@comlino/core": "workspace:*",
-    "@comlino/portal": "workspace:*",
-    "@comlino/ui-console": "workspace:*",
-    "@comlino/ui-portal": "workspace:*"
+    "dev": "pnpm --filter @comlino/example-workspace-app dev",
+    "setup": "pnpm build",
+    "build": "pnpm pack:packages && pnpm install:extensions && pnpm build:apps",
+    "build:packages": "pnpm --filter @comlino/example-workspace-demo run build",
+    "pack:packages": "pnpm --filter @comlino/example-workspace-demo run pack",
+    "install:extensions": "comlino --root . extension install packages/demo/dist/example.workspace.demo-0.1.0.tgz --target portal && comlino --root . extension plan --target portal --out .plan.json && comlino --root . extension apply .plan.json && rm -f .plan.json",
+    "build:apps": "pnpm --filter @comlino/example-workspace-app build",
+    "start": "pnpm --filter @comlino/example-workspace-app start",
+    "test": "pnpm --filter @comlino/example-workspace-demo test && pnpm --filter @comlino/example-workspace-app test",
+    "typecheck": "pnpm --filter @comlino/example-workspace-demo typecheck && pnpm --filter @comlino/example-workspace-app typecheck",
+    "check": "pnpm --filter @comlino/example-workspace-app check"
   },
   "devDependencies": {
-    "@comlino/cli": "workspace:*",
-    "tsx": "^4.20.0"
+    "@comlino/cli": "workspace:*"
+  },
+  "dependencies": {
+    "@mikro-orm/core": "^7.2.13",
+    "@mikro-orm/decorators": "^7.2.13",
+    "reflect-metadata": "^0.2.2",
+    "@comlino/base": "workspace:*",
+    "@comlino/core": "workspace:*",
+    "@comlino/service": "workspace:*",
+    "cordis": "4.0.0-rc.14"
   }
 }

@@ -1,0 +1,43 @@
+{
+  "name": "@example/portal-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Portal realm shell: process assembly, Pactor host and shell routes only",
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=../../.env src/server/dev.ts",
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "start": "COMLINO_PROFILE=prod node --env-file-if-exists=../../.env dist/server/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@comlino/core": "link:../../../../packages/core",
+    "@comlino/extensions": "link:../../../../packages/extensions",
+    "@comlino/portal": "link:../../../../packages/portal",
+    "@comlino/service": "link:../../../../packages/service",
+    "@comlino/ui-modules": "link:../../../../packages/ui-modules",
+    "@comlino/ui-portal": "link:../../../../packages/ui-portal",
+    "@comlino/web": "link:../../../../packages/web",
+    "@example/profile-portal": "workspace:*",
+    "@example/workbench": "workspace:*",
+    "@pactor-app/app": "catalog:",
+    "@pactor-app/blocks": "catalog:",
+    "@pactor-app/ui": "catalog:",
+    "cordis": "4.0.0-rc.14",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@comlino/base": "link:../../../../packages/base",
+    "@types/node": "^24.0.0",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "yaml": "^2.8.1"
+  }
+}

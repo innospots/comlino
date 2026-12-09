@@ -37,7 +37,13 @@ export default defineConfig({
   test: {
     globals: false,
     environment: 'node',
-    include: ['packages/*/test/**/*.test.ts', 'tests/**/*.test.ts'],
+    include: [
+      'packages/*/test/**/*.test.ts',
+      'tests/**/*.test.ts',
+      'examples/*/apps/*/test/**/*.test.ts',
+      'examples/*/packages/*/test/**/*.test.ts'
+    ],
+    exclude: ['**/node_modules/**', '**/dist/**', 'examples/admin-portal/**'],
     testTimeout: 30_000,
     hookTimeout: 30_000,
     pool: 'forks',

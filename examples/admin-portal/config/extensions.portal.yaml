@@ -1,0 +1,14 @@
+schemaVersion: "1.0"
+extensions:
+  example.profile.core:
+    version: 0.1.0
+    targets:
+      portal: true
+  example.profile.portal:
+    version: 0.1.0
+    targets:
+      portal: true
+  example.workbench:
+    version: 0.1.0
+    targets:
+      portal: true

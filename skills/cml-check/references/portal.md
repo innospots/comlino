@@ -40,6 +40,17 @@ Rules:
 - Do not expose tenant switching/creation UI or APIs as available when the profile
   disables them.
 
+## Startup bootstrap
+
+- Optional `bootstrapPortal(ctx, { root, tenantMode })` reads
+  `config/bootstrap/{roles,users}.yaml`.
+- Users go through normal registration, so personal/single tenant and profile provisioning
+  still run.
+- Portal roles are tenant-scoped: create/declare roles inside each bootstrapped user's
+  tenant, then bind the user at tenant scope. `resources` is a flat resource-code list.
+- Existing users keep passwords; role/binding creation is idempotent. Multi mode without a
+  tenant cannot bind tenant roles and must report it.
+
 ## Testing
 
 - Profile matrix component/entity filters.

@@ -19,7 +19,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 
 ```bash
 pnpm install
-pnpm test          # 195 个通过，2 个数据库方言测试按环境跳过
+pnpm test          # 281 个通过，2 个数据库方言测试按环境跳过
 pnpm build         # 编译所有 package
 pnpm typecheck     # 类型检查
 ```
@@ -27,7 +27,7 @@ pnpm typecheck     # 类型检查
 最小可运行示例：
 
 ```bash
-pnpm --filter @comlino/example-minimal dev
+pnpm --filter @comlino/example-minimal-app dev
 ```
 
 Admin + Portal 双端示例：
@@ -36,15 +36,18 @@ Admin + Portal 双端示例：
 # Admin 示例（独立 Admin realm）
 cd examples/admin
 cp .env.example .env
-pnpm --filter @comlino/example-admin dev
+pnpm setup
+pnpm dev
 
 # Portal 示例（另开终端；多租户/个人/workspace/project 任选）
 cd examples/multi-tenant-portal
 cp .env.example .env
-pnpm --filter @comlino/example-multi-tenant-portal dev
+pnpm setup
+pnpm dev
 ```
 
-Admin 与 Portal 分别放在独立示例中，不提供合并启动的 admin-portal 示例。
+需要同时运行 Admin 与 Portal 时使用 `examples/admin-portal`：两个 realm 共用同一物理库、
+独立身份域和 Auth Key，业务模块由 `packages/` 提供。
 
 ## 框架技能
 
@@ -231,7 +234,7 @@ examples/
   README.md          场景索引
   minimal/           仅 Cordis 的可运行示例
   admin/             Admin-only 运营示例
-  personal-portal/   个人 tenant 示例
+  admin-portal/      Admin + Portal 双 realm 模块化示例
   multi-tenant-portal/ 多租户 + workspace + project 示例
   workspace-portal/  固定 tenant + workspace 示例
   project-portal/    固定 tenant + workspace + project 示例

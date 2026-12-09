@@ -2,7 +2,10 @@
 
 日期：2026-12-08
 范围：`examples/personal-portal` 一条完整链路（结构 + 单进程 + 模块打包 + 跨工程引用）
-状态：待评审
+状态：**已被 `2026-12-09-admin-portal-modular-design.md` 取代**
+
+> 后续演进：示例已重命名为 `examples/admin-portal`，并扩展为 admin + portal
+> 双 realm。本文中出现的 `examples/personal-portal` 路径仅保留为历史记录。
 
 ## 1. 目标
 

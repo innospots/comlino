@@ -1,0 +1,34 @@
+{
+  "name": "@example/workbench",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Workbench module: a DSL-only Pactor module with no client bundle and no backend component",
+  "files": [
+    "dist-module",
+    "extension.yaml",
+    "README.md"
+  ],
+  "exports": {
+    "./manifest": "./dist-module/manifest.json"
+  },
+  "scripts": {
+    "build": "pactor module build",
+    "prepack": "pnpm build",
+    "pack": "node ../../scripts/pack-module.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@pactor-app/cli": "catalog:",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.2",
+    "vitest": "catalog:",
+    "yaml": "^2.8.1"
+  },
+  "engines": {
+    "node": ">=22.11.0"
+  }
+}

@@ -33,6 +33,16 @@ Portal tenant/user/audit tables for controlled operations.
 - Every operations route requires negative tests for unauthenticated and missing-resource
   access, plus audit persistence tests.
 
+## Startup bootstrap
+
+- Optional `bootstrapAdmin(ctx, { root })` reads `config/bootstrap/{roles,users}.yaml`.
+- Roles are system roles; `resources` is a flat resource-code list; `administrator: true`
+  grants every admin-target resource.
+- Users are created only when missing; existing passwords are never overwritten; bindings
+  at system scope are idempotent.
+- Keep `BOOTSTRAP_ADMIN_*` as a controlled first-admin path; never ship default weak creds.
+- Unknown resource codes are skipped with a warning, not silently granted.
+
 ## Workflow
 
 Read [standards.md](standards.md), [testing.md](testing.md),

@@ -1,0 +1,19 @@
+dsl: '1.0'
+page:
+  id: overview
+  title: 演示页面
+access:
+  type: public
+
+body:
+  type: Page
+  props:
+    title: 演示页面
+  children:
+    - type: Card
+      props:
+        title: 来自 packages/demo
+      children:
+        - type: Text
+          props:
+            text: 这个页面由独立 Pactor Module 包提供，通过 Comlino 扩展安装。

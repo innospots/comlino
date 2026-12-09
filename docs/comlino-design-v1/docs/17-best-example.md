@@ -1,21 +1,30 @@
 # 17 最佳实践示例：企业业务工作台
 
-主验收工程拆分为 `examples/admin` 与 `examples/multi-tenant-portal`（以及 personal/workspace/project 变体），再用独立 CRM 扩展验证安装。示例必须真正实现前后端，不只 API mock；本设计包附工程骨架与最小 DSL/契约供开发，实际端到端运行是后续验收目标。
+主验收工程为 `examples/admin-portal`：两个 realm 运行壳 + 可独立发布的业务包。Admin/Portal
+共用物理数据库，但身份域、Auth Key、进程独立；业务 domain 只写一份，接口/页面按 realm
+分包。示例必须真正实现前后端，不只 API mock。
 
 ```text
-examples/
-  admin/src/server/{main.ts,yaml/}
-  admin/src/web/{main.tsx,styles/}
-  multi-tenant-portal/src/server/{main.ts,yaml/}
-  multi-tenant-portal/src/web/{main.tsx,styles/}
-  {admin,*portal}/config/application.yaml
-  modules/customer/{src,module/yaml,migrations,extension.yaml}
-  config/{extensions.yaml,extensions.lock.yaml}
-  database/seed.ts
-  tests/{customer.contract,realm-isolation,tenant-isolation,extension-install}.test.ts
-  tests/e2e/
-  data/ package.json pnpm-workspace.yaml
+examples/admin-portal/
+  apps/admin/{src/server,src/web,config/application.*.yaml,config/bootstrap/}
+  apps/portal/{src/server,src/web,config/application.*.yaml,config/bootstrap/}
+  packages/
+    customer-core/{src/domains/<domain>/{entity,model,request,repository,service,mapper,store},migrations}
+    customer-portal/{src/server/endpoints,pages,client,extension.yaml,pactor.module.json}
+    customer-admin/{src/server/endpoints,pages,client,extension.yaml,pactor.module.json}
+    workbench/{src/pages,extension.yaml,pactor.module.json}
+  config/{extensions.portal.yaml,extensions.admin.yaml,extensions.*.lock.yaml}
+  database/ scripts/{pack-dev,install-extensions,package-release,service} tests/
+  data/ release/ package.json pnpm-workspace.yaml
 ```
+
+- `customer-core` 先按业务领域划分，再在领域内放 entity/model/request/repository/service。
+- `portal`/`admin` 包只依赖 core，各自拥有 endpoint、page、client，不互相 import。
+- `apps` 只保留进程装配、菜单、登录页、公共页面和 Pactor host。
+- 启动初始化可选：`config/bootstrap/{roles,users}.yaml`，由 `@comlino/admin` /
+  `@comlino/portal` 幂等创建角色、用户和绑定；文件不存在则跳过。
+- 构建后可分别打包 admin/portal tgz，包内带 extensions、运行时 packages、node_modules
+  和 `scripts/service.sh|mjs`，支持 start/stop/restart/status。
 
 ## 示例功能及用户流程
 Admin：运营登录、用户/角色/资源、租户列表详情、受控停用、跨租户客户统计、审计、扩展状态。Portal：注册、自动创建租户或邀请加入、租户切换、成员/角色/权限、字典、设置、客户列表/详情/新增/修改/停用、文件附件（启用 file 时）。管理员只用公共页面包，不重复实现 IAM。准备两个租户 A/B，各一管理员和普通成员；同一用户在 A、B 不同角色；可选 workspace 1/2，验证数据过滤。测试种子仅 dev/test，随机或环境提供测试密码，不生产复用。

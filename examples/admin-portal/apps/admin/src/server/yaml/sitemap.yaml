@@ -1,0 +1,100 @@
+# Admin shell sitemap: shell pages and navigation only.
+#
+# Business pages come from installed packages; framework console/admin pages are
+# contributed by @comlino/ui-console and @comlino/ui-admin. They need menu
+# entries here because the web host does not yet consume module navigation.
+pages:
+  - id: example-admin-home
+    path: /
+    title: 管理台
+  - id: example-admin-login
+    path: /login
+    title: 管理员登录
+
+menus:
+  - id: home
+    type: page
+    pageId: example-admin-home
+    title: 管理台
+    icon: workspace
+    order: 1
+
+  - id: login
+    type: page
+    pageId: example-admin-login
+    path: /login
+    title: 管理员登录
+    layout: login
+    hidden: true
+
+  - id: console
+    type: group
+    title: 平台管理
+    icon: settings
+    order: 2
+    children:
+      - id: console-iam
+        type: page
+        pageId: comlino.console.iam
+        title: 角色与权限
+        icon: shield
+      - id: console-tenants
+        type: page
+        pageId: comlino.console.tenants
+        title: 租户
+        icon: building
+      - id: console-dictionaries
+        type: page
+        pageId: comlino.console.dictionaries
+        title: 数据字典
+        icon: book
+      - id: console-settings
+        type: page
+        pageId: comlino.console.settings
+        title: 系统设置
+        icon: settings
+      - id: console-audit
+        type: page
+        pageId: comlino.console.audit
+        title: 操作审计
+        icon: scroll
+
+  - id: operations
+    type: group
+    title: 运营
+    icon: activity
+    order: 3
+    children:
+      - id: operations-overview
+        type: page
+        pageId: comlino.admin.operations
+        title: 运营管理
+        icon: chart
+      - id: operations-tenants
+        type: page
+        pageId: comlino.admin.tenants
+        title: 租户管理
+        icon: building
+      - id: operations-users
+        type: page
+        pageId: comlino.admin.users
+        title: Portal 用户
+        icon: users
+      - id: operations-audit
+        type: page
+        pageId: comlino.admin.audit
+        title: Portal 操作审计
+        icon: scroll
+
+  - id: profile
+    type: group
+    title: 用户运营
+    icon: users
+    order: 4
+    children:
+      - id: profile-preferences
+        type: page
+        pageId: 'example.profile.admin:preferences'
+        title: 用户资料
+        icon: user-round
+        resource: example.profile.admin.preference:list

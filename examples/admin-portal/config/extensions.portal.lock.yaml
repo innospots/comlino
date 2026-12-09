@@ -1,0 +1,31 @@
+schemaVersion: "1.0"
+revision: rev-cd7ea92e
+extensions:
+  - id: example.profile.core
+    version: 0.1.0
+    digest: sha256:40ad9cba5849f007a3c3ebbe52c02efd5c7d5d83b1a2b84033b56ca3236c5488
+    source:
+      type: tgz
+      uri: packages/profile-core/example-profile-core-0.1.0.tgz
+    targets:
+      - portal
+    dependencies: {}
+  - id: example.profile.portal
+    version: 0.1.0
+    digest: sha256:0ac38bbe6cc32f172940ae9daedc491ab5402da59ab392b902b1d3b638278ccc
+    source:
+      type: tgz
+      uri: packages/profile-portal/example-profile-portal-0.1.0.tgz
+    targets:
+      - portal
+    dependencies:
+      example.profile.core: 0.1.0
+  - id: example.workbench
+    version: 0.1.0
+    digest: sha256:5d29be497bd2b1644cbe47aea21267e4e5ff8663a09d16f1a4f33fd448f9bed9
+    source:
+      type: tgz
+      uri: packages/workbench/example-workbench-0.1.0.tgz
+    targets:
+      - portal
+    dependencies: {}

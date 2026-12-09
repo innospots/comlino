@@ -33,6 +33,21 @@ export interface AdminPresetOptions {
   csrf?: HttpComponentOptions['csrf']
   /** HTTP request body limit in bytes. */
   bodyLimit?: number
+  /**
+   * Serve a built client bundle from the same process (production static host
+   * with SPA fallback). Mirrors the Portal preset so an Admin realm can host its
+   * own Pactor SPA without a second listener.
+   */
+  static?: HttpComponentOptions['static']
+  /** Extra read-only asset mounts beyond packed modules. */
+  assets?: HttpComponentOptions['assets']
+  /**
+   * Development-only connect middleware on the same listener, used to attach the
+   * Vite dev server so the admin frontend and API share one port.
+   */
+  middleware?: HttpComponentOptions['middleware']
+  /** Optional Content-Security-Policy header. */
+  csp?: HttpComponentOptions['csp']
   /** Override the tenant owner initializer for shared tenant services. */
   tenantInitializer?: ConsoleComponentOptions['tenantInitializer']
   /** Optional Console modules beyond the default full compatibility set. */
@@ -95,6 +110,10 @@ export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
         multipart: options.multipart ?? true,
         csrf: options.csrf,
         bodyLimit: options.bodyLimit,
+        ...(options.static !== undefined ? { static: options.static } : {}),
+        ...(options.assets !== undefined ? { assets: options.assets } : {}),
+        ...(options.middleware !== undefined ? { middleware: options.middleware } : {}),
+        ...(options.csp !== undefined ? { csp: options.csp } : {}),
         after: ['web', ...requiredServices(resolved), 'operations'],
         authorizationService: 'iam',
         authService: 'identity',
@@ -108,3 +127,5 @@ export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
 
 export * from './operations.js'
 export { seedAdminSuperRole, AdminOperationsService } from './operations.js'
+
+export * from './bootstrap.js'

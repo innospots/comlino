@@ -1,0 +1,21 @@
+{
+  "name": "@comlino/example-minimal-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone minimal shell for the minimal example",
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@comlino/core": "workspace:*",
+    "@comlino/example-minimal-hello": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

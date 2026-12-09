@@ -40,5 +40,12 @@ scope-specific guardrails but must not create conflicting rules.
   `authenticated` is not implemented.
 - Extension `apply` never migrates, activates or restarts.
 - Admin and Portal are separate identity realms/processes sharing physical storage.
+- Apps are realm shells: process assembly, menus, login, public shell pages. Business
+  domains live in `packages/<domain>-{core,portal,admin}`; portal/admin endpoints/pages
+  are separate packages and never import each other.
+- Startup bootstrap is optional: `config/bootstrap/{roles,users}.yaml`; roles use flat
+  `resources` codes. Existing users keep passwords; repeated startup is idempotent.
+- Release packages are per realm (`admin`/`portal`) and expose `scripts/service.sh|mjs`
+  for start/stop/restart/status.
 - Production migration is independent from application startup.
 - Keep code/docs/tests/schema references synchronized; remove dead code and empty dirs.

@@ -166,3 +166,5 @@ export function createPortalPreset(options: PortalPresetOptions): PortalPreset {
     source: consoleContributionSource('portal', capabilities)
   }
 }
+
+export * from './bootstrap.js'

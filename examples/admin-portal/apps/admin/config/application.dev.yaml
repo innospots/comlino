@@ -1,0 +1,52 @@
+schemaVersion: '1.0'
+application:
+  id: example.admin-portal
+  name: Admin Portal
+  realm: admin
+  profile: dev
+  defaultLocale: zh-CN
+  timezone: UTC
+server:
+  host: 127.0.0.1
+  port: 8091
+  cors:
+    enabled: false
+    origins: []
+    credentials: false
+  trustedProxies: []
+database:
+  # Same physical database as the portal shell. Identity tables are realm-specific.
+  driver: sqlite
+  connection:
+    filename: ../../data/application.db
+  options:
+    journalMode: WAL
+    busyTimeoutMs: 5000
+web:
+  enabled: true
+  mode: development
+  resourceRoot: ./src/server/yaml
+  publicRoot: ./public
+  hmr: true
+  modules:
+    - '@comlino/ui-admin'
+    - '@comlino/ui-console'
+  defaultLayout: admin
+  loginPath: /login
+  # Lets `node dist/server/main.js` serve the built bundle with the dev profile
+  # for a local smoke test; the Vite middleware path ignores it.
+  clientRoot: ./dist/web
+logging:
+  level: debug
+  format: json
+security:
+  defaultPolicy: deny
+  requireAccessDeclaration: true
+  csrf: true
+  cookie: {secure: false, httpOnly: true, sameSite: lax}
+  keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
+  authKeyRef: ADMIN_AUTH_KEY
+  masking: true
+extensionsRoot: ../../extensions
+extensionsFile: ../../config/extensions.admin.yaml
+lockFile: ../../config/extensions.admin.lock.yaml

@@ -735,3 +735,37 @@ Console/集成测试继续覆盖：
 ### “现在能直接用 personal/single 配置吗？”
 
 可以，使用 `profile: 'personal'` 或 `profile: 'single'`；不传 profile 时仍是旧的完整兼容装配。
+
+
+## Optional bootstrap files
+
+`bootstrapPortal(ctx, { root, tenantMode })` reads, when present:
+
+```text
+<root>/config/bootstrap/roles.yaml
+<root>/config/bootstrap/users.yaml
+```
+
+Users go through the normal registration pipeline, so personal/single tenant and
+profile provisioning still run. Portal roles are tenant-scoped: each declared
+role is created inside every bootstrapped user's tenant, then bound to that user
+at tenant scope. `administrator: true` grants every resource targeting `portal`.
+
+Example:
+
+```yaml
+roles:
+  - roleCode: portal_user
+    roleName: Portal User
+    resources: [example.profile.preference:read]
+users:
+  enabled: true
+  users:
+    - loginName: alice
+      password: Passw0rd!123
+      roleCodes: [portal_user]
+```
+
+`resources` uses Comlino flat resource codes (for example `iam.role:list`).
+The reference project's `domain/module/grantGroups` shape must be mapped to the
+actual resource codes registered by this application.

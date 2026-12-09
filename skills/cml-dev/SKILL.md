@@ -94,6 +94,21 @@ Reference: [core](../cml-check/references/core.md),
 - Secret store operations enforce scope/purpose/ownership; masking is not authorization.
 - Production key/cookie/config guards fail closed.
 
+## 6. Package composition, bootstrap and release
+
+- App shell owns only preset/config/deployment, shell pages, menus, login and Pactor host.
+- Business domain packages: `<domain>-core` owns entity/DB/service/migrations;
+  `<domain>-portal` and `<domain>-admin` own endpoint/pages/client and depend on core.
+- Portal/admin packages must not import each other. Endpoint layer is realm-specific.
+- Apps may reference package pages only through `sitemap.yaml`; without a menu entry the
+  Pactor route is not reachable.
+- Optional bootstrap files: `config/bootstrap/{roles,users}.yaml`. Admin roles use system
+  scope; Portal roles are tenant-scoped and applied to bootstrapped users' tenants.
+  `resources` is a flat resource-code list; `administrator: true` means all realm resources.
+- Bootstrap is idempotent; never overwrite existing passwords or duplicate bindings.
+- Per-realm release: build, package tgz, ship extensions + runtime packages + node_modules,
+  and expose `scripts/service.sh` (POSIX) over `service.mjs` for lifecycle commands.
+
 ## Workflow
 
 ```bash

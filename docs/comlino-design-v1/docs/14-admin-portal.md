@@ -32,5 +32,24 @@ sequenceDiagram
 ## 共享数据库访问
 两个服务的 IAM 表隔离，共用 cm_ 公共目录和 Portal 数据仅按权限；Admin 访问 Portal 使用 Console shared domain core，Repository 支持专用 OperationsContext；生产 DB 用户分别授权。迁移由统一任务使用 migration owner，不能两个 app 各自 schema update。应用 appId/realm 明确，双端关联由部署配置指定，而非假设 appId 相同；跨应用安装同一扩展不共享授权记录。业务扩展两端版本兼容矩阵纳入部署计划。
 
+## 启动初始化
+启动初始化是可选能力，不替代生产管理员开通流程：
+
+```text
+apps/admin/config/bootstrap/{roles.yaml,users.yaml}
+apps/portal/config/bootstrap/{roles.yaml,users.yaml}
+```
+
+- 文件不存在：跳过初始化。
+- 顺序：角色 → 角色资源 → 用户 → 用户角色绑定。
+- 角色 `resources` 直接使用已注册的扁平 resource code；`administrator: true` 获得该
+  realm 全部资源。
+- Admin 角色是 system scope；用户绑定在 system scope。保留受控的环境变量 bootstrap
+  作为首次管理员入口。
+- Portal 角色是 tenant scope；bootstrap 用户走正常注册流程创建个人 Tenant，然后在
+  该 Tenant 内创建声明角色并绑定。
+- 幂等：已有用户不覆盖密码；已有角色/绑定不重复创建；未知 resource 跳过并报告。
+- 示例账号、默认密码只用于 dev/test；生产必须替换或将 bootstrap 视为部署密钥流程。
+
 ## 验收
 注册自助无需审批，重复请求幂等；邀请重放拒绝；多 tenant 切换、最后 owner 保护、停用及权限撤销；Admin/Portal token 互拒，运营无权目标拒绝、审计记录原 actor，Admin DB 禁止凭据列；双端共库迁移只一次，任何一个端可独立停止而另一端正常运行。

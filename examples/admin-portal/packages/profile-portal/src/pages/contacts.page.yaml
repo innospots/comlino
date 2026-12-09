@@ -1,0 +1,27 @@
+dsl: '1.0'
+page:
+  id: contacts
+  title: 联系方式
+access:
+  type: resource
+  resource: example.profile.contact:read
+
+dataSources:
+  contacts:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/modules/example.profile.portal/contacts
+
+body:
+  type: Page
+  props:
+    title: 联系方式
+  children:
+    - type: ContactCard
+      props:
+        contacts: ${data.contacts}
+    - type: Text
+      props:
+        text: portal 页面和接口独立成包，只依赖 profile-core 的实体与服务。

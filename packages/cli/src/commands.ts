@@ -164,7 +164,8 @@ function extensionId(name: string): string {
   return id
 }
 
-const CLI_PACKAGE_VERSION = '^0.1.0'
+const CLI_VERSION = '0.1.0'
+const CLI_PACKAGE_VERSION = `^${CLI_VERSION}`
 
 const APP_TARGETS = ['admin', 'portal', 'all'] as const
 const START_TARGETS = ['admin', 'portal', 'standalone'] as const
@@ -413,7 +414,7 @@ async function generateExtension(context: CommandContext): Promise<void> {
     license: 'MIT',
     category: type === 'backend' ? 'domain' : type === 'ui' ? 'ui' : 'fullstack',
     targets,
-    compatibility: { comlino: '^1.0.0', cordis: '>=4.0.0-rc.0', pactor: '^1.0.0', databases: ['sqlite', 'mysql', 'postgresql'] },
+    compatibility: { comlino: CLI_PACKAGE_VERSION, cordis: '>=4.0.0-rc.0', pactor: '^1.0.0', databases: ['sqlite', 'mysql', 'postgresql'] },
     dependencies: { extensions: {}, optionalExtensions: {} },
     ...(type === 'ui' ? {} : {
       backend: {
@@ -592,17 +593,25 @@ function installedVersion(appRoot: string, name: string): string | undefined {
  * files as soon as a project moved that state elsewhere — the CLI reported
  * success while the lock the server verifies was never written.
  */
-async function installerFor(root: string, profile: string): Promise<ExtensionInstaller> {
+async function installerFor(
+  root: string,
+  profile: string,
+  target: 'admin' | 'portal' | 'standalone' = 'portal'
+): Promise<ExtensionInstaller> {
+  // Multi-realm projects keep one desired state/lock per realm. Select the app
+  // directory for the requested target; fall back to portal for older projects.
+  const candidate = join(root, 'apps', target)
   const portalRoot = join(root, 'apps', 'portal')
+  const realmRoot = existsSync(join(candidate, 'config')) ? candidate : portalRoot
   let config
-  if (existsSync(join(portalRoot, 'config'))) {
-    config = await loadApplicationConfig({ root: portalRoot, profile: profile as never })
+  if (existsSync(join(realmRoot, 'config'))) {
+    config = await loadApplicationConfig({ root: realmRoot, profile: profile as never })
   }
   const database = config?.database?.driver ?? 'sqlite'
   const allowUnsigned = profile !== 'prod'
   // Resolve versions from the app that will run the extension; the workspace
   // root is checked as a fallback for hoisted installs.
-  const appRoot = existsSync(join(portalRoot, 'package.json')) ? portalRoot : root
+  const appRoot = existsSync(join(realmRoot, 'package.json')) ? realmRoot : root
   const pactor = installedVersion(appRoot, '@pactor-app/app') ?? installedVersion(appRoot, 'pactor-app')
   const cordis = installedVersion(appRoot, 'cordis')
   // Config paths are already absolute: `loadApplicationConfig` resolves them.
@@ -616,11 +625,11 @@ async function installerFor(root: string, profile: string): Promise<ExtensionIns
     // Lock URIs are stored relative to the project so the file is portable.
     root,
     framework: {
-      comlino: '1.0.0',
+      comlino: CLI_VERSION,
       ...(cordis !== undefined ? { cordis } : {}),
       ...(pactor !== undefined ? { pactor } : {}),
       database,
-      target: 'portal'
+      target
     },
     operations: new OperationLog(),
     allowUnsigned
@@ -631,7 +640,8 @@ async function extensionInstall(context: CommandContext): Promise<void> {
   const format = context.format as string | undefined
   if (format && !['auto', 'zip', 'tgz', 'dir'].includes(format)) throw new CliError('Invalid format', 2)
   const root = rootOf(context)
-  const installer = await installerFor(root, context.profile)
+  const target = (context.target as 'admin' | 'portal' | 'standalone' | undefined) ?? 'portal'
+  const installer = await installerFor(root, context.profile, target)
   const source = resolve(context.cwd, context.source as string)
   const info = await stat(source)
   const result = info.isDirectory()
@@ -687,8 +697,13 @@ async function extensionInspect(context: CommandContext): Promise<void> {
 }
 
 async function extensionEnable(context: CommandContext): Promise<void> {
-  const installer = await installerFor(rootOf(context), context.profile)
-  const target = assertOneOf(context.target as string | undefined, [...EXTENSION_TARGETS, 'all'], 'target', 'all')
+  const selected = assertOneOf(context.target as string | undefined, [...EXTENSION_TARGETS, 'all'], 'target', 'all')
+  const installer = await installerFor(
+    rootOf(context),
+    context.profile,
+    selected === 'all' ? 'portal' : (selected as 'admin' | 'portal' | 'standalone')
+  )
+  const target = selected
   const targets = target === 'all'
     ? { admin: true, portal: true, standalone: true }
     : { [target]: true }
@@ -697,8 +712,12 @@ async function extensionEnable(context: CommandContext): Promise<void> {
 }
 
 async function extensionDisable(context: CommandContext): Promise<void> {
-  const installer = await installerFor(rootOf(context), context.profile)
   const target = assertOneOf(context.target as string | undefined, EXTENSION_TARGETS, 'target', 'portal')
+  const installer = await installerFor(
+    rootOf(context),
+    context.profile,
+    target as 'admin' | 'portal' | 'standalone'
+  )
   await installer.disable(context.id as string, target as never)
   await emit(context, { disabled: context.id }, `Disabled ${context.id}`)
 }
@@ -727,7 +746,8 @@ async function extensionUninstall(context: CommandContext): Promise<void> {
 }
 
 async function extensionPlan(context: CommandContext): Promise<void> {
-  const installer = await installerFor(rootOf(context), context.profile)
+  const target = (context.target as 'admin' | 'portal' | 'standalone' | undefined) ?? 'portal'
+  const installer = await installerFor(rootOf(context), context.profile, target)
   const plan = await installer.plan()
   if (context.out) {
     const out = resolve(context.cwd, context.out as string)
@@ -747,7 +767,7 @@ async function extensionPlan(context: CommandContext): Promise<void> {
 async function extensionApply(context: CommandContext): Promise<void> {
   const planPath = resolve(context.cwd, context.plan as string)
   const plan = JSON.parse(await readFile(planPath, 'utf8')) as ExtensionPlan
-  const installer = await installerFor(rootOf(context), context.profile)
+  const installer = await installerFor(rootOf(context), context.profile, plan.target)
   const result = await installer.apply(plan)
   await emit(context, result, `Applied plan: revision ${result.revision}, ${result.actions} actions`)
 }

@@ -15,7 +15,24 @@ flowchart LR
   E --> F
   F --> G[Digest / SBOM / signature]
 ```
-发布目录：`dist/admin/{server/main.js,server/yaml/,public/index.html,public/assets/,modules/,config/,node_modules/,bin/,package.json}`；Portal 同结构；独立 `migration/` 包含所有启用扩展迁移及 catalog。分别 `admin-server-<version>.tar.gz`, `portal-server-<version>.tar.gz`, `migration-<version>.tar.gz`。生产依赖由 pnpm deploy 或等价受控流程产出，确保目标 OS/arch；仅 public 静态托管，其他资源通过授权 API。发布包默认不含实际数据、私钥、开发文件、未授权模块。bin/startup/shutdown 支持 PID/信号（推荐 systemd/container 管理，不自行实现进程监督）；Node 进程直接 SIGTERM 优雅关闭。
+发布目录按 realm 独立，示例结构：
+
+```text
+<release>/
+  apps/<realm>/{dist/server,dist/web,config,src/server/yaml}
+  extensions/<id>/<version>/<digest>/
+  packages/                 # 运行时需要的框架/业务包 dist
+  node_modules/             # 受控生产依赖或 vendored 依赖
+  scripts/{service.sh,service.mjs}
+  release.json
+```
+
+分别产出 `admin-<version>.tgz`、`portal-<version>.tgz`；迁移作为独立产物。生产依赖由
+`pnpm deploy` 或等价受控流程产出，确保目标 OS/arch；示例为“解包即可运行”vendored
+node_modules，生产镜像可改为独立缓存层。仅 public 静态托管，其他资源通过授权 API。
+发布包不含实际数据、私钥、开发文件、未授权模块。`service.sh` 为 POSIX 封装，
+`service.mjs` 负责 PID/健康检查；推荐由 systemd/container 做进程监督，Node 进程直接
+SIGTERM 优雅关闭。启动初始化只读取发布包内可选 bootstrap 文件，不联网、不迁移、不改 DDL。
 
 ## 部署顺序
 1. CI frozen install → test 三库/安全 → build → package → digest/sign。

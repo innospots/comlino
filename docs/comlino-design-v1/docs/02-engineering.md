@@ -56,14 +56,28 @@ TS strict、ESM、NodeNext 服务端，浏览器 Bundler 模式；禁止 any（�
 my-saas/
   apps/admin/{src/server/main.ts,src/server/yaml/,src/web/,index.html,config/,package.json}
   apps/portal/{src/server/main.ts,src/server/yaml/,src/web/,index.html,config/,package.json}
-  modules/customer/           # 本地扩展，与外部扩展同契约
-  extensions/                 # 安装产物，gitignore
-  config/{extensions.yaml,extensions.lock.yaml}
-  database/                   # 部署迁移编排和 seed
-  data/ logs/ tests/
+  apps/*/config/bootstrap/{roles.yaml,users.yaml}   # 可选启动初始化
+  packages/
+    <domain>-core/             # entity / DB / domain service / migration，跨 realm
+    <domain>-portal/           # portal endpoint/pages/client，依赖 core
+    <domain>-admin/            # admin endpoint/pages/client，依赖 core
+    <domain>-workbench/        # 可选纯 DSL 页面包
+  extensions/                  # 安装产物，gitignore
+  config/{extensions.portal.yaml,extensions.admin.yaml,extensions.*.lock.yaml}
+  database/                    # 部署迁移编排和 seed
+  data/ logs/ release/ tests/
   package.json pnpm-workspace.yaml
 ```
-各 app 的 server/web 是代码分区而不是运行服务。应用 main 仅选择 preset、配置和扩展；业务不放在主入口。公共页面包按 console/admin/portal/shared 粗粒度发布，内部仍按 Module 选择。
+
+依赖方向：`profile-portal -> profile-core`、`profile-admin -> profile-core`；
+portal/admin 不互相依赖。apps 只提供运行壳、菜单、登录页和公共页面，业务代码全部在
+packages。一个领域包必须支持独立打包；同一领域可拆为 core/portal/admin 多个发布包，
+每个包一个 extension manifest 和一个前端 Pactor Module。
+
+启动初始化可选：`apps/<realm>/config/bootstrap/roles.yaml` 与 `users.yaml`。文件存在时
+由 `@comlino/admin` / `@comlino/portal` 的 bootstrap API 幂等创建角色、用户和绑定；
+不存在时跳过。Admin 角色是 system scope；Portal 角色是 tenant scope，绑定到每个初始化
+用户的个人 Tenant。生产禁用示例账号或改为外部凭据。
 
 ## 代码审查
 禁止业务直接访问 Fastify 实例注册路由、ORM 全局 EM、裸连接、其他领域内部实现、未经保护的 storage/secret。通过 ESLint import 限制、dependency-cruiser 或等价工具、契约测试发现违规（不宣称可以防住恶意进程内代码）。框架开发优先增量：每个能力至少一个 Example 消费者。

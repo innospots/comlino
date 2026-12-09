@@ -1,0 +1,54 @@
+{
+  "name": "example-admin-portal-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Admin + Portal: two realm shells sharing modular business modules and one database",
+  "scripts": {
+    "setup": "pnpm install && pnpm build",
+    "build": "pnpm pack:packages && pnpm install:extensions && pnpm build:apps",
+    "build:packages": "pnpm -r --filter \"./packages/*\" run build",
+    "pack:packages": "pnpm -r --filter \"./packages/*\" run pack",
+    "install:extensions": "node scripts/install-extensions.mjs",
+    "build:apps": "pnpm --filter @example/portal-app build && pnpm --filter @example/admin-app build",
+    "release": "pnpm build && node scripts/package-release.mjs",
+    "release:portal": "pnpm build && node scripts/package-release.mjs portal",
+    "release:admin": "pnpm build && node scripts/package-release.mjs admin",
+    "dev": "node scripts/dev.mjs",
+    "dev:portal": "pnpm --filter @example/portal-app dev",
+    "dev:admin": "pnpm --filter @example/admin-app dev",
+    "start": "pnpm --parallel --filter @example/portal-app --filter @example/admin-app start",
+    "test": "pnpm --filter @example/profile-core test && pnpm --filter @example/profile-portal test && pnpm --filter @example/profile-admin test && pnpm --filter @example/workbench test && pnpm --filter @example/portal-app test && pnpm --filter @example/admin-app test && vitest run",
+    "typecheck": "pnpm --filter @example/profile-core typecheck && pnpm --filter @example/profile-portal typecheck && pnpm --filter @example/profile-admin typecheck && pnpm --filter @example/workbench typecheck && pnpm --filter @example/portal-app typecheck && pnpm --filter @example/admin-app typecheck && tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@comlino/admin": "link:../../packages/admin",
+    "@comlino/base": "link:../../packages/base",
+    "@comlino/console": "link:../../packages/console",
+    "@comlino/core": "link:../../packages/core",
+    "@comlino/extensions": "link:../../packages/extensions",
+    "@comlino/portal": "link:../../packages/portal",
+    "@comlino/service": "link:../../packages/service",
+    "@comlino/web": "link:../../packages/web",
+    "@example/profile-admin": "workspace:*",
+    "@example/profile-core": "workspace:*",
+    "@example/profile-portal": "workspace:*",
+    "@example/workbench": "workspace:*",
+    "@mikro-orm/core": "^7.2.13",
+    "@mikro-orm/decorators": "^7.2.13",
+    "cordis": "4.0.0-rc.14",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@comlino/cli": "link:../../packages/cli",
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4",
+    "yaml": "^2.8.1"
+  },
+  "engines": {
+    "node": ">=22.11.0"
+  },
+  "packageManager": "pnpm@11.8.0"
+}

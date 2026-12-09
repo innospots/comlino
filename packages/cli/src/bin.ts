@@ -103,8 +103,9 @@ export async function runCli(argv = process.argv): Promise<void> {
   extension
     .command('install <source>')
     .option('--format <format>', 'auto|zip|tgz|dir')
-    .action(async (source: string, options: { format?: string }) => {
-      await runCommand('extension-install', { ...contextOf(), source, format: options.format })
+    .option('--target <target>', 'admin|portal|standalone', 'portal')
+    .action(async (source: string, options: { format?: string; target: string }) => {
+      await runCommand('extension-install', { ...contextOf(), source, format: options.format, target: options.target })
     })
   extension
     .command('validate <path>')
@@ -146,9 +147,13 @@ export async function runCli(argv = process.argv): Promise<void> {
     .action(async (id: string, options: { version?: string }) => {
       await runCommand('extension-uninstall', { ...contextOf(), id, version: options.version })
     })
-  extension.command('plan').option('--out <file>').action(async (options: { out?: string }) => {
-    await runCommand('extension-plan', { ...contextOf(), out: options.out })
-  })
+  extension
+    .command('plan')
+    .option('--out <file>')
+    .option('--target <target>', 'admin|portal|standalone', 'portal')
+    .action(async (options: { out?: string; target: string }) => {
+      await runCommand('extension-plan', { ...contextOf(), out: options.out, target: options.target })
+    })
   extension.command('apply <plan>').action(async (plan: string) => {
     await runCommand('extension-apply', { ...contextOf(), plan })
   })

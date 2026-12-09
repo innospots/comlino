@@ -1,0 +1,30 @@
+schemaVersion: '1.0'
+id: example.multi-tenant.demo
+name: Multi-tenant Portal Demo Page
+version: 0.1.0
+description: Demo portal page packaged as an installable extension
+publisher: example
+license: MIT
+category: ui
+targets:
+  - portal
+compatibility:
+  comlino: ^0.1.0
+  cordis: '>=4.0.0-rc.0'
+  pactor: ^1.72.0
+  databases:
+    - sqlite
+    - mysql
+    - postgresql
+dependencies:
+  extensions: {}
+  optionalExtensions: {}
+frontend:
+  modules:
+    - id: example.multi-tenant.demo
+      package: '@comlino/example-multi-tenant-demo'
+      targets:
+        - portal
+lifecycle:
+  activation: restart
+  preserveData: true

@@ -1,0 +1,36 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.comlino-loading,
+.comlino-not-found,
+.comlino-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 2rem;
+  color: #475569;
+}
+
+.comlino-error {
+  color: #b91c1c;
+}
+
+.comlino-shell-root {
+  height: 100%;
+}
+
+.comlino-shell-content {
+  padding: 1.5rem;
+  overflow: auto;
+}

@@ -3,19 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "Standalone Admin example: realm shell plus an installable demo page package",
   "scripts": {
-    "dev": "tsx --env-file=.env src/server/main.ts",
-    "check": "tsx ../../packages/cli/src/bin.ts check --root ."
-  },
-  "dependencies": {
-    "@comlino/admin": "workspace:*",
-    "@comlino/console": "workspace:*",
-    "@comlino/core": "workspace:*",
-    "@comlino/ui-admin": "workspace:*",
-    "@comlino/ui-console": "workspace:*"
+    "dev": "pnpm --filter @comlino/example-admin-app dev",
+    "test": "pnpm --filter @comlino/example-admin-app test",
+    "typecheck": "pnpm --filter @comlino/example-admin-app typecheck",
+    "build:packages": "pnpm --filter @comlino/example-admin-demo run build",
+    "pack:packages": "pnpm --filter @comlino/example-admin-demo run pack",
+    "install:extensions": "comlino --root . extension install packages/demo/dist/example.admin.demo-0.1.0.tgz --target admin && comlino --root . extension plan --target admin --out .plan.json && comlino --root . extension apply .plan.json && rm -f .plan.json",
+    "setup": "pnpm pack:packages && pnpm install:extensions",
+    "check": "pnpm --filter @comlino/example-admin-app check"
   },
   "devDependencies": {
-    "@comlino/cli": "workspace:*",
-    "tsx": "^4.20.0"
+    "@comlino/cli": "workspace:*"
   }
 }

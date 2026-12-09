@@ -1,0 +1,19 @@
+id: profile-portal
+resourceType: sitemap
+version: 1
+dslVersion: '1.0'
+app: { name: Profile Portal }
+
+# Portal-only pages. The host prefixes paths with /profile and namespaces ids
+# as example.profile.portal:<id>.
+pages:
+  - id: preferences
+    path: /preferences
+    title: 个人资料
+    version: 1
+    lazy: true
+  - id: contacts
+    path: /contacts
+    title: 联系方式
+    version: 1
+    lazy: true

@@ -1,0 +1,12 @@
+id: profile-admin
+resourceType: sitemap
+version: 1
+dslVersion: '1.0'
+app: { name: Profile Admin }
+
+pages:
+  - id: preferences
+    path: /profiles/preferences
+    title: 用户资料
+    version: 1
+    lazy: true

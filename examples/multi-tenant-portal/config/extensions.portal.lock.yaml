@@ -1,0 +1,12 @@
+schemaVersion: "1.0"
+revision: rev-7617ea21
+extensions:
+  - id: example.multi-tenant.demo
+    version: 0.1.0
+    digest: sha256:e094dffdc852b571905b993d5fd0fcecc7ad9d1f8d75ce846d8c56804c8a347e
+    source:
+      type: tgz
+      uri: packages/demo/dist/example.multi-tenant.demo-0.1.0.tgz
+    targets:
+      - portal
+    dependencies: {}

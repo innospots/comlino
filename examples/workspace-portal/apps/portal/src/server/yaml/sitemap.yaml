@@ -1,0 +1,31 @@
+pages:
+  - id: example-workspace-home
+    path: /
+    title: Workspace Portal
+  - id: example-workspace-login
+    path: /login
+    title: 工作空间登录
+
+menus:
+  - id: home
+    type: page
+    pageId: example-workspace-home
+    title: 首页
+    icon: workspace
+    order: 1
+
+  - id: login
+    type: page
+    pageId: example-workspace-login
+    path: /login
+    title: 工作空间登录
+    layout: login
+    hidden: true
+
+  # Module page supplied by example.workspace.demo (packages/demo).
+  - id: demo
+    type: page
+    pageId: 'example.workspace.demo:overview'
+    title: 工作空间笔记
+    icon: sparkles
+    order: 2

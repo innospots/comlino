@@ -219,6 +219,12 @@ export function comlinoModules(options: ComlinoModulesOptions = {}): VitePluginL
           modules: options.modules ?? readConfiguredModules(appRoot),
           ...(options.overrides !== undefined ? { overrides: options.overrides } : {}),
           ...(options.skipExtensions !== undefined ? { skipExtensions: options.skipExtensions } : {}),
+          // Per-realm desired state (multi-app projects) and explicit artifact
+          // stores must reach discovery; dropping them silently produced empty
+          // bundles and a stable-looking fingerprint.
+          ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}),
+          ...(options.extensionsFile !== undefined ? { extensionsFile: options.extensionsFile } : {}),
+          ...(options.storeRoot !== undefined ? { storeRoot: options.storeRoot } : {}),
           onWarning: warn
         })
       )

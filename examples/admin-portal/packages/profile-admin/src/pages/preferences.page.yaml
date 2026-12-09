@@ -1,0 +1,27 @@
+dsl: '1.0'
+page:
+  id: preferences
+  title: 用户资料
+access:
+  type: resource
+  resource: example.profile.admin.preference:list
+
+dataSources:
+  preferences:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/operations/profiles/preferences?page=1&pageSize=50
+
+body:
+  type: Page
+  props:
+    title: 用户资料
+  children:
+    - type: AdminPreferenceTable
+      props:
+        preferences: ${data.preferences}
+    - type: Text
+      props:
+        text: admin 页面与接口独立成包，通过 profile-core 的 admin service 读取共享业务表。

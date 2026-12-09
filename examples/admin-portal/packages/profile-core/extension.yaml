@@ -1,0 +1,36 @@
+schemaVersion: '1.0'
+id: example.profile.core
+name: Profile Core
+version: 0.1.0
+description: Shared profile entities, database access and domain services for portal and admin
+publisher: example
+license: MIT
+category: domain
+targets:
+  - portal
+  - admin
+compatibility:
+  comlino: ^0.1.0
+  cordis: '>=4.0.0-rc.0'
+  databases:
+    - sqlite
+    - mysql
+    - postgresql
+dependencies:
+  extensions: {}
+  optionalExtensions: {}
+# The shared component publishes the `profile` service object consumed by the
+# portal and admin adapters. It is loaded once per target.
+backend:
+  contributions: ./dist/contributions.js
+  components:
+    shared: ./dist/component.js
+persistence:
+  namespace: profile
+  migrations: ./migrations
+configuration:
+  schema: ./config/schema.json
+  defaults: ./config/defaults.yaml
+lifecycle:
+  activation: restart
+  preserveData: true

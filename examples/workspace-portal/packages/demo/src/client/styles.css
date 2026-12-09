@@ -1,0 +1,72 @@
+.workspace-note-board {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border, #d7dde8);
+  border-radius: 0.9rem;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.16), transparent 42%),
+    var(--card, #ffffff);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
+}
+
+.workspace-note-board__header {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.workspace-note-board__badge {
+  width: fit-content;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.workspace-note-board h2,
+.workspace-note-board h3,
+.workspace-note-board p {
+  margin: 0;
+}
+
+.workspace-note-board__list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-note-board__item {
+  padding: 0.85rem;
+  border: 1px solid var(--border, #d7dde8);
+  border-left: 4px solid #0f766e;
+  border-radius: 0.6rem;
+  background: #f8fafc;
+}
+
+.workspace-note-board__item h3 {
+  font-size: 1rem;
+}
+
+.workspace-note-board__item p {
+  margin-top: 0.25rem;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.workspace-note-board__item time {
+  display: block;
+  margin-top: 0.4rem;
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.workspace-note-board__empty {
+  color: #64748b;
+  font-size: 0.9rem;
+}

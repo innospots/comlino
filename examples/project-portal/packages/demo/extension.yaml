@@ -1,0 +1,40 @@
+schemaVersion: '1.0'
+id: example.project.demo
+name: Project Demo
+version: 0.1.0
+description: Project demo with a project-scoped domain backend, custom client component, styles and image
+publisher: example
+license: MIT
+category: fullstack
+targets:
+  - portal
+compatibility:
+  comlino: ^0.1.0
+  cordis: '>=4.0.0-rc.0'
+  pactor: ^1.72.0
+  databases:
+    - sqlite
+    - mysql
+    - postgresql
+dependencies:
+  extensions: {}
+  optionalExtensions: {}
+backend:
+  contributions: ./dist/server/contributions.js
+  components:
+    portal: ./dist/server/component.js
+frontend:
+  modules:
+    - id: example.project.demo
+      package: '@comlino/example-project-demo'
+      targets:
+        - portal
+persistence:
+  namespace: demo_project
+  migrations: ./migrations
+configuration:
+  schema: ./config/schema.json
+  defaults: ./config/defaults.yaml
+lifecycle:
+  activation: restart
+  preserveData: true

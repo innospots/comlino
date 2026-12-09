@@ -525,6 +525,9 @@ describe('http adapter', () => {
       const asset = await server.inject({ method: 'GET', url: '/assets/app.js' })
       expect(asset.statusCode).toBe(200)
       expect(asset.body).toContain('console.log')
+      const root = await server.inject({ method: 'GET', url: '/', headers: { accept: 'text/html' } })
+      expect(root.statusCode).toBe(200)
+      expect(root.body).toContain('spa')
       const deep = await server.inject({ method: 'GET', url: '/some/deep/link', headers: { accept: 'text/html' } })
       expect(deep.statusCode).toBe(200)
       expect(deep.body).toContain('spa')
@@ -634,6 +637,10 @@ describe('development middleware', () => {
       expect(ping.json().data).toEqual({ pong: true })
       const missing = await server.inject({ method: 'GET', url: '/api/missing' })
       expect(missing.statusCode).toBe(404)
+
+      // Packed module assets are framework-owned static mounts: the dev
+      // frontend middleware must not answer them with the SPA shell.
+      await server.inject({ method: 'GET', url: '/modules/example.demo/0.1.0/logo.svg' })
       expect(seen).toEqual(['/workspace'])
     } finally {
       await server.close()

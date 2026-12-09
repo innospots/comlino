@@ -1,0 +1,54 @@
+# Portal shell sitemap: application pages and navigation only.
+#
+# Business pages come from installed modules and are addressed as
+# `<pactor-module-id>:<page-id>`. Menus reference those ids; the app never
+# contains the page DSL or the module's business code.
+pages:
+  - id: example-portal-home
+    path: /
+    title: 首页
+  - id: example-portal-login
+    path: /login
+    title: 登录
+
+menus:
+  - id: home
+    type: page
+    pageId: example-portal-home
+    title: 首页
+    icon: workspace
+    order: 1
+
+  - id: login
+    type: page
+    pageId: example-portal-login
+    path: /login
+    title: 登录
+    layout: login
+    hidden: true
+
+  - id: profile
+    type: group
+    title: 个人中心
+    icon: user-round
+    order: 2
+    children:
+      - id: profile-preferences
+        type: page
+        pageId: 'example.profile.portal:preferences'
+        title: 个人资料
+        icon: user-round
+        resource: example.profile.preference:read
+      - id: profile-contacts
+        type: page
+        pageId: 'example.profile.portal:contacts'
+        title: 联系方式
+        icon: mail
+        resource: example.profile.contact:read
+
+  - id: workbench
+    type: page
+    pageId: 'example.workbench:dashboard'
+    title: 工作台
+    icon: chart
+    order: 3

@@ -1,0 +1,64 @@
+{
+  "name": "@example/profile-admin",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Profile admin module: admin-only endpoints and pages backed by profile-core",
+  "files": [
+    "dist",
+    "dist-module",
+    "extension.yaml",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "exports": {
+    "./manifest": "./dist-module/manifest.json",
+    "./client": "./dist-module/client/index.js",
+    "./styles.css": "./dist-module/client/index.css"
+  },
+  "scripts": {
+    "build": "pnpm build:server && pnpm build:client",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:client": "pactor module build",
+    "prepack": "pnpm build",
+    "pack": "node ../../scripts/pack-module.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@example/profile-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@comlino/base": "^0.1.0",
+    "@comlino/service": "^0.1.0",
+    "@pactor-app/core": "catalog:",
+    "@pactor-app/runtime": "catalog:",
+    "@pactor-app/ui": "catalog:",
+    "cordis": "4.0.0-rc.14",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@comlino/base": "link:../../../../packages/base",
+    "@comlino/service": "link:../../../../packages/service",
+    "@example/profile-core": "workspace:*",
+    "@pactor-app/cli": "catalog:",
+    "@pactor-app/core": "catalog:",
+    "@pactor-app/runtime": "catalog:",
+    "@pactor-app/ui": "catalog:",
+    "@types/node": "^24.0.0",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "cordis": "4.0.0-rc.14",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "^5.9.2",
+    "vitest": "catalog:",
+    "yaml": "^2.8.1"
+  },
+  "engines": {
+    "node": ">=22.11.0"
+  }
+}

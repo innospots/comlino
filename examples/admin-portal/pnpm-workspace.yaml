@@ -1,0 +1,24 @@
+packages:
+  # One dependency tree, one lockfile. Apps are realm shells; packages own all
+  # business code and are independently publishable.
+  - apps/*
+  - packages/*
+allowBuilds:
+  esbuild: true
+  better-sqlite3: true
+# Shared versions for the browser/runtime stack. Framework packages stay as
+# `link:` dependencies in this repository; externally they are normal versions.
+catalog:
+  '@pactor-app/app': ^1.72.0
+  '@pactor-app/blocks': ^1.72.0
+  '@pactor-app/cli': ^1.72.0
+  '@pactor-app/core': ^1.72.0
+  '@pactor-app/runtime': ^1.72.0
+  '@pactor-app/ui': ^1.72.0
+  '@types/react': ^19.3.0
+  '@types/react-dom': ^19.3.0
+  '@vitejs/plugin-react': ^6.3.1
+  react: ^19.2.0
+  react-dom: ^19.2.0
+  vite: ^8.4.1
+  vitest: ^3.2.4

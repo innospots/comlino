@@ -136,7 +136,7 @@ function normalizeAssetPrefix(prefix: string): string {
  * Path prefixes owned by the server. Connect middleware (dev frontend server)
  * never sees them, so it cannot shadow API, health, docs, asset or socket routes.
  */
-const RESERVED_MIDDLEWARE_PREFIXES = ['/api', '/health', '/docs', '/assets', '/ws']
+const RESERVED_MIDDLEWARE_PREFIXES = ['/api', '/health', '/docs', '/assets', '/modules', '/ws']
 
 /**
  * Fastify adapter. Business routes are only mounted from the declared registry;
@@ -213,7 +213,10 @@ export class HttpServer {
       await this.app.register(fastifyStatic, {
         root: resolve(this.options.static.root),
         prefix: this.options.static.prefix ?? '/',
-        index: false,
+        // A wildcard mount also matches `/`. With `index: false`, @fastify/send
+        // tries to redirect a directory request and fails with 403 instead of
+        // letting the SPA fallback serve the shell.
+        index: this.options.static.spa ? (this.options.static.index ?? 'index.html') : false,
         wildcard: true,
         dotfiles: 'deny'
       })

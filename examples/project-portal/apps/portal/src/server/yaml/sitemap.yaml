@@ -1,0 +1,31 @@
+pages:
+  - id: example-project-home
+    path: /
+    title: Project Portal
+  - id: example-project-login
+    path: /login
+    title: 项目门户登录
+
+menus:
+  - id: home
+    type: page
+    pageId: example-project-home
+    title: 首页
+    icon: workspace
+    order: 1
+
+  - id: login
+    type: page
+    pageId: example-project-login
+    path: /login
+    title: 项目门户登录
+    layout: login
+    hidden: true
+
+  # Module page supplied by example.project.demo (packages/demo).
+  - id: demo
+    type: page
+    pageId: 'example.project.demo:overview'
+    title: 项目任务
+    icon: sparkles
+    order: 2

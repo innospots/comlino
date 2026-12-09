@@ -1,0 +1,20 @@
+pages:
+  - id: example-multi-tenant-home
+    path: /
+    title: Multi-tenant Portal
+
+menus:
+  - id: home
+    type: page
+    pageId: example-multi-tenant-home
+    title: 首页
+    icon: workspace
+    order: 1
+
+  # Module page supplied by example.multi-tenant.demo (packages/demo).
+  - id: demo
+    type: page
+    pageId: 'example.multi-tenant.demo:overview'
+    title: 演示页面
+    icon: sparkles
+    order: 2

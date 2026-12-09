@@ -1,0 +1,28 @@
+{
+  "name": "@comlino/example-admin-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Admin realm shell for the standalone admin example",
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=../../.env src/server/main.ts",
+    "check": "tsx ../../../../packages/cli/src/bin.ts check --root .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@comlino/admin": "workspace:*",
+    "@comlino/console": "workspace:*",
+    "@comlino/core": "workspace:*",
+    "@comlino/extensions": "workspace:*",
+    "@comlino/ui-admin": "workspace:*",
+    "@comlino/ui-console": "workspace:*",
+    "@comlino/example-admin-demo": "workspace:*"
+  },
+  "devDependencies": {
+    "@comlino/cli": "workspace:*",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

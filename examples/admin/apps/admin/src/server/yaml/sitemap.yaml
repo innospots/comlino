@@ -1,0 +1,20 @@
+pages:
+  - id: example-admin-home
+    path: /
+    title: Admin Home
+
+menus:
+  - id: home
+    type: page
+    pageId: example-admin-home
+    title: 首页
+    icon: workspace
+    order: 1
+
+  # Module page supplied by example.admin.demo (packages/demo).
+  - id: demo
+    type: page
+    pageId: 'example.admin.demo:overview'
+    title: 演示页面
+    icon: sparkles
+    order: 2

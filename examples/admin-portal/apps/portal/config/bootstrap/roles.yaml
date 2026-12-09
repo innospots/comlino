@@ -1,0 +1,19 @@
+# Optional Portal bootstrap roles.
+#
+# Comlino Portal roles are tenant-scoped. These declarations are applied to each
+# bootstrapped user's personal tenant, then bound to that user at tenant scope.
+roles:
+  - roleCode: portal_user
+    roleName: 普通用户
+    nameEn: Portal User
+    description: 个人空间的普通用户，可查看和修改自己的资料与联系方式
+    administrator: false
+    sortOrder: 20
+    resources:
+      - console.home:read
+      - example.profile.preference:read
+      - example.profile.preference:update
+      - example.profile.contact:read
+      - example.profile.contact:update
+      - tenant.profile:read
+      - tenant.profile:update

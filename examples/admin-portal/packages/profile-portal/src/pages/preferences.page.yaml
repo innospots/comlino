@@ -1,0 +1,27 @@
+dsl: '1.0'
+page:
+  id: preferences
+  title: 个人资料
+access:
+  type: resource
+  resource: example.profile.preference:read
+
+dataSources:
+  preferences:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/modules/example.profile.portal/preferences
+
+body:
+  type: Page
+  props:
+    title: 个人资料
+  children:
+    - type: ProfileCard
+      props:
+        preferences: ${data.preferences}
+    - type: Text
+      props:
+        text: 此页面由 @example/profile-portal 提供，服务由 @example/profile-core 实现。

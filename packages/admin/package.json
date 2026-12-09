@@ -21,6 +21,7 @@
     "@comlino/core": "workspace:*",
     "@comlino/service": "workspace:*",
     "cordis": "4.0.0-rc.14",
-    "@comlino/web": "workspace:*"
+    "@comlino/web": "workspace:*",
+    "yaml": "^2.8.1"
   }
 }

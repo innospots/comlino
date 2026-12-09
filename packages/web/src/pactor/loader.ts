@@ -642,6 +642,19 @@ export class PactorResourceLoader {
     })
   }
 
+  /**
+   * Modules that ship browser code, for the client bundle freshness gate.
+   *
+   * DSL-only modules have no `clientEntry`; they are served by the host but are
+   * deliberately absent from `comlino-modules.json`. Comparing them would report
+   * a permanently stale bundle.
+   */
+  clientModules(): Array<{ id: string; version: string }> {
+    return [...this.packed.values()]
+      .filter((module) => typeof module.manifest.clientEntry === 'string')
+      .map((module) => ({ id: module.id, version: module.version }))
+  }
+
   /** Resolve fragment references (`{type:'Fragment', props:{id}}`) in a page. */
   /** Replace Fragment/FragmentRef nodes for one page response. */
   resolveFragments(page: PactorPage): PactorPage {

@@ -1,0 +1,31 @@
+dsl: '1.0'
+page:
+  id: overview
+  title: 工作空间笔记
+access:
+  type: resource
+  resource: example.workspace.demo.note:manage
+
+dataSources:
+  notes:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/modules/example.workspace.demo/notes
+
+body:
+  type: Page
+  props:
+    title: 工作空间笔记
+  children:
+    - type: Image
+      props:
+        src: /logo.svg
+        alt: Workspace demo logo
+    - type: WorkspaceNoteBoard
+      props:
+        notes: ${data.notes}
+    - type: Text
+      props:
+        text: 自定义组件、自定义样式、自定义图片和领域后端都来自 packages/demo。

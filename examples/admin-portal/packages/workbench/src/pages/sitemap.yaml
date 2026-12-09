@@ -1,0 +1,12 @@
+id: workbench
+resourceType: sitemap
+version: 1
+dslVersion: '1.0'
+app: { name: Workbench }
+
+pages:
+  - id: dashboard
+    path: /dashboard
+    title: 工作台
+    version: 1
+    lazy: true

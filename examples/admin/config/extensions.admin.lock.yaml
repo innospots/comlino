@@ -1,0 +1,12 @@
+schemaVersion: "1.0"
+revision: rev-d5517729
+extensions:
+  - id: example.admin.demo
+    version: 0.1.0
+    digest: sha256:7de5cf3e3dc80e3cf86d0a2dd307029910aa024ab3d2f6cfa2cbf92c5cc3b8cf
+    source:
+      type: tgz
+      uri: packages/demo/dist/example.admin.demo-0.1.0.tgz
+    targets:
+      - admin
+    dependencies: {}

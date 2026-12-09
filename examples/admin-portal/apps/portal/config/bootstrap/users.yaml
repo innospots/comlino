@@ -1,0 +1,18 @@
+# Optional Portal bootstrap users.
+# Created through the normal registration pipeline, so personal tenant/profile
+# provisioning still runs. Existing users are not modified.
+enabled: true
+users:
+  - loginName: alice
+    displayName: Alice
+    email: alice@demo.com
+    password: Passw0rd!123
+    roleCodes:
+      - portal_user
+
+  - loginName: bob
+    displayName: Bob
+    email: bob@demo.com
+    password: Bob12345
+    roleCodes:
+      - portal_user

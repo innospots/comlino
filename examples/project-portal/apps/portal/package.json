@@ -1,0 +1,39 @@
+{
+  "name": "@comlino/example-project-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "project-portal portal realm shell",
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=../../.env src/server/dev.ts",
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "start": "COMLINO_PROFILE=prod node --env-file-if-exists=../../.env dist/server/main.js",
+    "check": "tsx ../../../../packages/cli/src/bin.ts check --root .",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@comlino/core": "workspace:*",
+    "@comlino/extensions": "workspace:*",
+    "@comlino/portal": "workspace:*",
+    "@comlino/ui-console": "workspace:*",
+    "@comlino/ui-portal": "workspace:*",
+    "@comlino/example-project-demo": "workspace:*",
+    "@comlino/ui-modules": "workspace:*",
+    "@pactor-app/app": "^1.72.0",
+    "@pactor-app/blocks": "^1.72.0",
+    "@pactor-app/ui": "^1.72.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@comlino/cli": "workspace:*",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.1"
+  }
+}

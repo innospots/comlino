@@ -1,0 +1,31 @@
+dsl: '1.0'
+page:
+  id: overview
+  title: 项目任务
+access:
+  type: resource
+  resource: example.project.demo.task:manage
+
+dataSources:
+  tasks:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/modules/example.project.demo/tasks
+
+body:
+  type: Page
+  props:
+    title: 项目任务
+  children:
+    - type: Image
+      props:
+        src: /logo.svg
+        alt: Project demo logo
+    - type: ProjectTaskBoard
+      props:
+        tasks: ${data.tasks}
+    - type: Text
+      props:
+        text: 自定义组件、自定义样式、自定义图片和项目级领域后端都来自 packages/demo。

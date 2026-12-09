@@ -149,7 +149,7 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       if (config.config.web?.clientRoot !== undefined) {
         assertClientBundleFresh(
           config.config.web.clientRoot,
-          loader.listModules(),
+          loader.clientModules(),
           config.root,
           options.moduleDigests ?? new Map()
         )

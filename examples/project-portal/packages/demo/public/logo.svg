@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" role="img" aria-label="Project demo">
+  <defs>
+    <linearGradient id="g" x1="0" x2="1">
+      <stop offset="0" stop-color="#4338ca"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="120" rx="18" fill="url(#g)"/>
+  <rect x="38" y="34" width="52" height="52" rx="12" fill="#ffffff" opacity="0.92"/>
+  <path d="M52 60l9 9 16-18" stroke="#4338ca" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="108" y="55" fill="#ffffff" font-family="system-ui, sans-serif" font-size="19" font-weight="700">Project</text>
+  <text x="108" y="78" fill="#ede9fe" font-family="system-ui, sans-serif" font-size="13">custom image asset</text>
+</svg>

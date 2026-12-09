@@ -1,0 +1,35 @@
+schemaVersion: '1.0'
+id: example.profile.portal
+name: Profile Portal
+version: 0.1.0
+description: Portal-only profile API, pages and client components
+publisher: example
+license: MIT
+category: fullstack
+targets:
+  - portal
+compatibility:
+  comlino: ^0.1.0
+  cordis: '>=4.0.0-rc.0'
+  pactor: ^1.72.0
+  databases:
+    - sqlite
+    - mysql
+    - postgresql
+dependencies:
+  extensions:
+    example.profile.core: ^0.1.0
+  optionalExtensions: {}
+backend:
+  contributions: ./dist/server/contributions.js
+  components:
+    portal: ./dist/server/component.js
+frontend:
+  modules:
+    - id: example.profile.portal
+      package: '@example/profile-portal'
+      targets:
+        - portal
+lifecycle:
+  activation: restart
+  preserveData: true

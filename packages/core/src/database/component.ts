@@ -53,7 +53,11 @@ export function databaseComponent(options: DatabaseComponentOptions): ComlinoCom
       if (options.createSchema) {
         // Create the schema before the database service is registered so
         // dependent components cannot query tables mid-initialization.
-        await orm.schema.update()
+        //
+        // `update()` defaults to `dropTables: true`, which lets one realm's
+        // partial entity set delete another realm's tables when both processes
+        // share a database. Dev schema creation must only add/alter.
+        await orm.schema.update({ dropTables: false })
       }
       const service = new DatabaseService(ctx, orm)
       const logger = ctx.get('logging')?.get('database')

@@ -3,18 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "multi-tenant-portal example: realm shell plus an installable demo page package",
   "scripts": {
-    "dev": "tsx --env-file=.env src/server/main.ts",
-    "check": "tsx ../../packages/cli/src/bin.ts check --root ."
-  },
-  "dependencies": {
-    "@comlino/core": "workspace:*",
-    "@comlino/portal": "workspace:*",
-    "@comlino/ui-console": "workspace:*",
-    "@comlino/ui-portal": "workspace:*"
+    "dev": "pnpm --filter @comlino/example-multi-tenant-app dev",
+    "test": "pnpm --filter @comlino/example-multi-tenant-app test",
+    "typecheck": "pnpm --filter @comlino/example-multi-tenant-app typecheck",
+    "build:packages": "pnpm --filter @comlino/example-multi-tenant-demo run build",
+    "pack:packages": "pnpm --filter @comlino/example-multi-tenant-demo run pack",
+    "install:extensions": "comlino --root . extension install packages/demo/dist/example.multi-tenant.demo-0.1.0.tgz --target portal && comlino --root . extension plan --target portal --out .plan.json && comlino --root . extension apply .plan.json && rm -f .plan.json",
+    "setup": "pnpm pack:packages && pnpm install:extensions",
+    "check": "pnpm --filter @comlino/example-multi-tenant-app check"
   },
   "devDependencies": {
-    "@comlino/cli": "workspace:*",
-    "tsx": "^4.20.0"
+    "@comlino/cli": "workspace:*"
   }
 }

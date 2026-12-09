@@ -1,0 +1,14 @@
+dsl: '1.0'
+page:
+  id: example-project-home
+  title: Project Portal
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: Project Portal
+  children:
+    - type: Text
+      props:
+        text: Project-scoped task collaboration

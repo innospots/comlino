@@ -1,0 +1,22 @@
+schemaVersion: "1.0"
+revision: rev-c1eba4f4
+extensions:
+  - id: example.profile.admin
+    version: 0.1.0
+    digest: sha256:95883fdcfe6f9c141b9c0402fd279b7e85a23a1443a4893807ce1911a1ff8bb0
+    source:
+      type: tgz
+      uri: packages/profile-admin/example-profile-admin-0.1.0.tgz
+    targets:
+      - admin
+    dependencies:
+      example.profile.core: 0.1.0
+  - id: example.profile.core
+    version: 0.1.0
+    digest: sha256:40ad9cba5849f007a3c3ebbe52c02efd5c7d5d83b1a2b84033b56ca3236c5488
+    source:
+      type: tgz
+      uri: packages/profile-core/example-profile-core-0.1.0.tgz
+    targets:
+      - admin
+    dependencies: {}

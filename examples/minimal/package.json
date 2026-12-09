@@ -3,13 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "Minimal Cordis example: app shell plus a hello package",
   "scripts": {
-    "dev": "tsx src/main.ts"
-  },
-  "dependencies": {
-    "@comlino/core": "workspace:*"
-  },
-  "devDependencies": {
-    "tsx": "^4.20.0"
+    "dev": "pnpm --filter @comlino/example-minimal-app dev",
+    "test": "pnpm --filter @comlino/example-minimal-app test",
+    "typecheck": "pnpm --filter @comlino/example-minimal-app typecheck"
   }
 }

@@ -1,0 +1,10 @@
+{
+  "name": "@comlino/example-minimal-hello",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hello component used by the minimal example shell",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

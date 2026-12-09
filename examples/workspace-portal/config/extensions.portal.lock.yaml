@@ -1,0 +1,12 @@
+schemaVersion: "1.0"
+revision: rev-4c5c8ed1
+extensions:
+  - id: example.workspace.demo
+    version: 0.1.0
+    digest: sha256:72d606fa664912f7342ee5e0d45e9f8ff1705a32e43c399d1436d2a1335d06e7
+    source:
+      type: tgz
+      uri: packages/demo/dist/example.workspace.demo-0.1.0.tgz
+    targets:
+      - portal
+    dependencies: {}

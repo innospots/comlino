@@ -1,0 +1,27 @@
+{
+  "name": "@comlino/example-multi-tenant-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "multi-tenant-portal portal realm shell",
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=../../.env src/server/main.ts",
+    "check": "tsx ../../../../packages/cli/src/bin.ts check --root .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@comlino/core": "workspace:*",
+    "@comlino/extensions": "workspace:*",
+    "@comlino/portal": "workspace:*",
+    "@comlino/ui-console": "workspace:*",
+    "@comlino/ui-portal": "workspace:*",
+    "@comlino/example-multi-tenant-demo": "workspace:*"
+  },
+  "devDependencies": {
+    "@comlino/cli": "workspace:*",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

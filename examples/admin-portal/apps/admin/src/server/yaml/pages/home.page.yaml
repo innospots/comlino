@@ -1,0 +1,21 @@
+dsl: '1.0'
+page:
+  id: example-admin-home
+  title: 管理台
+access:
+  type: public
+body:
+  type: Page
+  props:
+    title: 管理台
+  children:
+    - type: Card
+      props:
+        title: Admin realm
+      children:
+        - type: Text
+          props:
+            text: 这是 Admin 运行壳。业务页面、实体和 endpoint 由 modules/ 提供。
+        - type: Text
+          props:
+            text: 登录后可在“用户运营”中查看跨租户的资料列表。

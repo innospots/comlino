@@ -94,6 +94,18 @@ base <- core <- service <- console <- admin / portal
 - Production deployment uses `loadDeployment({ verifyLock: true })`.
 - Extension code is trusted in-process code, not a sandbox.
 
+## Package composition
+
+- Apps are realm shells: preset/deployment/config, shell pages, menus, login, Pactor host.
+- Business domains live in `packages/<domain>-{core,portal,admin}`; core owns entities,
+  DB access, services and migrations; portal/admin own realm-specific endpoint/pages/client.
+- Portal/admin packages must not import each other. UI packages are per realm.
+- Pactor routes are menu-driven; package pages need an app `sitemap.yaml` menu entry.
+- Custom React client components import React explicitly (classic JSX build).
+- Optional bootstrap: `config/bootstrap/{roles,users}.yaml`; `resources` is a flat list.
+  Admin roles system-scoped; Portal roles tenant-scoped. Idempotent, no password overwrite.
+- Per-realm release packages expose `scripts/service.sh` (POSIX) and `service.mjs`.
+
 ## Composition presets
 
 - Admin and Portal share Console code but never share tokens, sessions or HTTP calls.

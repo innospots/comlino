@@ -1,0 +1,55 @@
+schemaVersion: '1.0'
+application:
+  id: example.admin-portal
+  name: Admin Portal
+  realm: portal
+  profile: dev
+  defaultLocale: zh-CN
+  timezone: UTC
+server:
+  host: 127.0.0.1
+  port: 8092
+  cors:
+    enabled: false
+    origins: []
+    credentials: false
+  trustedProxies: []
+database:
+  driver: sqlite
+  connection:
+    filename: ../../data/application.db
+  options:
+    journalMode: WAL
+    busyTimeoutMs: 5000
+web:
+  enabled: true
+  mode: development
+  resourceRoot: ./src/server/yaml
+  publicRoot: ./public
+  hmr: true
+  # Business frontend modules come from config/extensions.yaml, never from this
+  # list. Keeping the list free of them means disabling an extension also removes
+  # its pages instead of silently loading the package anyway.
+  modules:
+    - '@comlino/ui-portal'
+  defaultLayout: admin
+  loginPath: /login
+  # Lets `node dist/server/main.js` serve the built bundle with the dev profile
+  # for a local smoke test; the Vite middleware path ignores it.
+  clientRoot: ./dist/web
+logging:
+  level: debug
+  format: json
+security:
+  defaultPolicy: deny
+  requireAccessDeclaration: true
+  csrf: true
+  cookie: {secure: false, httpOnly: true, sameSite: lax}
+  keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
+  authKeyRef: PORTAL_AUTH_KEY
+  masking: true
+# Extension state lives at the project root because `comlino extension install`
+# runs there, while the app runs from apps/portal.
+extensionsRoot: ../../extensions
+extensionsFile: ../../config/extensions.portal.yaml
+lockFile: ../../config/extensions.portal.lock.yaml

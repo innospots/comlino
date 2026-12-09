@@ -1,8 +1,12 @@
 packages:
   - packages/*
   - examples/*
+  - examples/*/apps/*
+  - examples/*/packages/*
   # Independent project: ships its own pnpm-workspace.yaml and lockfile.
-  - '!examples/personal-portal'
+  - '!examples/admin-portal'
+  - '!examples/admin-portal/apps/*'
+  - '!examples/admin-portal/packages/*'
 # pnpm 11 reads `allowBuilds`; the older `onlyBuiltDependencies` list is ignored,
 # which made a fresh clone fail because the postinstall steps were blocked.
 # esbuild powers the Pactor module builder; better-sqlite3 is the SQLite driver.

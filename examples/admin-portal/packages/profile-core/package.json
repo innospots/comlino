@@ -1,0 +1,62 @@
+{
+  "name": "@example/profile-core",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Profile core: shared entities, database access and domain services for every realm",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./contract": {
+      "types": "./dist/contract/index.d.ts",
+      "import": "./dist/contract/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "extension.yaml",
+    "config",
+    "migrations",
+    "resources",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm build",
+    "pack": "node ../../scripts/pack-module.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@mikro-orm/core": "^7.2.13",
+    "@mikro-orm/decorators": "^7.2.13",
+    "reflect-metadata": "^0.2.2"
+  },
+  "peerDependencies": {
+    "@comlino/base": "^0.1.0",
+    "@comlino/core": "^0.1.0",
+    "cordis": "4.0.0-rc.14"
+  },
+  "devDependencies": {
+    "@comlino/base": "link:../../../../packages/base",
+    "@comlino/core": "link:../../../../packages/core",
+    "@mikro-orm/core": "^7.2.13",
+    "@mikro-orm/decorators": "^7.2.13",
+    "@types/node": "^24.0.0",
+    "cordis": "4.0.0-rc.14",
+    "reflect-metadata": "^0.2.2",
+    "typescript": "^5.9.2",
+    "vitest": "catalog:",
+    "yaml": "^2.8.1"
+  },
+  "engines": {
+    "node": ">=22.11.0"
+  }
+}

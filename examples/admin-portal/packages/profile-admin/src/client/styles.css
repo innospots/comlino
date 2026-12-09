@@ -1,0 +1,28 @@
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 0.75rem;
+  background: var(--card, #fff);
+}
+
+.profile-card__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.profile-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.profile-table th,
+.profile-table td {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  text-align: left;
+}

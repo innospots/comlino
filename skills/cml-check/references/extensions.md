@@ -31,6 +31,19 @@ It does not hot-load code, run business HTTP handlers or implement a sandbox.
 
 Migrations are a separate database line and run in their own job.
 
+## Multi-package domains
+
+A fullstack domain may ship as separate artifacts:
+
+```text
+<domain>-core      # entities, DB, services, migrations; targets admin+portal
+<domain>-portal    # portal endpoints/pages/client; dependency on core
+<domain>-admin     # admin endpoints/pages/client; dependency on core
+```
+
+Portal/admin packages must not import each other. Each package has its own manifest,
+frontend module and lock entry. The core package is shared by both targets.
+
 ## Manifest contract
 
 `extension.yaml`/`extension.yml`/`extension.json` must declare:

@@ -36,6 +36,18 @@ sequenceDiagram
 ```
 Bootstrap 返回 app/user/permissions/menus/layout 等 Pactor 原生契约；匿名登录入口及静态资源显式 public。菜单按 realm、scope、资源、模块、状态、feature policy 过滤，移除空分组，外链白名单；不能通过换菜单资源解除页面固有授权。页面接口直接访问同样鉴权；按钮显隐仅 UX，API 和数据层独立校验。页面授权注册由扩展贡献（不依赖修改 Pactor DSL 字段）；布局片段需检查其访问边界。缓存公共编译资源可按 digest；个性化 bootstrap/页面响应不得跨身份复用，Cache-Control private/no-store 或正确 vary；scope/权限变更主动失效。
 
+## App 与 Package 的页面边界
+- `apps/<realm>/src/server/yaml/` 只放 shell 页面（home/login）、布局和菜单。
+- 业务页面放在 Pactor Module 包内：`packages/<domain>-portal` / `-admin`，通过
+  extension `frontend.modules` 安装。
+- 菜单仍由 app `sitemap.yaml` 唯一提供；Pactor 路由解析依赖菜单，因此没有菜单项的
+  模块页面不能通过直接 URL 访问。安装模块后必须在 app sitemap 增加 `pageId` 引用。
+- 模块页面 id 为 `<pactor-module-id>:<pageId>`；app 页面保持普通 id。
+- 自定义 React 组件必须显式 `import React from 'react'`（当前 Pactor 构建使用 classic
+  JSX transform）；组件内不要 import `@comlino/*` 或 Node API。
+- 模块 client `messages` 应为所有声明文案同时提供 zh-CN / en-US；页面 DSL 的 `title`
+  目前是字面量，若要完整 UI 国际化需增加 app 级语言切换与标题 key 方案。
+
 ## 单服务运行
 开发 Vite middleware mode 挂入同一 Fastify HTTP server，HMR websocket 共享端口，限制 dev host。需要验证 Fastify middleware 插件、raw HTTP 与 upgrade handler 正确顺序，不另启动监听。生产 Vite 构建 `public/`，Fastify static 仅公开该目录；`server/yaml/`、config、modules 私有产物不能静态访问。SPA fallback 仅 GET/HEAD HTML 导航且非 `/api`, `/ws`, `/assets`, `/docs`, `/health`，未知 API 或资产 404 不返回 HTML。静态 hash assets immutable，index no-cache；资源路由防目录穿越。每个 app 一个端口，无 Next.js Server/Nginx 必需。
 

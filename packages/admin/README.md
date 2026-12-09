@@ -435,3 +435,36 @@ pnpm vitest run tests/admin.test.ts
 ### “为什么 Admin 需要 Portal 实体？”
 
 为了运营视图读取 `ptl_user` 和 `ptl_operation_log`；这不代表两端共享身份域。
+
+
+## Optional bootstrap files
+
+`bootstrapAdmin(ctx, { root })` reads, when present:
+
+```text
+<root>/config/bootstrap/roles.yaml
+<root>/config/bootstrap/users.yaml
+```
+
+Roles are system roles; `administrator: true` grants every resource targeting
+`admin`. Users are created only when missing and bound at system scope. The
+operation is idempotent and keeps an existing user's password.
+
+Example:
+
+```yaml
+roles:
+  - roleCode: sys_admin
+    roleName: System Administrator
+    administrator: true
+users:
+  enabled: true
+  users:
+    - loginName: admin
+      password: Admin12345
+      roleCodes: [sys_admin]
+```
+
+`resources` uses Comlino flat resource codes (for example `iam.role:list`).
+The reference project's `domain/module/grantGroups` shape must be mapped to the
+actual resource codes registered by this application.

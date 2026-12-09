@@ -1,0 +1,51 @@
+# Optional Admin bootstrap roles.
+# Applied at startup by @comlino/admin when this file exists.
+# `administrator: true` receives every resource targeting the admin realm.
+roles:
+  - roleCode: sys_admin
+    roleName: 系统管理员
+    nameEn: System Administrator
+    description: 平台内置系统管理员，拥有全部管理能力
+    administrator: true
+    system: true
+    sortOrder: 10
+
+  - roleCode: operator
+    roleName: 系统运营
+    nameEn: System Operator
+    description: 平台运营角色，负责用户、角色、租户和审计维护
+    administrator: false
+    system: true
+    sortOrder: 20
+    resources:
+      - iam.role:list
+      - iam.role:read
+      - iam.role:create
+      - iam.role:update
+      - iam.role:delete
+      - iam.role:grant
+      - iam.user:list
+      - iam.user:read
+      - iam.user:disable
+      - iam.binding:list
+      - iam.binding:create
+      - iam.binding:revoke
+      - iam.resource:list
+      - tenant.tenant:list
+      - tenant.tenant:read
+      - tenant.tenant:disable
+      - audit.operation:list
+      - audit.operation:export
+      - audit.login:list
+      - system.dictionary:list
+      - system.dictionary:manage
+      - system.setting:list
+      - system.setting:update
+      - system.navigation:list
+      - system.navigation:update
+      - operations.tenant:list
+      - operations.tenant:read
+      - operations.user:list
+      - operations.audit:list
+      - example.profile.admin.preference:list
+      - example.profile.admin.preference:read

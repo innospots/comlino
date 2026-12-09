@@ -1,0 +1,13 @@
+{
+  "id": "example.profile.admin",
+  "name": "profile-admin",
+  "basePath": "/admin",
+  "yamlRoot": "src/pages",
+  "sitemap": "sitemap.yaml",
+  "clientEntry": "src/client/index.tsx",
+  "actions": [],
+  "publicDir": "public",
+  "target": "innospots-web-shell@2",
+  "access": { "default": "authenticated" },
+  "tailwind": { "enabled": false }
+}

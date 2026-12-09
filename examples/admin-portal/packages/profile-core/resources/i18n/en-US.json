@@ -1,0 +1,11 @@
+{
+  "example.profile.preference.read": "Read profile preferences",
+  "example.profile.preference.update": "Update profile preferences",
+  "example.profile.contact.read": "Read contact details",
+  "example.profile.contact.update": "Update contact details",
+  "example.profile.admin.preference.list": "List user preferences",
+  "example.profile.admin.preference.read": "Read user preference",
+  "example.profile.page.preferences": "Preferences",
+  "example.profile.page.contacts": "Contact",
+  "example.profile.page.adminPreferences": "User preferences"
+}

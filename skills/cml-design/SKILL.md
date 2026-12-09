@@ -28,11 +28,13 @@ A design should state, as applicable:
    concurrency, DDL/migration.
 6. **Page/UI flow** — page id/path, access (`public` / resource / omitted-private),
    sitemap/navigation, dataSources and independent API checks.
-7. **Extension impact** — manifest, contribution, component, frontend target, migrations,
-   artifact/lock/plan/apply.
+7. **Extension/package impact** — core/portal/admin package split, manifests, contribution,
+   component, frontend target, migrations, artifact/lock/plan/apply.
 8. **Failure paths** — validation, authorization failure, rollback, cleanup, retry.
 9. **Security** — secrets, tokens, logging, audit, fail-closed behavior.
-10. **Test plan** — positive + negative/isolation/dialect tests, commands.
+10. **Bootstrap/release** — optional `config/bootstrap/{roles,users}.yaml`, role `resources`,
+    admin system vs portal tenant scope, per-realm release/service scripts.
+11. **Test plan** — positive + negative/isolation/dialect tests, commands.
 
 ## Required rules
 

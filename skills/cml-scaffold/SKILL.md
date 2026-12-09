@@ -24,6 +24,15 @@ Read [cml-check](../cml-check/SKILL.md), then
 - CLI wrappers keep `CliError` in commands; no circular bin/commands runtime dependency.
 - Remove dead commands, unused dependencies and nonexistent template/package paths.
 - `--json` keeps stdout machine-readable; errors use stderr and stable exit codes.
+- Recommended project shape: `apps/<realm>` shells + `packages/<domain>-{core,portal,admin}`.
+  Current `create/generate` still emits `modules/*`; document this gap instead of claiming
+  package templates already exist.
+- Generated apps may include optional `config/bootstrap/{roles,users}.yaml`; never generate
+  weak default passwords for production.
+- Release scripts should produce per-realm tgz plus `scripts/service.sh` and `service.mjs`;
+  service wrapper uses POSIX sh and delegates PID/health handling to Node.
+- Multi-realm extension state is per realm (`extensions.<realm>.yaml/.lock.yaml`); CLI
+  `extension install|plan --target admin|portal` selects the matching app config.
 
 ## Workflow
 

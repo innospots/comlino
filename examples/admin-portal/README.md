@@ -1,0 +1,259 @@
+# Admin + Portal 包化模块示例
+
+Comlino 的 monorepo 形态：**两个 realm 运行壳 + 可独立发布的业务包**。
+
+```text
+apps/portal  ──▶ @example/profile-portal ──▶ @example/profile-core
+apps/admin   ──▶ @example/profile-admin  ──▶ @example/profile-core
+apps/portal  ──▶ @example/workbench
+```
+
+- `apps/<realm>` 只提供整体服务框架、入口、配置、菜单、登录页、公共页面和 Pactor host。
+  详见 [`apps/portal/README.md`](apps/portal/README.md) 与
+  [`apps/admin/README.md`](apps/admin/README.md)。
+- `packages/profile-core` 提供实体、数据库访问、domain service、迁移。
+- `packages/profile-portal` / `packages/profile-admin` 各自拥有 endpoint、页面和前端，互不依赖。
+- `packages/workbench` 是独立的纯 DSL 页面包。
+
+## 快速开始
+
+```bash
+pnpm install
+cp .env.example .env   # 生成 COMLINO_MASTER_KEY / PORTAL_AUTH_KEY / ADMIN_AUTH_KEY
+
+pnpm build             # 打包 4 个包 -> 安装扩展 -> 构建两个 app
+pnpm dev               # 8091 admin / 8092 portal
+```
+
+- Portal: http://127.0.0.1:8092
+- Admin: http://127.0.0.1:8091 ，Swagger: http://127.0.0.1:8091/docs
+
+Admin 首次启动时，`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` 会创建一次
+super-admin。没有内置弱密码账号。
+
+生产使用 MySQL；两个 app 连接同一个库，生产不要开启 `createSchema`，由
+`comlino db migrate` 执行一次迁移。
+
+启动时还会执行可选的初始化文件：
+
+```text
+apps/admin/config/bootstrap/{roles.yaml,users.yaml}
+apps/portal/config/bootstrap/{roles.yaml,users.yaml}
+```
+
+- Admin：平台角色 + system-scope 用户绑定；`administrator: true` 获得全部 Admin 资源。
+- Portal：用户走注册流程并创建个人 Tenant；角色在每个用户的 Tenant 内创建并绑定。
+- 文件不存在时跳过；已有用户不覆盖密码；重复启动幂等。
+- 示例账号：
+  - Admin：`admin / Admin12345`（若环境变量已创建，则以环境变量密码为准）、`opt01 / Opt12345`
+  - Portal：`alice / Passw0rd!123`、`bob / Bob12345`
+
+## 包结构
+
+### `@example/profile-core`
+
+```text
+packages/profile-core/
+├── extension.yaml                 # example.profile.core, targets [portal, admin]
+├── src/domains/
+│   ├── preference/
+│   │   ├── entity/
+│   │   ├── model/
+│   │   ├── request/
+│   │   ├── mapper/
+│   │   ├── store/
+│   │   ├── repository/            # tenant repo + admin cross-tenant reader
+│   │   ├── service/               # preference service + admin service
+│   │   ├── contract.ts
+│   │   └── index.ts
+│   └── contact/                   # 同样的领域内分层
+├── src/contract/                  # 包级身份 + 领域 contract 汇总
+├── src/component.ts               # 发布 `profile` Cordis service
+├── src/contributions.ts           # entities / migrations / i18n
+├── migrations/{sqlite,mysql,postgresql}/
+└── test/
+```
+
+core 先按业务领域划分，再在领域内放 entity / model / request / repository /
+service / mapper / contract。示例业务域是 `preference` 和 `contact`；真实项目可以直接
+替换成 `user`、`company`、`order`、`product` 这类领域，结构不变。core 不知道 HTTP、
+realm 或页面。
+portal/admin 通过 `ctx.get('profile')` 使用它的服务。
+
+### `@example/profile-portal`
+
+```text
+packages/profile-portal/
+├── extension.yaml                 # example.profile.portal, targets [portal]
+├── pactor.module.json             # id example.profile.portal, basePath /profile
+├── src/server/component.ts        # inject ['api', 'profile']
+├── src/server/endpoints/          # preference / contact
+├── src/server/resources.ts        # portal resources
+├── src/pages/                     # 页面 DSL
+└── src/client/                    # ProfileCard / ContactCard
+```
+
+- API：`/api/modules/example.profile.portal/preferences`、`/contacts`
+- 页面：`example.profile.portal:preferences`、`:contacts`
+- 资源：`example.profile.preference:*`、`example.profile.contact:*`（tenant scope）
+
+### `@example/profile-admin`
+
+```text
+packages/profile-admin/
+├── extension.yaml                 # example.profile.admin, targets [admin]
+├── pactor.module.json             # id example.profile.admin, basePath /admin
+├── src/server/component.ts        # inject ['api', 'profile']
+├── src/server/endpoints/          # admin preference
+├── src/server/resources.ts        # system-scope resources
+├── src/pages/                     # 用户资料页
+└── src/client/                    # AdminPreferenceTable
+```
+
+- API：`/api/operations/profiles/preferences`、`/:tenantId/:principalId`
+- 页面：`example.profile.admin:preferences`
+- 资源：`example.profile.admin.preference:list/read`（system scope）
+- 跨租户 DB 访问在 core，admin 包只做 request/VO/access/mapper。
+
+### `@example/workbench`
+
+纯 DSL 模块，无 client、无后端组件；页面 `example.workbench:dashboard`。
+
+## 扩展状态
+
+每个 realm 有独立的期望状态和锁：
+
+```yaml
+# config/extensions.portal.yaml
+example.profile.core:   { targets: { portal: true } }
+example.profile.portal: { targets: { portal: true } }
+example.workbench:      { targets: { portal: true } }
+
+# config/extensions.admin.yaml
+example.profile.core:  { targets: { admin: true } }
+example.profile.admin: { targets: { admin: true } }
+```
+
+对应 `extensions.portal.lock.yaml` / `extensions.admin.lock.yaml`。安装脚本会分别
+`plan --target portal|admin` 并 apply，生成两份锁。
+
+## 打包与外部安装
+
+每个包独立产出 tgz：
+
+```bash
+pnpm --filter @example/profile-core pack
+pnpm --filter @example/profile-portal pack
+pnpm --filter @example/profile-admin pack
+pnpm --filter @example/workbench pack
+```
+
+外部工程：
+
+```bash
+# 发布前先用本地 tgz，发布后替换为包名
+pnpm add -w ./example-profile-core-0.1.0.tgz
+pnpm add -w ./example-profile-portal-0.1.0.tgz
+comlino extension install ./example-profile-core-0.1.0.tgz --target portal
+comlino extension install ./example-profile-portal-0.1.0.tgz --target portal
+comlino extension plan --target portal
+```
+
+admin 使用 `--target admin` 和对应的 admin 包。安装位置放在 workspace 根，保证扩展
+制品 import core 时能解析到根 `node_modules`。
+
+## 菜单
+
+菜单是 app 的导航配置，业务包不修改 app 源码。安装后在对应 realm 的 `sitemap.yaml`
+增加引用：
+
+```yaml
+# apps/portal
+- id: profile-preferences
+  type: page
+  pageId: 'example.profile.portal:preferences'
+  resource: example.profile.preference:read
+
+# apps/admin
+- id: profile-preferences
+  type: page
+  pageId: 'example.profile.admin:preferences'
+  resource: example.profile.admin.preference:list
+```
+
+## 发布包
+
+构建后分别打包 admin 和 portal：
+
+```bash
+pnpm release            # 两个 realm
+pnpm release:portal
+pnpm release:admin
+```
+
+产物：
+
+```text
+release/
+├── admin-portal-portal-0.1.0.tgz
+└── admin-portal-admin-0.1.0.tgz
+```
+
+每个包是一个独立的、可解包运行的服务目录：
+
+```text
+apps/<realm>/        # 构建后的 server + web + config + shell YAML
+extensions/          # 该 realm 启用的扩展制品
+packages/            # 运行时需要的框架/业务包 dist
+node_modules/        # vendored 依赖（含原生模块）
+scripts/service.mjs  # start / stop / restart / status
+release.json         # realm、端口、健康检查路径
+```
+
+解包后：
+
+```bash
+tar -xzf admin-portal-portal-0.1.0.tgz -C /opt/admin-portal-portal
+cd /opt/admin-portal-portal
+
+cp .env.example .env   # 填写密钥和 DB_*（生产）
+./scripts/service.sh start
+./scripts/service.sh status
+./scripts/service.sh restart
+./scripts/service.sh stop
+./scripts/service.sh logs -f
+
+# 本地用 SQLite 快速验证
+COMLINO_PROFILE=dev ./scripts/service.sh start
+./scripts/service.sh status --json
+```
+
+`scripts/service.sh` 是 POSIX sh 封装，可在 macOS、Linux、WSL 和 Git Bash 中使用；
+脚本会自动定位 release 目录、检查 Node 版本，并转发到 `scripts/service.mjs`。原生
+Windows 可直接运行 `node scripts/service.mjs start|stop|restart|status`。
+
+release 包只内置运行时 node_modules（已剔除 TypeScript/Vite/Vitest/esbuild/rolldown/
+React/Pactor client 等构建期依赖，并删除 sourcemap），当前 tgz 约 73MB，解包约 276MB；
+其中绝大部分是 MikroORM/Fastify/Pino/数据库驱动和原生 `better-sqlite3`。生产镜像通常
+会把 node_modules 作为独立层缓存；这里保留自包含是为了“解包即可运行”。
+
+## 测试
+
+```bash
+pnpm test
+pnpm typecheck
+```
+
+- `packages/profile-core/test/`：domain 规则、默认值、contract。
+- `packages/profile-portal/test/`：portal 包 id、依赖 core、页面/接口契约。
+- `packages/profile-admin/test/`：admin 包 id、依赖 core、system resource。
+- `tests/architecture.test.ts`：core 不含 endpoint；portal/admin 不互相 import；endpoint 文件齐全。
+- `tests/composition.test.ts`：app 菜单解析到包页面；包/扩展/Pactor id 一致；realm 期望状态正确。
+- `apps/*/test/`：shell 页面与菜单过滤。
+
+## 已知框架缺口
+
+1. 模块菜单仍需 app `sitemap.yaml` 增加一条；`WebHostService` 还不消费模块 navigation。
+2. `web.modules` 仍可绕过扩展启停；示例不再用它声明业务包。
+3. 扩展 `configuration.schema/defaults` 还没有运行时读取入口。
+4. `comlino extension install` 只接受路径/归档，不接受 npm spec；示例用 tgz 路径。

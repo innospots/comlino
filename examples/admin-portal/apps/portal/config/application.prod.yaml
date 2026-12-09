@@ -1,0 +1,55 @@
+schemaVersion: '1.0'
+application:
+  id: example.admin-portal
+  name: Admin Portal
+  realm: portal
+  profile: prod
+  defaultLocale: zh-CN
+  timezone: UTC
+server:
+  host: 0.0.0.0
+  port: 8092
+  cors:
+    enabled: false
+    origins: []
+    credentials: false
+  trustedProxies: []
+database:
+  # Production requires a server database; values come from the environment.
+  driver: mysql
+  connection:
+    host: ${DB_HOST}
+    port: 3306
+    database: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+    tls: true
+  pool:
+    max: 10
+    idleTimeoutMs: 30000
+    connectTimeoutMs: 5000
+web:
+  enabled: true
+  mode: production
+  resourceRoot: ./src/server/yaml
+  publicRoot: ./public
+  hmr: false
+  modules:
+    - '@comlino/ui-portal'
+  defaultLayout: admin
+  loginPath: /login
+  clientRoot: ./dist/web
+logging:
+  level: info
+  format: json
+security:
+  defaultPolicy: deny
+  requireAccessDeclaration: true
+  csrf: true
+  cookie: {secure: true, httpOnly: true, sameSite: lax}
+  keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
+  authKeyRef: PORTAL_AUTH_KEY
+  masking: true
+extensionsRoot: ../../extensions
+extensionsFile: ../../config/extensions.portal.yaml
+lockFile: ../../config/extensions.portal.lock.yaml

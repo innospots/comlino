@@ -1,0 +1,28 @@
+schemaVersion: '1.0'
+id: example.workbench
+name: Workbench
+version: 0.1.0
+description: Portal workbench pages that need no client bundle and no backend component
+publisher: example
+license: MIT
+category: ui
+targets:
+  - portal
+compatibility:
+  comlino: ^0.1.0
+  cordis: '>=4.0.0-rc.0'
+  pactor: ^1.72.0
+  databases:
+    - sqlite
+dependencies:
+  extensions: {}
+  optionalExtensions: {}
+frontend:
+  modules:
+    - id: example.workbench
+      package: '@example/workbench'
+      targets:
+        - portal
+lifecycle:
+  activation: restart
+  preserveData: true

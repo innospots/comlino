@@ -1,0 +1,12 @@
+id: workspace-demo
+resourceType: sitemap
+version: 1
+dslVersion: '1.0'
+app: { name: Workspace Portal Demo }
+
+pages:
+  - id: overview
+    path: /overview
+    title: 演示页面
+    version: 1
+    lazy: true

@@ -1,0 +1,46 @@
+schemaVersion: '1.0'
+application:
+  id: example-project
+  realm: portal
+  profile: prod
+  defaultLocale: zh-CN
+  timezone: UTC
+server:
+  host: 0.0.0.0
+  port: 8095
+  cors:
+    enabled: false
+    origins: []
+    credentials: false
+  trustedProxies: []
+database:
+  driver: mysql
+  connection:
+    host: ${DB_HOST}
+    port: 3306
+    database: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+    tls: true
+web:
+  enabled: true
+  mode: production
+  resourceRoot: ./src/server/yaml
+  publicRoot: ./public
+  hmr: false
+  clientRoot: ./dist/web
+  modules: ["@comlino/ui-console", "@comlino/ui-portal"]
+logging:
+  level: info
+  format: json
+security:
+  defaultPolicy: deny
+  requireAccessDeclaration: true
+  csrf: true
+  cookie: {secure: true, httpOnly: true, sameSite: lax}
+  keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
+  authKeyRef: PORTAL_AUTH_KEY
+  masking: true
+extensionsRoot: ../../extensions
+extensionsFile: ../../config/extensions.portal.yaml
+lockFile: ../../config/extensions.portal.lock.yaml

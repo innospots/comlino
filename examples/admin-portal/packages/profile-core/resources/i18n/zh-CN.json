@@ -1,0 +1,11 @@
+{
+  "example.profile.preference.read": "查看个人资料",
+  "example.profile.preference.update": "编辑个人资料",
+  "example.profile.contact.read": "查看联系方式",
+  "example.profile.contact.update": "编辑联系方式",
+  "example.profile.admin.preference.list": "查看用户资料列表",
+  "example.profile.admin.preference.read": "查看用户资料详情",
+  "example.profile.page.preferences": "个人资料",
+  "example.profile.page.contacts": "联系方式",
+  "example.profile.page.adminPreferences": "用户资料"
+}

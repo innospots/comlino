@@ -1,0 +1,35 @@
+schemaVersion: '1.0'
+id: example.profile.admin
+name: Profile Admin
+version: 0.1.0
+description: Admin-only cross-tenant profile API, page and client components
+publisher: example
+license: MIT
+category: fullstack
+targets:
+  - admin
+compatibility:
+  comlino: ^0.1.0
+  cordis: '>=4.0.0-rc.0'
+  pactor: ^1.72.0
+  databases:
+    - sqlite
+    - mysql
+    - postgresql
+dependencies:
+  extensions:
+    example.profile.core: ^0.1.0
+  optionalExtensions: {}
+backend:
+  contributions: ./dist/server/contributions.js
+  components:
+    admin: ./dist/server/component.js
+frontend:
+  modules:
+    - id: example.profile.admin
+      package: '@example/profile-admin'
+      targets:
+        - admin
+lifecycle:
+  activation: restart
+  preserveData: true

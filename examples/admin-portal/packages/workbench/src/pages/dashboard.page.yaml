@@ -1,0 +1,21 @@
+dsl: '1.0'
+page:
+  id: dashboard
+  title: 工作台
+# No `access` block: authenticated users only, no extra resource required.
+
+body:
+  type: Page
+  props:
+    title: 工作台
+  children:
+    - type: Card
+      props:
+        title: 模块化工作台
+      children:
+        - type: Text
+          props:
+            text: 这个页面是纯 DSL 模块，不携带客户端 bundle，也不注册后端组件。
+        - type: Text
+          props:
+            text: 安装或停用 example.workbench 只影响页面资源，不需要重新编译浏览器代码。

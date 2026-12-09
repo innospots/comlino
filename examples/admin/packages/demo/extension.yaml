@@ -1,0 +1,30 @@
+schemaVersion: '1.0'
+id: example.admin.demo
+name: Admin Demo Page
+version: 0.1.0
+description: Demo Admin Pactor page packaged as an installable extension
+publisher: example
+license: MIT
+category: ui
+targets:
+  - admin
+compatibility:
+  comlino: ^0.1.0
+  cordis: '>=4.0.0-rc.0'
+  pactor: ^1.72.0
+  databases:
+    - sqlite
+    - mysql
+    - postgresql
+dependencies:
+  extensions: {}
+  optionalExtensions: {}
+frontend:
+  modules:
+    - id: example.admin.demo
+      package: '@comlino/example-admin-demo'
+      targets:
+        - admin
+lifecycle:
+  activation: restart
+  preserveData: true

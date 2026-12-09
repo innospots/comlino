@@ -38,6 +38,14 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
 - Packed module pages are namespaced `<manifest.id>:<pageId>` with routes under
   `manifest.basePath`; assets mount at `/modules/<id>/<version>/`.
 - Page dataSource APIs independently enforce auth/resource/tenant rules.
+- App shell YAML owns home/login/layouts and menus; business pages live in package Pactor
+  Modules (`packages/<domain>-portal|admin`), not in `apps`.
+- Pactor routes are menu-driven: a module page without an app `sitemap.yaml` menu entry is
+  404 on direct navigation. Add a `pageId` reference after installing a module.
+- Custom React client components must explicitly `import React from 'react'` because the
+  current Pactor build uses classic JSX. Do not import `@comlino/*` or Node APIs.
+- Module client messages should cover every declared key in all supported locales; page
+  DSL `title` remains a literal until an app-level locale/title-key design exists.
 - Native runtime responses are not Result envelopes.
 - Keep Pactor DSL native; do not invent a second page schema.
 

@@ -1,0 +1,23 @@
+{
+  "name": "@comlino/example-admin-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Demo Admin page package installed as a Comlino extension",
+  "files": [
+    "dist-module",
+    "extension.yaml",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "pactor module build",
+    "pack": "pnpm build && comlino extension pack . --format tgz"
+  },
+  "devDependencies": {
+    "@comlino/cli": "workspace:*",
+    "@pactor-app/cli": "^1.72.0"
+  },
+  "exports": {
+    "./manifest": "./dist-module/manifest.json"
+  }
+}
