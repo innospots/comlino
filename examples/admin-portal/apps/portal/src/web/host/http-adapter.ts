@@ -1,22 +1,20 @@
 /**
  * Comlino HTTP adapter for the Pactor runtime.
  *
- * Two Comlino-specific contracts that Pactor cannot guess:
+ * One Comlino-specific contract Pactor cannot guess:
  *
- * 1. **Tenant scope.** Authorization is resolved per tenant: without
- *    `x-comlino-tenant` the server sees a `system` scope, finds no role binding
- *    and returns an empty permission set — every resource-gated page and menu
- *    silently disappears. The header is therefore injected on every request
- *    once the current tenant is known.
+ * **Result envelope.** Pactor's default `createHttpHooks()` unwraps
+ * `{ code, data, message }` and throws when `code !== 0`. Comlino answers with
+ * `{ success, code, data, requestId }` where `code` is a **string** (`"OK"`), so
+ * the default hook would throw on every successful call. This adapter encodes
+ * Comlino's contract instead.
  *
- * 2. **Result envelope.** Pactor's default `createHttpHooks()` unwraps
- *    `{ code, data, message }` and throws when `code !== 0`. Comlino answers with
- *    `{ success, code, data, requestId }` where `code` is a **string** (`"OK"`),
- *    so the default hook would throw on every successful call. This adapter
- *    encodes Comlino's contract instead.
+ * The active tenant is **not** attached here: it lives in the `comlino_tenant`
+ * cookie written by `POST /api/auth/scope`, so the browser carries it on every
+ * request — sitemap, page and module API alike — without any client bookkeeping.
  *
- * 3. **CSRF.** A cookie-authenticated unsafe request must echo the
- *    `comlino_csrf` cookie in `x-comlino-csrf`, otherwise the server refuses it.
+ * Unsafe requests still echo the `comlino_csrf` cookie in `x-comlino-csrf`,
+ * because the session itself is a cookie.
  */
 import type { PactorHttpHooks } from '@pactor-app/app'
 import { withCsrfHeader } from '@comlino/ui-modules'
@@ -36,35 +34,11 @@ function isComlinoEnvelope(value: unknown): value is ComlinoEnvelope & { success
   )
 }
 
-/** Header carrying the active tenant; the server resolves scope from it. */
-export const TENANT_HEADER = 'x-comlino-tenant'
-
-/**
- * Active tenant id, shared by every request the adapter makes.
- *
- * Module-level state is deliberate: `httpAdapter` must be referentially stable
- * (it participates in the runtime's page-factory memo), yet the tenant is only
- * known after an async bootstrap.
- */
-let currentTenant: string | undefined
-
-/** Set the active tenant for all subsequent requests; `undefined` clears it. */
-export function setActiveTenant(tenantId: string | undefined): void {
-  currentTenant = tenantId
-}
-
-/** Current active tenant, for diagnostics and tests. */
-export function activeTenant(): string | undefined {
-  return currentTenant
-}
-
 export function createComlinoHttpAdapter(): PactorHttpHooks {
   return {
     request(config) {
-      const headers: Record<string, string> = { ...(config.headers as Record<string, string>) }
-      if (currentTenant !== undefined) headers[TENANT_HEADER] = currentTenant
       // `withCsrfHeader` reads the cookie per call: the token rotates on login.
-      return withCsrfHeader({ ...config, headers })
+      return withCsrfHeader(config)
     },
     response(data) {
       if (!isComlinoEnvelope(data)) return data

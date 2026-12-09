@@ -1,27 +1,27 @@
 /**
  * Tenant/workspace/project scope resolution for the Pactor runtime.
- * Module APIs require explicit scope headers; the shell resolves the active
- * chain once before mounting the sitemap.
+ *
+ * The active selection lives in cookies written by `POST /api/auth/scope`, so no
+ * request has to be annotated: the sitemap fetch, the page fetch and every module
+ * API call carry the same cookies. The shell only decides *which* chain this realm
+ * wants and asks the server to persist it.
+ *
+ * `POST /api/auth/scope` validates each step (membership, then workspace-in-tenant,
+ * then project-in-workspace), which is why the chain is resolved one level at a
+ * time: a project id is only meaningful together with its parent.
  */
-export const TENANT_HEADER = 'x-comlino-tenant'
-export const WORKSPACE_HEADER = 'x-comlino-workspace'
-export const PROJECT_HEADER = 'x-comlino-project'
+import {
+  PROJECT_COOKIE,
+  TENANT_COOKIE,
+  WORKSPACE_COOKIE,
+  readCookie,
+  switchScope
+} from '@comlino/ui-modules'
 
+/** The selection this realm resolved, mirrored in module state for diagnostics. */
 let currentTenant: string | undefined
 let currentWorkspace: string | undefined
 let currentProject: string | undefined
-
-export function setActiveTenant(tenantId: string | undefined): void {
-  currentTenant = tenantId
-}
-
-export function setActiveWorkspace(workspaceId: string | undefined): void {
-  currentWorkspace = workspaceId
-}
-
-export function setActiveProject(projectId: string | undefined): void {
-  currentProject = projectId
-}
 
 export function activeTenant(): string | undefined {
   return currentTenant
@@ -42,11 +42,11 @@ function unwrap<T>(body: unknown): T | undefined {
   return body as T
 }
 
-async function fetchJson<T>(url: string, headers: Record<string, string> = {}): Promise<T | undefined> {
+async function fetchJson<T>(url: string): Promise<T | undefined> {
   try {
     const response = await fetch(url, {
       credentials: 'include',
-      headers: { accept: 'application/json', ...headers },
+      headers: { accept: 'application/json' },
       cache: 'no-store'
     })
     if (!response.ok) return undefined
@@ -56,23 +56,47 @@ async function fetchJson<T>(url: string, headers: Record<string, string> = {}): 
   }
 }
 
+function firstActive<T extends { status: string }>(rows: T[] | undefined): T | undefined {
+  if (!Array.isArray(rows)) return undefined
+  return rows.find((row) => row.status === 'ACTIVE') ?? rows[0]
+}
+
+/**
+ * Resolve and persist the tenant -> workspace -> project chain.
+ *
+ * Each read is authorized by the cookie the previous step wrote, so a failure at
+ * any level leaves a coherent, narrower selection instead of a half-applied one.
+ * Anonymous visitors resolve nothing and the server then serves public pages.
+ */
 export async function resolveActiveScope(): Promise<void> {
   const tenants = await fetchJson<Array<{ id: string; status: string }>>('/api/tenants')
-  const tenant = tenants?.find((row) => row.status === 'ACTIVE') ?? tenants?.[0]
+  const tenant = firstActive(tenants)
   if (!tenant) return
-  setActiveTenant(tenant.id)
 
-  const workspaces = await fetchJson<Array<{ id: string; status: string }>>('/api/workspaces', {
-    [TENANT_HEADER]: tenant.id
-  })
-  const workspace = workspaces?.find((row) => row.status === 'ACTIVE') ?? workspaces?.[0]
+  if (readCookie(TENANT_COOKIE) !== tenant.id) {
+    // Switching tenant clears workspace/project: a child id from another tenant
+    // must never survive into the next request.
+    if (!(await switchScope({ tenantId: tenant.id })).ok) return
+  }
+  currentTenant = tenant.id
+
+  const workspaces = await fetchJson<Array<{ id: string; status: string }>>('/api/workspaces')
+  const workspace = firstActive(workspaces)
   if (!workspace) return
-  setActiveWorkspace(workspace.id)
+
+  if (readCookie(WORKSPACE_COOKIE) !== workspace.id) {
+    if (!(await switchScope({ tenantId: tenant.id, workspaceId: workspace.id })).ok) return
+  }
+  currentWorkspace = workspace.id
 
   const projects = await fetchJson<Array<{ id: string; status: string }>>(
-    `/api/workspaces/${workspace.id}/projects`,
-    { [TENANT_HEADER]: tenant.id, [WORKSPACE_HEADER]: workspace.id }
+    `/api/workspaces/${workspace.id}/projects`
   )
-  const project = projects?.find((row) => row.status === 'ACTIVE') ?? projects?.[0]
-  if (project) setActiveProject(project.id)
+  const project = firstActive(projects)
+  if (!project) return
+
+  if (readCookie(PROJECT_COOKIE) !== project.id) {
+    await switchScope({ tenantId: tenant.id, workspaceId: workspace.id, projectId: project.id })
+  }
+  currentProject = project.id
 }

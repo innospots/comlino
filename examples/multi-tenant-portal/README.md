@@ -57,12 +57,16 @@ pnpm typecheck
 
 ```text
 POST /api/auth/register
-POST /api/auth/login
+POST /api/auth/login                      -> Set-Cookie: comlino_session, comlino_csrf
 POST /api/tenants                         -> 创建租户
 GET  /api/tenants                         -> 查看可访问租户
-x-comlino-tenant: <tenantId>              -> 选择租户
+POST /api/auth/scope {tenantId}           -> Set-Cookie: comlino_tenant（选择租户）
 POST /api/workspaces                      -> 创建 workspace
 POST /api/workspaces/:id/projects         -> 创建 project
+POST /api/auth/scope {tenantId, workspaceId[, projectId]}
+                                          -> 收窄到 workspace / project
 ```
 
-所有 tenant/workspace/project 请求都由 IAM 重新校验 membership、scope 和绑定。
+选择由服务端写进 cookie，客户端不需要逐请求附加 scope header，URL 里也不出现
+tenant id。所有 tenant/workspace/project 请求仍由 IAM 重新校验 membership、scope
+和绑定；手改 cookie 指向别人的租户只会得到 403/404。

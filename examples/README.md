@@ -80,8 +80,9 @@ pnpm typecheck
   separate identity domains; business packages are shared per realm through profile-core, with portal/admin packages kept separate.
 - **Personal**: `tenantMode: personal`; registration creates a personal tenant/profile;
   tenant creation endpoint is disabled.
-- **Multi-tenant**: `tenantMode: multi`; users create tenants, select them with
-  `x-comlino-tenant`, and use workspace/project scopes.
+- **Multi-tenant**: `tenantMode: multi`; users create tenants and select one with
+  `POST /api/auth/scope`, which stores it in the `comlino_tenant` cookie; workspace
+  and project selections narrow it further the same way.
 - **Workspace**: fixed single tenant with workspace capability; no project routes/tables.
 - **Project**: fixed single tenant with workspace **and** project capability; project
   routes require an active workspace.

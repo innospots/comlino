@@ -1,21 +1,25 @@
 /**
  * Workspace/tenant scope resolution for the Pactor runtime.
- * Module APIs require explicit scope headers; the shell resolves them once
- * before mounting the sitemap.
+ *
+ * The active selection lives in cookies written by `POST /api/auth/scope`, so
+ * nothing has to be attached to individual requests: once the cookies are set,
+ * the sitemap fetch, the page fetch and every module API call are already in the
+ * right scope. The shell only decides *which* tenant/workspace this realm wants
+ * and asks the server to persist it.
+ *
+ * Cookies are client-controlled, so this only selects a scope: the server
+ * re-validates membership on every request and answers 403 for anything else.
  */
-export const TENANT_HEADER = 'x-comlino-tenant'
-export const WORKSPACE_HEADER = 'x-comlino-workspace'
+import {
+  TENANT_COOKIE,
+  WORKSPACE_COOKIE,
+  readCookie,
+  switchScope
+} from '@comlino/ui-modules'
 
+/** The selection this realm resolved, mirrored in module state for diagnostics. */
 let currentTenant: string | undefined
 let currentWorkspace: string | undefined
-
-export function setActiveTenant(tenantId: string | undefined): void {
-  currentTenant = tenantId
-}
-
-export function setActiveWorkspace(workspaceId: string | undefined): void {
-  currentWorkspace = workspaceId
-}
 
 export function activeTenant(): string | undefined {
   return currentTenant
@@ -32,11 +36,11 @@ function unwrap<T>(body: unknown): T | undefined {
   return body as T
 }
 
-async function fetchJson<T>(url: string, headers: Record<string, string> = {}): Promise<T | undefined> {
+async function fetchJson<T>(url: string): Promise<T | undefined> {
   try {
     const response = await fetch(url, {
       credentials: 'include',
-      headers: { accept: 'application/json', ...headers },
+      headers: { accept: 'application/json' },
       cache: 'no-store'
     })
     if (!response.ok) return undefined
@@ -46,15 +50,43 @@ async function fetchJson<T>(url: string, headers: Record<string, string> = {}): 
   }
 }
 
+function firstActive<T extends { status: string }>(rows: T[] | undefined): T | undefined {
+  if (!Array.isArray(rows)) return undefined
+  return rows.find((row) => row.status === 'ACTIVE') ?? rows[0]
+}
+
+/**
+ * Resolve and persist this realm's scope.
+ *
+ * Order matters: `GET /api/tenants` is self-scoped (it returns only the caller's
+ * memberships), so it works before any selection exists. Each later read relies on
+ * the cookie the previous step wrote — which is exactly what a module API call
+ * would see, so the whole chain is exercised, not simulated.
+ *
+ * Existing cookies are reused when they still point at an accessible id, so a
+ * reload neither rewrites cookies nor loses a user's choice.
+ *
+ * Anonymous visitors resolve nothing; the server then serves public pages only,
+ * which is the intended behavior rather than an error.
+ */
 export async function resolveActiveScope(): Promise<void> {
   const tenants = await fetchJson<Array<{ id: string; status: string }>>('/api/tenants')
-  const tenant = tenants?.find((row) => row.status === 'ACTIVE') ?? tenants?.[0]
+  const tenant = firstActive(tenants)
   if (!tenant) return
-  setActiveTenant(tenant.id)
 
-  const workspaces = await fetchJson<Array<{ id: string; status: string }>>('/api/workspaces', {
-    [TENANT_HEADER]: tenant.id
-  })
-  const workspace = workspaces?.find((row) => row.status === 'ACTIVE') ?? workspaces?.[0]
-  if (workspace) setActiveWorkspace(workspace.id)
+  if (readCookie(TENANT_COOKIE) !== tenant.id) {
+    // Selecting the tenant also clears any workspace/project from another tenant,
+    // so the next read cannot be authorized by a stale parent.
+    if (!(await switchScope({ tenantId: tenant.id })).ok) return
+  }
+  currentTenant = tenant.id
+
+  const workspaces = await fetchJson<Array<{ id: string; status: string }>>('/api/workspaces')
+  const workspace = firstActive(workspaces)
+  if (!workspace) return
+
+  if (readCookie(WORKSPACE_COOKIE) !== workspace.id) {
+    if (!(await switchScope({ tenantId: tenant.id, workspaceId: workspace.id })).ok) return
+  }
+  currentWorkspace = workspace.id
 }

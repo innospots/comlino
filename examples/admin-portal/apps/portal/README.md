@@ -221,8 +221,12 @@ bob   / Bob12345
 - 登录页：`src/server/yaml/pages/login.page.yaml`，路由 `/login`，使用 Pactor Login block。
 - 登录接口：`POST /api/auth/login`，返回 token/csrfToken 并设置 `comlino_session`。
 - 注册：`POST /api/auth/register`，自动创建个人 Tenant。
-- `src/web/host/tenant.ts` 在首个请求前解析当前租户，并写入 `x-comlino-tenant`。
-- 缺少 tenant 时服务端按 system scope 解析，权限为空，菜单会被过滤。
+- `src/web/host/tenant.ts` 在挂载 sitemap 前解析当前租户，并调用
+  `POST /api/auth/scope` 让服务端把选择写进 `comlino_tenant` cookie。之后
+  `/api/sitemap`、`/api/pages/:id` 和模块接口都由同一个 cookie 定位 scope，
+  客户端不再逐请求注入 header。
+- 缺少 tenant（未登录或没有成员关系）时服务端按 system scope 解析，权限为空，
+  菜单被过滤，页面回落到公开页，而不是报错。
 
 ## 8. 命令
 

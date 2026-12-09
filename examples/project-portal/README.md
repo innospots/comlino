@@ -95,30 +95,51 @@ pnpm install:extensions
 2. 打开 `http://127.0.0.1:8095`，首次使用在 `/login` 页注册新账号
    （例如 `projdemo` / `Passw0rd!123`）。
 3. 使用 API 创建 workspace 和 project；shell 会依次解析 ACTIVE
-   tenant → workspace → project，并把三个 scope header 注入模块请求。
+   tenant → workspace → project，每一步调用 `POST /api/auth/scope` 让服务端把选择
+   写进 cookie。之后模块请求不需要任何 scope header。
 
 ```bash
-# 登录后从 /api/tenants 取 tenant id
-curl -b cookies.txt -H "x-comlino-tenant: <tenant>" \
-  -H 'content-type: application/json' \
+# 0) 登录，把两个 cookie 存进 curl 的 cookie jar
+curl -s -c cookies.txt -H 'content-type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' \
+  http://127.0.0.1:8095/api/auth/login
+
+CSRF=$(awk '$6=="comlino_csrf"{print $7}' cookies.txt)
+
+# 1) 选中 tenant
+curl -s -b cookies.txt -c cookies.txt \
+  -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
+  -d '{"tenantId":"<tenant>"}' \
+  http://127.0.0.1:8095/api/auth/scope
+
+# 2) 创建 workspace，再选中它（project 必须挂在已选中的 workspace 下）
+curl -s -b cookies.txt \
+  -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"code":"demo","name":"Demo"}' \
   http://127.0.0.1:8095/api/workspaces
 
-# 创建 project
-curl -b cookies.txt \
-  -H "x-comlino-tenant: <tenant>" \
-  -H "x-comlino-workspace: <workspace>" \
-  -H 'content-type: application/json' \
+curl -s -b cookies.txt -c cookies.txt \
+  -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
+  -d '{"tenantId":"<tenant>","workspaceId":"<workspace>"}' \
+  http://127.0.0.1:8095/api/auth/scope
+
+# 3) 创建 project，然后收窄到 project scope
+curl -s -b cookies.txt \
+  -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"code":"apollo","name":"Apollo"}' \
   http://127.0.0.1:8095/api/workspaces/<workspace>/projects
 
-# 模块 API
-curl -b cookies.txt \
-  -H "x-comlino-tenant: <tenant>" \
-  -H "x-comlino-workspace: <workspace>" \
-  -H "x-comlino-project: <project>" \
-  http://127.0.0.1:8095/api/modules/example.project.demo/tasks
+curl -s -b cookies.txt -c cookies.txt \
+  -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
+  -d '{"tenantId":"<tenant>","workspaceId":"<workspace>","projectId":"<project>"}' \
+  http://127.0.0.1:8095/api/auth/scope
+
+# 4) 模块 API（scope 全部来自 cookie）
+curl -s -b cookies.txt http://127.0.0.1:8095/api/modules/example.project.demo/tasks
 ```
+
+选择放在 cookie 而不是 header 或 URL：刷新与链接都自动沿用同一 scope，链接和 referer
+不会带上别人的选择。脚本化调用仍可用 `x-comlino-tenant` 等 header 覆盖（优先级更高）。
 
 左侧菜单「项目任务」打开模块页面。页面中的图片地址形如
 `/modules/example.project.demo/0.1.0/logo.svg`，由模块资源 mount 提供。
@@ -162,18 +183,24 @@ Tenant 内创建/绑定。
 ## 认证与 scope 流程
 
 ```text
-POST /api/auth/register    -> 首个用户自动创建固定 Tenant
-POST /api/auth/login
+POST /api/auth/register            -> 首个用户自动创建固定 Tenant
+POST /api/auth/login               -> Set-Cookie: comlino_session, comlino_csrf
 GET  /api/tenants
-x-comlino-tenant: <tenant id>
+POST /api/auth/scope {tenantId}    -> Set-Cookie: comlino_tenant
 POST /api/workspaces
 GET  /api/workspaces
-x-comlino-workspace: <workspace id>
+POST /api/auth/scope {tenantId, workspaceId}
+                                   -> Set-Cookie: comlino_workspace
 POST /api/workspaces/:id/projects
 GET  /api/workspaces/:id/projects
-x-comlino-project: <project id>
-GET  /api/modules/example.project.demo/tasks
+POST /api/auth/scope {tenantId, workspaceId, projectId}
+                                   -> Set-Cookie: comlino_project
+GET  /api/modules/example.project.demo/tasks   -> 由 cookie 定位 scope
 ```
+
+`POST /api/auth/scope` 每一步都重新校验：membership → workspace 属于该 tenant →
+project 属于该 workspace。cookie 只表达选择，不构成授权；改 cookie 指向别人的租户
+只会在授权阶段得到 403/404。
 
 project capability 需要 workspace；创建时服务端校验 workspace 属于当前 Tenant 且
 ACTIVE。

@@ -1,16 +1,20 @@
 /**
  * Active tenant resolution.
  *
- * Comlino authorizes per tenant, so the client must know which tenant it is
- * acting in before requesting pages. The personal profile auto-provisions exactly
- * one tenant at registration, so "the only tenant the user belongs to" is
- * unambiguous here. A multi-tenant portal would instead let the user pick and
- * persist the choice.
+ * Comlino authorizes per tenant, so the client must decide which tenant it acts in
+ * before requesting pages. That selection is persisted by the server in the
+ * `comlino_tenant` cookie (`POST /api/auth/scope`), which then travels with the
+ * sitemap request, the page request and every module API call automatically —
+ * there is no header to keep in sync and nothing to put in the URL.
+ *
+ * The personal profile auto-provisions exactly one tenant at registration, so
+ * "the only tenant the user belongs to" is unambiguous here. A multi-tenant portal
+ * lets the user pick instead.
  *
  * Anonymous visitors have no tenant: the server then returns only public pages,
  * which is the intended behavior rather than an error.
  */
-import { setActiveTenant } from './http-adapter'
+import { switchScope } from '@comlino/ui-modules'
 
 /** Tenant record shape returned by `GET /api/tenants`. */
 export interface TenantRecord {
@@ -36,11 +40,11 @@ function unwrap<T>(body: unknown): T | undefined {
 }
 
 /**
- * Fetch the current user's tenants and return the first active one.
+ * Resolve the current user's tenant and persist it as the active selection.
  *
  * Returns `undefined` when the caller is anonymous (401), has no tenant yet
- * (empty list), or the request fails — the application then renders public pages
- * only instead of blocking startup.
+ * (empty list), or the selection is refused — the application then renders public
+ * pages only instead of blocking startup.
  */
 export async function resolveActiveTenant(): Promise<TenantRecord | undefined> {
   let response: Response
@@ -59,6 +63,10 @@ export async function resolveActiveTenant(): Promise<TenantRecord | undefined> {
   if (!Array.isArray(tenants)) return undefined
   const active = tenants.find((tenant) => tenant.status === 'ACTIVE') ?? tenants[0]
   if (active === undefined) return undefined
-  setActiveTenant(active.id)
+
+  // The server re-checks membership and writes the cookies; a refusal leaves the
+  // selection empty, so the shell falls back to public pages.
+  const switched = await switchScope({ tenantId: active.id })
+  if (!switched.ok) return undefined
   return active
 }

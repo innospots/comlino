@@ -78,7 +78,7 @@ erDiagram
 ```mermaid
 flowchart LR
   subgraph Client["客户端（不可信）"]
-    SEL["x-comlino-scope / x-comlino-tenant"]
+    SEL["Cookie: comlino_tenant / comlino_workspace / comlino_project<br/>（程序化调用可用 x-comlino-scope / x-comlino-tenant 覆盖）"]
   end
 
   subgraph Server["服务端（可信）"]
@@ -125,6 +125,30 @@ portal 拒绝 `platform` 是必需的：`mandatoryPredicate` 对 platform 返回
 **完全没有租户过滤**的情况下通过资源授权。`packages/service/test/http.test.ts` 有对应
 回归测试。
 
+### 2.2 scope 选择怎么传到服务端：cookie
+
+浏览器里 scope 选择放在 cookie，不放 URL、也不要求客户端逐请求注入 header：
+
+```text
+comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1
+```
+
+- **为什么不是 URL**：选择会随链接、书签、referer 泄露给别人；"带着同事的 tenant id
+  打开页面"是个真实事故。
+- **为什么不是 header**：header 需要客户端记住选择并逐请求附加，漏一处就会静默掉回
+  `system` scope，表现为"菜单和按钮突然全没了"；而 cookie 对 `fetch`、整页跳转、
+  `<img>` 一律自动生效。
+- **唯一写入点**：`POST /api/auth/scope`（`identity.auth.scope`，`authenticated`）。
+  它先校验 membership，再校验 workspace 属于该 tenant、project 属于该 workspace，
+  然后才写 cookie；请求里缺省的层级会被清除，所以从 project 切回 tenant 不会残留旧
+  workspace。校验失败返回 404 而不是 403 —— 租户是否存在不属于调用方的信息。
+- **cookie 不是授权**：它只表达"我想在哪个边界里操作"。每个请求仍走完 2 节的三条约束，
+  手改 cookie 指向别人的租户只会在 `activeRoleIds()` 得到空角色集 → 403/404。
+- **优先级**：`x-comlino-scope` → 分字段 header → cookie → 只读 query → `system`。
+  header 保留给 CI/服务间/测试这类程序化调用，可显式覆盖浏览器选择。
+- **多个 cookie 必须是多个 `set-cookie` 头**。RFC 6265 不允许逗号折叠，浏览器只会保留
+  其中一条（曾导致登录后 session/CSRF cookie 只剩一个）。
+
 ---
 
 ## 3. 一次 API 请求
@@ -147,7 +171,7 @@ sequenceDiagram
   end
   H->>G: authenticate()
   G-->>H: principal（失败即 401）
-  H->>H: parseScopeSelector(headers)
+  H->>H: parseScopeSelector({ headers, cookie })
   Note over G,S: scope clamp 只作用于 resource 路由<br/>authenticated 路由不收敛（租户自发现需要）
   G->>S: allows(principal, scope)?
   S-->>G: 否 → 403 SCOPE.ACCESS_DENIED

@@ -411,9 +411,12 @@ const sitemap = await host.sitemap(requestContext)
 
 ```http
 GET /api/sitemap
-Authorization: Bearer <token>
-x-comlino-tenant: t1
+Cookie: comlino_tenant=t1; comlino_session=<token>
 ```
+
+浏览器里 scope 来自 cookie（由 `POST /api/auth/scope` 写入），不需要附加 scope
+请求头；程序化调用可用 `Authorization: Bearer <token>` 加 `x-comlino-tenant: t1`
+覆盖。
 
 ```json
 {

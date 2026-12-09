@@ -360,22 +360,45 @@ POST /api/tenants
 
 ### 6.3 选择租户/空间/项目
 
-通过 header 选择 Scope：
+浏览器里通过一个接口切换，服务端把选择写进 cookie：
 
 ```http
-x-comlino-tenant: t1
-x-comlino-workspace: w1
-x-comlino-project: p1
+POST /api/auth/scope
+Content-Type: application/json
+x-comlino-csrf: <comlino_csrf>
+
+{"tenantId":"t1","workspaceId":"w1","projectId":"p1"}
 ```
 
-IAM 会重新校验：
+之后每个请求自带：
+
+```http
+Cookie: comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1
+```
+
+选择不放进 URL，也不要求客户端逐请求注入 header：cookie 一旦写入，`/api/sitemap`、`/api/pages/:id` 和所有模块接口拿到的是同一个 scope，链接与 referer 也不会带上它。请求体里缺省的层级会被清除，所以从 project 切回 tenant 不会留下旧的 workspace。
+
+写入前服务端会校验：
+
+- 用户是否是该 tenant 的 active member；
+- workspace 是否属于该 tenant，project 是否属于该 workspace；
+- 校验失败返回 404（不泄漏租户/空间是否存在）。
+
+程序化调用仍可用 header 覆盖 cookie（优先级更高）：
+
+```http
+x-comlino-scope: tenant:t1
+x-comlino-tenant: t1
+```
+
+IAM 在每个请求上重新校验：
 
 - 用户是否属于该 tenant；
 - 父子关系是否成立；
 - 角色绑定是否有效；
 - 是否有对应 grant。
 
-客户端不能自己声明一个 tenant 就获得权限。
+客户端（包括手改 cookie）不能自己声明一个 tenant 就获得权限。
 
 ### 6.4 邀请和成员
 

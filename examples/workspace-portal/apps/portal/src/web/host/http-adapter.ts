@@ -1,5 +1,24 @@
+/**
+ * Comlino HTTP adapter for the Pactor runtime.
+ *
+ * Two Comlino-specific contracts Pactor cannot guess:
+ *
+ * 1. **Result envelope.** Pactor's default `createHttpHooks()` unwraps
+ *    `{ code, data, message }` and throws when `code !== 0`. Comlino answers with
+ *    `{ success, code, data, requestId }` where `code` is a **string** (`"OK"`),
+ *    so the default hook would throw on every successful call. This adapter
+ *    encodes Comlino's contract instead.
+ *
+ * 2. **CSRF.** Requests authenticate with the session cookie, so an unsafe one
+ *    must echo the `comlino_csrf` cookie in `x-comlino-csrf` or the server
+ *    refuses it. The token is read per call because it rotates on login.
+ *
+ * The selected tenant/workspace is **not** attached here: it lives in cookies
+ * written by `POST /api/auth/scope`, so the browser carries it on every request
+ * (including navigation and assets) without the adapter doing anything.
+ */
 import type { PactorHttpHooks } from '@pactor-app/app'
-import { TENANT_HEADER, activeTenant, activeWorkspace, WORKSPACE_HEADER } from './context.js'
+import { withCsrfHeader } from '@comlino/ui-modules'
 
 interface ComlinoEnvelope {
   success?: unknown
@@ -15,12 +34,7 @@ function isComlinoEnvelope(value: unknown): value is ComlinoEnvelope & { success
 export function createComlinoHttpAdapter(): PactorHttpHooks {
   return {
     request(config) {
-      const headers: Record<string, string> = { ...(config.headers as Record<string, string>) }
-      const tenant = activeTenant()
-      const workspace = activeWorkspace()
-      if (tenant !== undefined) headers[TENANT_HEADER] = tenant
-      if (workspace !== undefined) headers[WORKSPACE_HEADER] = workspace
-      return { ...config, headers }
+      return withCsrfHeader(config)
     },
     response(data) {
       if (!isComlinoEnvelope(data)) return data
