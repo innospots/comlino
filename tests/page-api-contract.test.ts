@@ -194,9 +194,26 @@ function readDataSources(schema: Record<string, unknown>): DataSource[] {
   return result
 }
 
-/** Whether the page reads `${data.<name>}` directly (list) or `${data.<name>.items}` (page). */
-function consumesAsPage(schema: Record<string, unknown>, name: string): boolean {
-  return JSON.stringify(schema).includes(`\${data.${name}.items}`)
+/**
+ * How the page consumes a data source.
+ *
+ * Three shapes exist, and the check must not confuse them:
+ * - `list`: an array rendered by a Table (or iterated);
+ * - `page`: `{ items, total, page, pageSize }` paginated through `${data.x.items}`;
+ * - `record`: a single object read field by field (`${data.me.username}`), which is
+ *   what every self-service endpoint returns.
+ */
+type SourceShape = 'list' | 'page' | 'record'
+
+function consumedShape(schema: Record<string, unknown>, name: string): SourceShape | undefined {
+  const text = JSON.stringify(schema)
+  if (text.includes(`\${data.${name}.items}`)) return 'page'
+  // `${data.<name>.<field>}` means one object whose fields the page reads.
+  if (new RegExp(`\\$\\{data\\.${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.[A-Za-z_]`).test(text)) {
+    return 'record'
+  }
+  if (text.includes(`\${data.${name}}`)) return 'list'
+  return undefined
 }
 
 describe('every admin-realm page works for its audience', () => {
@@ -241,14 +258,16 @@ describe('every admin-realm page works for its audience', () => {
           // `data`, not the transport body.
           const envelope = response.json() as { success?: unknown; data?: unknown }
           const body = envelope.success === true ? envelope.data : envelope
-          // A page-consumed source must be page-shaped; a list must be an array.
-          const expectsPage = consumesAsPage(schema, source.name)
+          // The response must match how the page actually reads it.
+          const shape = consumedShape(schema, source.name)
           const isArray = Array.isArray(body)
-          const isPage = !isArray && body !== null && typeof body === 'object' && 'items' in body
-          if (expectsPage && !isPage) {
+          const isObject = !isArray && body !== null && typeof body === 'object'
+          const isPage = isObject && 'items' in body
+          if (shape === 'page' && !isPage) {
             failures.push(`${pageId} ${source.url}: page expects .items but response is not a page`)
-          }
-          if (!expectsPage && !isArray && !isPage) {
+          } else if (shape === 'record' && (!isObject || isPage)) {
+            failures.push(`${pageId} ${source.url}: page reads fields but response is not a single object`)
+          } else if (shape !== 'page' && shape !== 'record' && !isArray && !isPage) {
             failures.push(`${pageId} ${source.url}: response is neither a list nor a page`)
           }
         }

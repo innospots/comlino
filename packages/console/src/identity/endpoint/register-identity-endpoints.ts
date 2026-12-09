@@ -13,6 +13,7 @@ import { registerListSessionEndpoint } from './list-session.endpoint.js'
 import { registerRevokeSessionEndpoint } from './revoke-session.endpoint.js'
 import { registerChangePasswordEndpoint } from './change-password.endpoint.js'
 import { registerCreateApiKeyEndpoint } from './create-api-key.endpoint.js'
+import { registerListApiKeyEndpoint } from './list-api-key.endpoint.js'
 import { registerRevokeApiKeyEndpoint } from './revoke-api-key.endpoint.js'
 import { registerListUserEndpoint } from './list-user.endpoint.js'
 import { registerReadUserEndpoint } from './read-user.endpoint.js'
@@ -47,6 +48,7 @@ export function registerIdentityEndpoints(
   registerListSessionEndpoint(api, identity)
   registerRevokeSessionEndpoint(api, identity)
   registerChangePasswordEndpoint(api, identity)
+  registerListApiKeyEndpoint(api, identity)
   registerCreateApiKeyEndpoint(api, identity)
   registerRevokeApiKeyEndpoint(api, identity)
   registerListUserEndpoint(api, identity)

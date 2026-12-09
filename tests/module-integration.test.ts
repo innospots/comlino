@@ -200,8 +200,13 @@ describe('extension-declared frontend modules', () => {
           expect.objectContaining({ id: 'pactor-app-profile:overview', path: '/profile/overview' })
         ])
       )
-      // Module menus never leak into the application menu tree.
-      expect(web.allMenus().map((menu) => menu.id)).toEqual(['home', 'profile'])
+      // The application's own menus come first and are never replaced...
+      const menuIds = web.allMenus().map((menu) => menu.id)
+      expect(menuIds.slice(0, 2)).toEqual(['home', 'profile'])
+      // ...and the module's menu for that same page is dropped, because the app
+      // already placed it (modules may contribute menus, but never override one).
+      expect(menuIds).not.toContain('pactor-app-profile:ignored')
+      expect(new Set(menuIds).size).toBe(menuIds.length)
       // Packed assets are mounted for the module version.
       expect(web.assetMounts()).toEqual([
         { prefix: '/modules/pactor-app-profile/0.1.0', root: expect.stringContaining('dist-module/assets') }
@@ -228,11 +233,25 @@ describe('extension-declared frontend modules', () => {
       expect(Object.keys(body.layouts)).toEqual(['admin'])
       expect(body.auth).toEqual({ loginPath: '/login' })
       expect(body.user).toBeUndefined()
-      expect(body.pages).toEqual([
-        { id: 'example.home', path: '/', title: 'Home', version: 1 }
+      // Public pages only. The console module contributes three public error
+      // pages, which is the point: a signed-out visitor must be able to see 404 /
+      // 403 / 500 inside the shell instead of hitting a dead end.
+      expect(body.pages.map((page: { id: string }) => page.id).sort()).toEqual([
+        'comlino.error.404',
+        'comlino.error.forbidden',
+        'comlino.error.internal',
+        'example.home'
       ])
-      // The module sitemap declares a menu; it must never be served.
-      expect(body.menus.map((menu: { id: string }) => menu.id)).toEqual(['home'])
+      // Visible menus are the application's alone. Error pages contribute
+      // `hidden` entries: the client guard needs the route, the sidebar must not
+      // show it.
+      const menus = body.menus as Array<{ id: string; hidden?: boolean }>
+      expect(menus.filter((menu) => menu.hidden !== true).map((menu) => menu.id)).toEqual(['home'])
+      expect(menus.filter((menu) => menu.hidden === true).map((menu) => menu.id).sort()).toEqual([
+        'error-404',
+        'error-forbidden',
+        'error-internal'
+      ])
 
       // Module pages are private by default: anonymous direct access is 403,
       // proving page authorization is independent from the sitemap.
@@ -277,7 +296,9 @@ describe('extension-declared frontend modules', () => {
           expect.objectContaining({ id: 'pactor-app-profile:overview', path: '/profile/overview' })
         ])
       )
-      expect(authedBody.menus.map((menu: { id: string }) => menu.id)).toEqual(['home', 'profile'])
+      const servedMenuIds = authedBody.menus.map((menu: { id: string }) => menu.id)
+      expect(servedMenuIds.slice(0, 2)).toEqual(['home', 'profile'])
+      expect(servedMenuIds).not.toContain('pactor-app-profile:ignored')
 
       // Fragment envelopes 404 for unknown ids.
       expect((await server.inject({ method: 'GET', url: '/api/fragments/nope' })).statusCode).toBe(404)

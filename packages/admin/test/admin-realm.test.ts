@@ -242,8 +242,15 @@ describe('admin realm authorization', () => {
       expect(sitemap.statusCode).toBe(200)
       const body = sitemap.json()
       expect(body.user).toBeUndefined()
-      // Only the public login page survives; the home and IAM pages are private.
-      expect(body.pages.map((page: { id: string }) => page.id)).toEqual(['admin.login'])
+      // Public pages survive: the login page plus the shared error pages the
+      // console module contributes, so a signed-out visitor still gets a readable
+      // 404/403/500 inside the shell. Every private page is filtered out.
+      const anonymousPages = body.pages.map((page: { id: string }) => page.id)
+      expect(anonymousPages).toEqual(
+        expect.arrayContaining(['admin.login', 'comlino.error.404', 'comlino.error.forbidden'])
+      )
+      expect(anonymousPages).not.toContain('admin.home')
+      expect(anonymousPages).not.toContain('comlino.console.iam')
       expect(body.auth.loginPath).toBe('/login')
       const login = body.menus.find((menu: { id: string }) => menu.id === 'login')
       // The menu declares no path of its own; the client merges the page path.
@@ -281,7 +288,22 @@ describe('admin realm authorization', () => {
           'comlino.console.settings'
         ])
       )
-      expect(sitemap.menus.map((menu: { id: string }) => menu.id)).toEqual(['login', 'home', 'iam'])
+      // The application's menus come first. `console` is the group the console
+      // module contributes for its own pages: it no longer has to be hand-copied
+      // into this application's sitemap.
+      const menuIds = sitemap.menus.map((menu: { id: string }) => menu.id)
+      expect(menuIds.slice(0, 3)).toEqual(['login', 'home', 'iam'])
+      expect(menuIds).toContain('console')
+      // Error pages are reachable routes but must stay out of the sidebar; the
+      // login entry is hidden for the same reason (the client redirects to it
+      // rather than listing it).
+      const hidden = sitemap.menus
+        .filter((menu: { hidden?: boolean }) => menu.hidden === true)
+        .map((menu: { id: string }) => menu.id)
+      expect(hidden.sort()).toEqual(['error-404', 'error-forbidden', 'error-internal', 'login'])
+      // No duplicates: the module entry for a page the app already declared is
+      // dropped rather than rendered twice.
+      expect(new Set(menuIds).size).toBe(menuIds.length)
       expect(sitemap.permissions).toContain('iam.role:create')
 
       const page = await server.inject({ method: 'GET', url: '/api/pages/admin.roles', headers })

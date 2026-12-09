@@ -23,3 +23,100 @@ pages:
     path: /settings
     title: 系统设置
     resource: system.setting:list
+  # Self-service pages: every signed-in user owns their account, so these declare
+  # no resource (missing access = authenticated). A resource code here would make
+  # them vanish for members who hold no IAM grant.
+  - id: comlino.identity.account
+    path: /account
+    title: 个人资料
+  - id: comlino.identity.sessions
+    path: /account/sessions
+    title: 登录会话
+  # Error pages are real routes so a failure renders inside the shell (with
+  # navigation still available) instead of a dead end. `public` because a signed
+  # out or under-privileged visitor is exactly who needs to see them.
+  - id: comlino.error.404
+    path: /404
+    title: 页面不存在
+  - id: comlino.error.forbidden
+    path: /403
+    title: 无权访问
+  - id: comlino.error.internal
+    path: /500
+    title: 系统错误
+
+# Menus contributed by this module.
+#
+# The host merges these under the application's own menus and lets the app win
+# for any page it also declares, so a deployment can rename, reorder, relocate or
+# hide any of these without editing this package. Declaring them here is what
+# makes "install the module, get the navigation" true.
+menus:
+  - id: console
+    type: group
+    title: 平台管理
+    icon: settings
+    order: 90
+    children:
+      - id: console-iam
+        type: page
+        pageId: comlino.console.iam
+        title: 角色与权限
+        icon: shield
+      - id: console-iam-grants
+        type: page
+        pageId: comlino.console.iam-grants
+        title: 角色授权
+        icon: key
+      - id: console-tenants
+        type: page
+        pageId: comlino.console.tenants
+        title: 租户
+        icon: building
+      - id: console-dictionaries
+        type: page
+        pageId: comlino.console.dictionaries
+        title: 数据字典
+        icon: book
+      - id: console-settings
+        type: page
+        pageId: comlino.console.settings
+        title: 系统设置
+        icon: settings
+      - id: console-audit
+        type: page
+        pageId: comlino.console.audit
+        title: 操作审计
+        icon: scroll
+  - id: account
+    type: group
+    title: 账号
+    icon: user-round
+    order: 99
+    children:
+      - id: account-profile
+        type: page
+        pageId: comlino.identity.account
+        title: 个人资料
+        icon: user-round
+      - id: account-sessions
+        type: page
+        pageId: comlino.identity.sessions
+        title: 登录会话
+        icon: history
+  # Hidden: reachable by navigation, never listed in the sidebar.
+  - id: error-404
+    type: page
+    pageId: comlino.error.404
+    title: 页面不存在
+    hidden: true
+  - id: error-forbidden
+    type: page
+    pageId: comlino.error.forbidden
+    title: 无权访问
+    hidden: true
+  - id: error-internal
+    type: page
+    pageId: comlino.error.internal
+    title: 系统错误
+    hidden: true

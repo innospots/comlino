@@ -285,6 +285,32 @@ export class IdentityService {
     }))
   }
 
+  /**
+   * List the caller's API keys.
+   *
+   * Only metadata: the plaintext exists nowhere after creation, and the digest is
+   * a bearer-equivalent secret, so it is never returned. The short `prefix` is what
+   * lets a person tell two keys apart.
+   */
+  async listApiKeys(principal: Principal): Promise<
+    Array<{ id: string; name: string; prefix: string; createdAt: Date; expiresAt?: Date; lastUsedAt?: Date; revokedAt?: Date }>
+  > {
+    const keys = await this.db.withEntityManager((em) =>
+      em.find(this.options.entities.apiKey, { userId: principal.id } as never, {
+        orderBy: { createdAt: 'desc' } as never
+      })
+    )
+    return keys.map((key) => ({
+      id: key.apiKeyId,
+      name: key.name,
+      prefix: key.prefix,
+      createdAt: key.createdAt,
+      expiresAt: key.expiresAt,
+      lastUsedAt: key.lastUsedAt,
+      revokedAt: key.revokedAt
+    }))
+  }
+
   /** Revoke one session owned by the current user. */
   async revokeSession(principal: Principal, sessionId: string): Promise<boolean> {
     return this.db.withEntityManager(async (em) => {

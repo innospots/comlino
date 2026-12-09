@@ -24,9 +24,16 @@ body:
     - type: PageHeader
       props:
         title: 租户
-        description: 管理本租户范围。新建只影响当前租户，跨租户运营在 Admin 端。
+        description: 当前账号可访问的租户。新建租户会把你设为该租户的 owner。
       children:
         - type: Button
+          # Gated by the API contract rather than by the page's own resource: this
+          # page only requires `tenant.tenant:list`, which an operator also holds
+          # in a realm where tenant creation is disabled. Declaring the request
+          # makes the button disappear exactly where the call would 404.
+          access:
+            requests:
+              - { method: POST, url: /api/tenants }
           props:
             text: 新建租户
             variant: primary

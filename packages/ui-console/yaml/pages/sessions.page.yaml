@@ -1,0 +1,103 @@
+# 登录会话
+#
+# 自助页面（默认需要登录）：列出当前账号的所有会话，可逐个吊销。
+# 服务端按 `principal.id` 过滤，所以这里没有资源码可依赖，也不该依赖。
+#
+# 改密会吊销全部会话；本页用于发现陌生登录并单独下线某个会话。
+dsl: '1.0'
+page:
+  id: comlino.identity.sessions
+  title: 登录会话
+dataSources:
+  sessions:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/auth/sessions
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 账号
+          - label: 登录会话
+    - type: PageHeader
+      props:
+        title: 登录会话
+        description: 当前账号的登录记录。吊销后该会话立即失效，需重新登录。
+      children:
+        - type: Button
+          props:
+            text: 刷新
+          events:
+            onClick:
+              - action: reload
+                params:
+                  dataSource: sessions
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.sessions}
+            loading: ${dataStatus.sessions.loading}
+            columns:
+              - title: 签发时间
+                dataIndex: issuedAt
+              - title: 过期时间
+                dataIndex: expiresAt
+              - title: IP
+                dataIndex: ip
+              - title: 客户端
+                dataIndex: userAgent
+              - title: 状态
+                # 已吊销与过期的会话保留展示：这就是"历史登录"的价值。
+                cell:
+                  type: Status
+                  props:
+                    status: "${row.revokedAt != null ? 'default' : 'success'}"
+                    text: "${row.revokedAt != null ? '已吊销' : '有效'}"
+              - title: 操作
+                # 吊销是破坏性操作，用 Popconfirm 就近确认，确认后直接发起请求。
+                cell:
+                  type: Popconfirm
+                  props:
+                    title: 吊销该会话？
+                    description: 该会话将立即失效，需重新登录。
+                    confirmText: 吊销
+                    danger: true
+                  events:
+                    onConfirm:
+                      - id: revokeSession
+                        action: request
+                        params:
+                          method: DELETE
+                          url: /api/auth/sessions/${row.id}
+                      - action: if
+                        params:
+                          condition: ${actions.revokeSession != null && actions.revokeSession.ok == false}
+                        then:
+                          - action: message
+                            params:
+                              messageType: error
+                              text: 吊销失败，请重试。
+                        else:
+                          - action: message
+                            params:
+                              messageType: success
+                              text: 会话已吊销
+                          - action: reload
+                            params:
+                              dataSource: sessions
+                  children:
+                    - type: Button
+                      props:
+                        text: 吊销
+                        danger: true
+                        disabled: "${row.revokedAt != null}"
+        - type: Empty
+          props:
+            description: 暂无会话记录
+            visible: "${data.sessions != null && data.sessions.length == 0}"

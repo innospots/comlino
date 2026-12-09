@@ -301,11 +301,64 @@ describe('packed module registration', () => {
     expect(loader.listModules()).toEqual([{ id: 'pactor-app-profile', version: '0.1.0', pages: 2 }])
   })
 
-  it('ignores module menus entirely', async () => {
+  it('contributes a packed module menu, namespaced like its pages', async () => {
     const loader = new PactorResourceLoader()
     await loader.registerPackedModule(await packedModule())
-    // The packed sitemap declares a "must-be-ignored" menu; menus stay app-owned.
-    expect(loader.menuEntries()).toEqual([])
+    // A module that ships pages can ship their navigation too; otherwise every
+    // app has to hand-maintain a copy and a new page needs an edit in each one.
+    expect(loader.menuEntries()).toEqual([
+      {
+        id: 'pactor-app-profile:must-be-ignored',
+        type: 'page',
+        title: '不应被读取',
+        // `pageId: overview` resolves to the module's global page id.
+        pageId: 'pactor-app-profile:overview'
+      }
+    ])
+  })
+
+  it('lets the application override a module menu for the same page', async () => {
+    const loader = new PactorResourceLoader()
+    await loader.registerPackedModule(await packedModule())
+    // The app declares its own entry for the module page: it renames it and puts
+    // it in its own group, and the module's entry must not appear twice.
+    const appDir = await tempDir()
+    await mkdir(join(appDir, 'pages'), { recursive: true })
+    await mkdir(join(appDir, 'layouts'), { recursive: true })
+    await writeFile(
+      join(appDir, 'sitemap.yaml'),
+      `pages:
+  - id: app-home
+    path: /
+    title: Home
+menus:
+  - id: mine
+    type: group
+    title: Mine
+    children:
+      - id: mine-overview
+        type: page
+        pageId: 'pactor-app-profile:overview'
+        title: 我的概览
+`
+    )
+    await writeFile(
+      join(appDir, 'pages', 'home.page.yaml'),
+      `dsl: '1.0'
+page:
+  id: app-home
+  title: Home
+body:
+  type: Page
+`
+    )
+    await loader.load(appDir)
+    const menus = loader.menuEntries()
+    expect(menus).toHaveLength(1)
+    expect(menus[0]).toMatchObject({ id: 'mine', type: 'group' })
+    expect(menus[0]!.children).toEqual([
+      expect.objectContaining({ id: 'mine-overview', pageId: 'pactor-app-profile:overview', title: '我的概览' })
+    ])
   })
 
   it('derives routes from page files when the module has no sitemap', async () => {
@@ -394,11 +447,15 @@ menus:
     const loader = new PactorResourceLoader()
     await loader.registerModule({ id: '@comlino/ui-shared', root })
     expect(loader.page('comlino.shared.home')).toBeDefined()
-    // Legacy packages keep their original ids and never contribute menus.
+    // Plain resource packages keep their own ids (no namespace)...
     expect(loader.sitemapEntries()).toEqual([
       { id: 'comlino.shared.home', path: '/shared', title: 'Home', resource: undefined }
     ])
-    expect(loader.menuEntries()).toEqual([])
+    // ...and contribute their menus under those same ids, so `pageId` still
+    // resolves without a namespace.
+    expect(loader.menuEntries()).toEqual([
+      { id: 'shared', type: 'page', title: 'Shared', pageId: 'comlino.shared.home' }
+    ])
   })
 })
 
