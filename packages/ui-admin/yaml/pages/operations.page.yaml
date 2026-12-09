@@ -12,14 +12,10 @@ body:
       props:
         items:
           - label: 运营管理
-    - type: Typography
+    - type: PageHeader
       props:
-        variant: h3
-        text: 运营管理
-    - type: Typography
-      props:
-        variant: muted
-        text: 查看平台租户、Portal 用户和操作审计。
+        title: 运营管理
+        description: 查看平台租户、Portal 用户和操作审计。
     - type: Flex
       props:
         gap: small

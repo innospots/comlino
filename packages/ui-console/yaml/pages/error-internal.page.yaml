@@ -1,21 +1,22 @@
 dsl: '1.0'
 page:
   id: comlino.error.internal
-  title: Something went wrong
+  title: 服务异常
 access:
   type: public
 body:
   type: Page
-  props:
-    title: Something went wrong
   children:
-    - type: Text
+    - type: Result
       props:
-        text: The page could not be loaded. Please try again later.
-    - type: Button
-      props:
-        text: Retry
-        variant: link
-      events:
-        onClick:
-          - action: reload
+        status: '500'
+        title: 服务异常
+        subTitle: 页面加载失败，请稍后重试。
+      children:
+        - type: Button
+          props:
+            text: 重试
+            variant: primary
+          events:
+            onClick:
+              - action: reload

@@ -28,10 +28,9 @@ body:
         items:
           - label: 运营管理
           - label: Portal 用户
-    - type: Typography
+    - type: PageHeader
       props:
-        variant: h3
-        text: Portal 用户
+        title: Portal 用户
     - type: Card
       children:
         - type: Form

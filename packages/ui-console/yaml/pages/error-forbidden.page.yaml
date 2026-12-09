@@ -1,23 +1,24 @@
 dsl: '1.0'
 page:
   id: comlino.error.forbidden
-  title: Access denied
+  title: 无权访问
 access:
   type: public
 body:
   type: Page
-  props:
-    title: Access denied
   children:
-    - type: Text
+    - type: Result
       props:
-        text: You do not have permission to access this page.
-    - type: Button
-      props:
-        text: Back to home
-        variant: link
-      events:
-        onClick:
-          - action: navigate
-            params:
-              to: /
+        status: '403'
+        title: 无权访问
+        subTitle: 当前账号没有访问此页面的资源授权。
+      children:
+        - type: Button
+          props:
+            text: 返回首页
+            variant: primary
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /

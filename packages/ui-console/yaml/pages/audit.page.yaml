@@ -32,10 +32,9 @@ body:
         items:
           - label: 企业设置
           - label: 操作审计
-    - type: Typography
+    - type: PageHeader
       props:
-        variant: h3
-        text: 操作审计
+        title: 操作审计
     - type: Card
       children:
         - type: Form

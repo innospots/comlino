@@ -20,10 +20,9 @@ body:
         items:
           - label: 企业设置
           - label: 数据字典
-    - type: Typography
+    - type: PageHeader
       props:
-        variant: h3
-        text: 数据字典
+        title: 数据字典
     - type: Card
       children:
         - type: Table

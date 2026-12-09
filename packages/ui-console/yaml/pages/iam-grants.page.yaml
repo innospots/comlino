@@ -46,14 +46,10 @@ body:
         items:
           - label: 企业设置
           - label: 角色授权
-    - type: Typography
+    - type: PageHeader
       props:
-        variant: h3
-        text: 角色授权
-    - type: Typography
-      props:
-        variant: muted
-        text: 勾选该角色可用的资源。保存后立即生效；页面、菜单、按钮与接口都按同一份资源判定。
+        title: 角色授权
+        description: 勾选该角色可用的资源。保存后立即生效；页面、菜单、按钮与接口都按同一份资源判定。
 
     - type: Card
       children:

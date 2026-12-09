@@ -20,18 +20,15 @@ body:
         items:
           - label: 企业设置
           - label: 租户
-    - type: Flex
+    # 全站统一页头：标题在左、操作在右；不再各自拼 Typography/Flex。
+    - type: PageHeader
       props:
-        justify: space-between
-        align: center
+        title: 租户
+        description: 管理本租户范围。新建只影响当前租户，跨租户运营在 Admin 端。
       children:
-        - type: Typography
-          props:
-            variant: h3
-            text: 租户
         - type: Button
           props:
-            text: + 新建租户
+            text: 新建租户
             variant: primary
           events:
             onClick:

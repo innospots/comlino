@@ -14,6 +14,7 @@ import { ApiRegistry } from '@comlino/service'
 import { AuditService } from './audit/service/audit.service.js'
 import { DictionaryService } from './dictionary/service/dictionary.service.js'
 import { FileService } from './file/service/file.service.js'
+import { FileRepository } from './file/repository/file.repository.js'
 import { IamService } from './iam/service/iam.service.js'
 import { iamEntitiesFor } from './iam/domain/entity/index.js'
 import { identityEntitiesFor } from './identity/domain/entity/index.js'
@@ -321,8 +322,11 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
         const files = new FileService({
           applicationId: options.applicationId,
           realm: options.realm,
-          db: getDb(ctx),
           storage: ctx.get('storage') as StorageService,
+          repository: new FileRepository(getDb(ctx), {
+            applicationId: options.applicationId,
+            realm: options.realm
+          }),
           maxBytes: async () => {
             const value = await settings.get('console.file.maxBytes')
             return typeof value === 'number' ? value : 512 * 1024 * 1024

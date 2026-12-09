@@ -20,15 +20,10 @@ body:
         items:
           - label: 企业设置
           - label: 角色与权限
-    - type: Flex
+    - type: PageHeader
       props:
-        justify: space-between
-        align: center
+        title: 角色与权限
       children:
-        - type: Typography
-          props:
-            variant: h3
-            text: 角色与权限
         - type: Button
           # Guarded by the API contract: the page resource alone (`iam.role:list`)
           # only proves the caller may read roles, not create them.
@@ -36,7 +31,7 @@ body:
             requests:
               - { method: POST, url: /api/iam/roles }
           props:
-            text: + 新建角色
+            text: 新建角色
             variant: primary
           events:
             onClick:

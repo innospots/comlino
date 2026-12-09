@@ -1,23 +1,25 @@
 dsl: '1.0'
 page:
   id: comlino.error.404
-  title: Page not found
+  title: 页面不存在
 access:
   type: public
+# 全站统一结果页：状态码大字 + 标题 + 说明 + 操作区，由 Result 组件渲染。
 body:
   type: Page
-  props:
-    title: Page not found
   children:
-    - type: Text
+    - type: Result
       props:
-        text: The page does not exist or is no longer available.
-    - type: Button
-      props:
-        text: Back to home
-        variant: link
-      events:
-        onClick:
-          - action: navigate
-            params:
-              to: /
+        status: '404'
+        title: 页面不存在
+        subTitle: 该页面不存在，或已下线。
+      children:
+        - type: Button
+          props:
+            text: 返回首页
+            variant: primary
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /

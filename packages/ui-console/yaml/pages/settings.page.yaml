@@ -20,10 +20,9 @@ body:
         items:
           - label: 企业设置
           - label: 系统设置
-    - type: Typography
+    - type: PageHeader
       props:
-        variant: h3
-        text: 系统设置
+        title: 系统设置
     - type: Card
       children:
         - type: Table

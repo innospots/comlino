@@ -2,8 +2,9 @@ import type { ApiRegistry } from '@comlino/service'
 import { NotFoundError } from '@comlino/base'
 import type { FileService } from '../service/file.service.js'
 import { authorizationOf } from '../../shared/request-context.js'
+import { toFileVo } from '../mapper/file.mapper.js'
 
-/** One route: `cm.files.upload`. Domain rules live in the service; this only maps transport. */
+/** One route: `cm.files.upload`. */
 export function registerUploadFileEndpoint(api: ApiRegistry, files: FileService): void {
   api.register({
     id: 'cm.files.upload',
@@ -17,7 +18,11 @@ export function registerUploadFileEndpoint(api: ApiRegistry, files: FileService)
       }
       const part = await raw.file?.()
       if (!part) throw new NotFoundError(undefined, { reason: 'file part missing' })
-      return files.upload(authorizationOf(request), part.file, { name: part.filename, mime: part.mimetype })
+      const model = await files.upload(authorizationOf(request), part.file, {
+        name: part.filename,
+        mime: part.mimetype
+      })
+      return toFileVo(model)
     }
   })
 }
