@@ -7,8 +7,20 @@ Admin-only profile module:
 - page: `example.profile.admin:preferences`
 - client component: `AdminPreferenceTable`
 
-It depends on `@example/profile-core` for entities and the cross-tenant admin
-service. It has no portal endpoint or portal page. Access requires system-scope
+The preference feature owns its endpoint, request schema, VO, mapper, client
+models/components and page:
+
+```text
+src/server/preference/domain/{request,vo}/
+src/server/preference/endpoint/{list-preferences,read-preference}.endpoint.ts
+src/server/preference/mapper/
+src/client/preference/{components,models,styles,messages}/
+src/pages/preference/preferences.page.yaml
+```
+
+Each endpoint file registers exactly one route. It depends on
+`@example/profile-core` for entities and the cross-tenant admin service. It has
+no portal endpoint or portal page. Access requires system-scope
 `example.profile.admin.preference:*` resources.
 
 ## Install

@@ -6,7 +6,10 @@ description: Use before implementation for feature/API/data/auth/page/extension 
 # Comlino Design
 
 Read [cml-check](../cml-check/SKILL.md) first, then
-[standards](../cml-check/references/standards.md) and
+[standards](../cml-check/references/standards.md),
+[code standards](../cml-check/references/code-standards.md),
+[integration standards](../cml-check/references/integration-standards.md),
+[status code standards](../cml-check/references/status-codes.md) and
 [testing](../cml-check/references/testing.md). Design must fit the current source
 contracts; do not invent APIs from documentation alone.
 
@@ -21,11 +24,12 @@ A design should state, as applicable:
 
 1. **Scope and boundary** — which function/module owns it; what is explicitly out.
 2. **Compatibility** — public contracts, versioning, migration impact.
-3. **API contract** — id/method/path, access policy, schemas, result/error envelope.
+3. **API contract** — id/method/path, access policy, schemas, result/error envelope,
+   `summary`/`tags`, `successStatus` and OpenAPI visibility.
 4. **Auth and tenancy** — principal type, resource/scope, tenant/workspace/project
    boundary, cross-tenant ID handling.
 5. **Data model** — entities, keys/indexes, protected fields, transactions, soft delete,
-   concurrency, DDL/migration.
+   concurrency, DDL/migration, plus the feature-first file layout and layer responsibilities.
 6. **Page/UI flow** — page id/path, access (`public` / resource / omitted-private),
    sitemap/navigation, dataSources and independent API checks.
 7. **Extension/package impact** — core/portal/admin package split, manifests, contribution,
@@ -34,10 +38,16 @@ A design should state, as applicable:
 9. **Security** — secrets, tokens, logging, audit, fail-closed behavior.
 10. **Bootstrap/release** — optional `config/bootstrap/{roles,users}.yaml`, role `resources`,
     admin system vs portal tenant scope, per-realm release/service scripts.
-11. **Test plan** — positive + negative/isolation/dialect tests, commands.
+11. **Code layout** — feature name, `domain/{entity,model,request,vo,mapper,store}`
+    files, repository/service, one endpoint per file, client/page feature folders.
+12. **Status codes** — feature namespace, error rules, HTTP mapping, message keys and
+    reuse of framework codes.
+13. **Test plan** — positive + negative/isolation/dialect tests, commands.
 
 ## Required rules
 
+- Business code is feature-first; server layers are `<feature>/{domain,repository,service,endpoint}`.
+- One endpoint file registers one route; model/VO/request/constants are separate files.
 - Tenant remains the isolation boundary; no parallel grant-group layer.
 - `authenticated` means login only. Resource/permission requires `resource` access.
 - Missing Pactor page `access` is authenticated/private; explicit page `authenticated`
@@ -45,6 +55,8 @@ A design should state, as applicable:
 - Admin and Portal are separate identity realms/processes; no token/HTTP sharing.
 - Extension `apply` never migrates, activates or restarts.
 - Production schema changes are migrations, not startup `createSchema`.
+- Resource codes use `<extension>.<entity>:<action>`, matching endpoint/page scope and
+  declared once by the owning package; bootstrap roles use flat `resources`.
 - Keep designs minimal: no speculative abstraction, duplicate domain or package skill.
 
 ## Workflow

@@ -1,0 +1,5 @@
+{
+  "project.task.titleRequired": "任务标题不能为空",
+  "project.task.detailRequired": "任务描述不能为空",
+  "project.task.invalidStatus": "任务状态不合法"
+}

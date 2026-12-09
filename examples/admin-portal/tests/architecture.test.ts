@@ -56,15 +56,20 @@ describe('package layer boundaries', () => {
     }
   })
 
-  it('gives every endpoint its own request, VO and mapper', () => {
+  it('keeps every endpoint in its feature folder with one handler per file', () => {
     for (const name of ['profile-portal', 'profile-admin']) {
-      for (const endpoint of filesUnder(join(packagesRoot, name, 'src', 'server', 'endpoints')).filter((path) =>
-        path.endsWith('.endpoint.ts')
-      )) {
-        for (const suffix of ['request', 'vo', 'mapper']) {
-          const sibling = endpoint.replace(/\.endpoint\.ts$/, `.${suffix}.ts`)
-          expect(statSync(sibling).isFile(), sibling).toBe(true)
-        }
+      const server = join(packagesRoot, name, 'src', 'server')
+      expect(existsSync(join(server, 'endpoints'))).toBe(false)
+      const endpoints = filesUnder(server).filter((path) => path.endsWith('.endpoint.ts'))
+      expect(endpoints.length).toBeGreaterThan(0)
+      for (const endpoint of endpoints) {
+        const source = readFileSync(endpoint, 'utf8')
+        expect(source.match(/api\.register\(/g)?.length ?? 0, endpoint).toBe(1)
+        const feature = endpoint.slice(server.length + 1).split('/')[0]!
+        expect(existsSync(join(server, feature, 'endpoint')), `${feature}/endpoint`).toBe(true)
+        expect(existsSync(join(server, feature, 'domain', 'request')), `${feature}/domain/request`).toBe(true)
+        expect(existsSync(join(server, feature, 'domain', 'vo')), `${feature}/domain/vo`).toBe(true)
+        expect(existsSync(join(server, feature, 'mapper')), `${feature}/mapper`).toBe(true)
       }
     }
   })
@@ -93,14 +98,18 @@ describe('package layer boundaries', () => {
     expect(existsSync(join(core, 'src', 'pages'))).toBe(false)
   })
 
-  it('organizes core by business domain, then by technical layer', () => {
+  it('organizes core by business feature, then by technical layer', () => {
     const core = join(packagesRoot, 'profile-core', 'src')
+    expect(existsSync(join(core, 'domains'))).toBe(false)
     expect(existsSync(join(core, 'entities'))).toBe(false)
     expect(existsSync(join(core, 'repositories'))).toBe(false)
     expect(existsSync(join(core, 'services'))).toBe(false)
-    for (const domain of ['preference', 'contact']) {
-      for (const layer of ['entity', 'model', 'request', 'repository', 'service']) {
-        expect(existsSync(join(core, 'domains', domain, layer)), `${domain}/${layer}`).toBe(true)
+    for (const feature of ['preference', 'contact']) {
+      expect(existsSync(join(core, feature, 'domain')), `${feature}/domain`).toBe(true)
+      expect(existsSync(join(core, feature, 'repository')), `${feature}/repository`).toBe(true)
+      expect(existsSync(join(core, feature, 'service')), `${feature}/service`).toBe(true)
+      for (const layer of ['entity', 'model', 'request']) {
+        expect(existsSync(join(core, feature, 'domain', layer)), `${feature}/domain/${layer}`).toBe(true)
       }
     }
   })

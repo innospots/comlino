@@ -16,13 +16,14 @@
     "./styles.css": "./dist-module/client/index.css"
   },
   "scripts": {
-    "build": "pnpm build:server && pnpm build:client",
+    "build": "pnpm clean && pnpm build:server && pnpm build:client",
     "build:server": "tsc -p tsconfig.server.json",
     "build:client": "pactor module build",
     "prepack": "pnpm build",
     "pack": "node ../../scripts/pack-module.mjs",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit"
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "clean": "rm -rf dist dist-module *.tsbuildinfo"
   },
   "publishConfig": {
     "access": "public"

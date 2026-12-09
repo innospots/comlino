@@ -41,14 +41,17 @@ Each runtime example follows the same project shape:
 │   ├── src/server/main.ts         # start, bootstrap, shutdown
 │   ├── src/server/yaml/           # shell pages and menus
 │   └── test/app.test.ts
-├── packages/demo/                 # installable extension package (DSL or fullstack)
+├── packages/demo/                 # installable extension: src/<feature>/{domain,repository,service,endpoint}
 ├── config/extensions.<realm>.yaml + lock
 ├── data/ extensions/
 ├── package.json                   # example-level scripts
 └── README.md
 ```
 
-The app shell assembles preset/config/extensions; business pages live in packages.
+The app shell assembles preset/config/extensions; business code lives in packages.
+Server, client and page code are grouped by business feature. Under `src/server/<feature>/`
+the fixed layers are `domain`, `repository`, `service`, `endpoint`; each endpoint file
+registers one route, and domain model/request/VO/constants files are kept separate.
 `admin-portal` is the full multi-realm reference. `workspace-portal` and
 `project-portal` show a fullstack extension package: domain entity/repository/service,
 scoped API, migrations, Pactor pages, a custom React component, custom CSS and a

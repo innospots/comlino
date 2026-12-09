@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AuthorizationContext } from '@comlino/base'
-import type { WorkspaceNoteEntity } from '../src/server/domains/note/note.entity.js'
-import type { WorkspaceNoteRepository } from '../src/server/domains/note/note.repository.js'
-import { WorkspaceNoteService } from '../src/server/domains/note/note.service.js'
+import type { WorkspaceNoteEntity } from '../src/server/note/domain/entity/workspace-note.entity.js'
+import { NoteCodes } from '../src/server/note/domain/status/note.status.js'
+import type { WorkspaceNoteRepository } from '../src/server/note/repository/workspace-note.repository.js'
+import { WorkspaceNoteService } from '../src/server/note/service/workspace-note.service.js'
 
 const context = { principal: { id: 'usr_test' } } as AuthorizationContext
 
@@ -32,6 +33,17 @@ describe('WorkspaceNoteService', () => {
       }
     ])
     expect(repository.list).toHaveBeenCalledWith(context)
+  })
+
+  it('rejects blank title/content with module status codes', async () => {
+    const repository = {} as unknown as WorkspaceNoteRepository
+    const service = new WorkspaceNoteService(repository)
+    await expect(service.create(context, { title: '   ', content: 'x' })).rejects.toMatchObject({
+      status: { code: NoteCodes.TITLE_REQUIRED.code }
+    })
+    await expect(service.create(context, { title: 'x', content: ' ' })).rejects.toMatchObject({
+      status: { code: NoteCodes.CONTENT_REQUIRED.code }
+    })
   })
 
   it('passes the creation input through the repository', async () => {

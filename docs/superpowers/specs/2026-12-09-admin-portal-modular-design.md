@@ -40,9 +40,8 @@ admin-portal/
 ├── packages/
 │   ├── profile-core/               # @example/profile-core
 │   │   ├── extension.yaml          # example.profile.core, targets [portal, admin]
-│   │   ├── src/domains/
-│   │   │   ├── preference/{entity,model,request,mapper,store,repository,service}/
-│   │   │   └── contact/{entity,model,request,mapper,store,repository,service}/
+│   │   ├── src/preference/{domain/{entity,model,request,mapper,store,constants},repository,service}/
+│   │   ├── src/contact/{domain/{entity,model,request,mapper,store,constants},repository,service}/
 │   │   ├── src/component.ts        # 提供 `profile` Cordis service
 │   │   ├── src/contributions.ts    # entities / migrations / i18n
 │   │   ├── src/contract/           # 包级 identity + 领域 contract 汇总
@@ -51,18 +50,18 @@ admin-portal/
 │   ├── profile-portal/             # @example/profile-portal
 │   │   ├── extension.yaml          # example.profile.portal, targets [portal]
 │   │   ├── pactor.module.json      # id example.profile.portal
-│   │   ├── src/server/endpoints/
+│   │   ├── src/server/<feature>/{domain/{request,vo},endpoint,mapper}/
 │   │   ├── src/server/component.ts
-│   │   ├── src/pages/
-│   │   ├── src/client/
+│   │   ├── src/pages/<feature>/
+│   │   ├── src/client/<feature>/
 │   │   └── test/
 │   ├── profile-admin/              # @example/profile-admin
 │   │   ├── extension.yaml          # example.profile.admin, targets [admin]
 │   │   ├── pactor.module.json      # id example.profile.admin
-│   │   ├── src/server/endpoints/
+│   │   ├── src/server/<feature>/{domain/{request,vo},endpoint,mapper}/
 │   │   ├── src/server/component.ts
-│   │   ├── src/pages/
-│   │   ├── src/client/
+│   │   ├── src/pages/<feature>/
+│   │   ├── src/client/<feature>/
 │   │   └── test/
 │   └── workbench/                  # @example/workbench
 │       ├── extension.yaml          # example.workbench, targets [portal]

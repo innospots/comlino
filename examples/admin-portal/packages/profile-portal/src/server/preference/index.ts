@@ -1,0 +1,5 @@
+export * from './domain/request/preference-update.request.js'
+export * from './domain/request/preference-update.schema.js'
+export * from './domain/vo/preference.vo.js'
+export * from './endpoint/register-preference-endpoints.js'
+export * from './mapper/preference.mapper.js'

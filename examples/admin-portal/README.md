@@ -55,18 +55,19 @@ apps/portal/config/bootstrap/{roles.yaml,users.yaml}
 ```text
 packages/profile-core/
 ├── extension.yaml                 # example.profile.core, targets [portal, admin]
-├── src/domains/
-│   ├── preference/
+├── src/preference/
+│   ├── domain/
+│   │   ├── constants/             # resource codes / API paths
 │   │   ├── entity/
 │   │   ├── model/
 │   │   ├── request/
 │   │   ├── mapper/
-│   │   ├── store/
-│   │   ├── repository/            # tenant repo + admin cross-tenant reader
-│   │   ├── service/               # preference service + admin service
-│   │   ├── contract.ts
-│   │   └── index.ts
-│   └── contact/                   # 同样的领域内分层
+│   │   ├── status/              # feature status-code namespace
+│   │   └── store/
+│   ├── repository/                # tenant repo + admin cross-tenant reader
+│   ├── service/                   # preference service + admin service
+│   └── index.ts
+├── src/contact/                   # 同样的业务功能内分层
 ├── src/contract/                  # 包级身份 + 领域 contract 汇总
 ├── src/component.ts               # 发布 `profile` Cordis service
 ├── src/contributions.ts           # entities / migrations / i18n
@@ -74,10 +75,10 @@ packages/profile-core/
 └── test/
 ```
 
-core 先按业务领域划分，再在领域内放 entity / model / request / repository /
-service / mapper / contract。示例业务域是 `preference` 和 `contact`；真实项目可以直接
-替换成 `user`、`company`、`order`、`product` 这类领域，结构不变。core 不知道 HTTP、
-realm 或页面。
+core 先按业务功能划分，再在功能内放 `domain / repository / service`；`domain` 下再按
+`entity / model / request / mapper / store / constants` 拆文件。示例业务功能是
+`preference` 和 `contact`；真实项目可以直接替换成 `user`、`company`、`order`、
+`product`，结构不变。core 不知道 HTTP、realm 或页面。
 portal/admin 通过 `ctx.get('profile')` 使用它的服务。
 
 ### `@example/profile-portal`
@@ -87,10 +88,18 @@ packages/profile-portal/
 ├── extension.yaml                 # example.profile.portal, targets [portal]
 ├── pactor.module.json             # id example.profile.portal, basePath /profile
 ├── src/server/component.ts        # inject ['api', 'profile']
-├── src/server/endpoints/          # preference / contact
+├── src/server/preference/         # 业务功能：preference
+│   ├── domain/{request,vo}/       # HTTP schema、请求类型、VO
+│   ├── endpoint/                  # 一个 endpoint 一个文件
+│   └── mapper/
+├── src/server/contact/            # 业务功能：contact
+├── src/server/shared/             # 跨功能认证辅助
 ├── src/server/resources.ts        # portal resources
-├── src/pages/                     # 页面 DSL
-└── src/client/                    # ProfileCard / ContactCard
+├── src/pages/preference/          # preference 页面 DSL
+├── src/pages/contact/             # contact 页面 DSL
+├── src/client/preference/         # 组件 / props / styles / messages
+├── src/client/contact/            # 组件 / props / styles / messages
+└── src/client/index.tsx           # 仅聚合各业务功能的 client 扩展
 ```
 
 - API：`/api/modules/example.profile.portal/preferences`、`/contacts`
@@ -104,10 +113,15 @@ packages/profile-admin/
 ├── extension.yaml                 # example.profile.admin, targets [admin]
 ├── pactor.module.json             # id example.profile.admin, basePath /admin
 ├── src/server/component.ts        # inject ['api', 'profile']
-├── src/server/endpoints/          # admin preference
+├── src/server/preference/         # 业务功能：admin preference
+│   ├── domain/{request,vo}/       # query/params schema、VO
+│   ├── endpoint/                  # list/read 各一个文件
+│   ├── mapper/
+│   └── preference.constants.ts
+├── src/server/shared/             # 认证辅助
 ├── src/server/resources.ts        # system-scope resources
-├── src/pages/                     # 用户资料页
-└── src/client/                    # AdminPreferenceTable
+├── src/pages/preference/          # 用户资料页
+└── src/client/preference/         # 组件 / models / styles / messages
 ```
 
 - API：`/api/operations/profiles/preferences`、`/:tenantId/:principalId`

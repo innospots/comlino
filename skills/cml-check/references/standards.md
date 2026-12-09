@@ -13,6 +13,23 @@ relevant module reference before changing or reviewing code.
 If source and docs disagree, report the conflict; do not silently follow either one.
 Never invent API shapes from documentation alone.
 
+## Code and integration standards
+
+Detailed file, naming and layer rules live in:
+
+- [Code and file standards](code-standards.md) — feature-first directories, naming,
+  one-export files, comments and entity/domain/model/request/VO/mapper/repository/
+  service/endpoint contracts.
+- [Integration and access standards](integration-standards.md) — package/extension
+  identities, permission resources, bootstrap roles/users, page access and OpenAPI
+  metadata.
+- [Status code standards](status-codes.md) — defineCodes, HTTP mapping, message keys and
+  per-module business codes.
+
+The short invariant is: business code is grouped by feature; server layers are
+`<feature>/{domain,repository,service,endpoint}`; one endpoint file registers one route;
+classes, interfaces and constants are separate files.
+
 ## Dependency direction
 
 ```text

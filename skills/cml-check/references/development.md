@@ -1,6 +1,8 @@
 # Comlino Module Development Guides
 
-These are reference guides used by `cml-check`; they are not separate skills.
+These are reference guides used by `cml-check`; they are not separate skills. Before any
+module guide, apply [code-standards.md](code-standards.md) and
+[integration-standards.md](integration-standards.md).
 
 ## base
 

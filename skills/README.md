@@ -23,6 +23,9 @@ Every skill starts with [cml-check](cml-check/SKILL.md) and the relevant
 standards:
 
 - [Cross-module standards](cml-check/references/standards.md)
+- [Code and file standards](cml-check/references/code-standards.md)
+- [Integration, access and OpenAPI standards](cml-check/references/integration-standards.md)
+- [Business status code standards](cml-check/references/status-codes.md)
 - [Testing standards](cml-check/references/testing.md)
 - [Review checklist](cml-check/references/review-checklist.md)
 - [Reference index](cml-check/references/README.md)
@@ -49,3 +52,4 @@ scope-specific guardrails but must not create conflicting rules.
   for start/stop/restart/status.
 - Production migration is independent from application startup.
 - Keep code/docs/tests/schema references synchronized; remove dead code and empty dirs.
+- Business code is feature-first; server layers are `<feature>/{domain,repository,service,endpoint}`; one endpoint file registers one route and model/VO/request/constants stay in separate files.

@@ -1,6 +1,6 @@
-import type { ContactService } from './domains/contact/service/contact.service.js'
-import type { PreferenceService } from './domains/preference/service/preference.service.js'
-import type { ProfileAdminService } from './domains/preference/service/preference.admin.service.js'
+import type { ContactService } from './contact/service/contact.service.js'
+import type { PreferenceService } from './preference/service/preference.service.js'
+import type { ProfileAdminService } from './preference/service/preference.admin.service.js'
 
 /**
  * Services published by the core extension component under the Cordis service

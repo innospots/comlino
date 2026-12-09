@@ -1,9 +1,9 @@
 import type { Context } from 'cordis'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ApiRegistry } from '@comlino/service'
-import { ProjectTaskRepository } from './domains/task/task.repository.js'
-import { ProjectTaskService } from './domains/task/task.service.js'
-import { registerTaskEndpoints } from './endpoints/task.endpoint.js'
+import { registerTaskEndpoints } from './task/index.js'
+import { ProjectTaskRepository } from './task/repository/project-task.repository.js'
+import { ProjectTaskService } from './task/service/project-task.service.js'
 
 export default function component(context: Context): void {
   const db = context.get('database') as DatabaseService

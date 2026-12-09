@@ -6,7 +6,10 @@ description: Use for scaffolding and generators: create app, generate extension/
 # Comlino Scaffold
 
 Read [cml-check](../cml-check/SKILL.md), then
-[standards](../cml-check/references/standards.md) and
+[standards](../cml-check/references/standards.md),
+[code standards](../cml-check/references/code-standards.md),
+[integration standards](../cml-check/references/integration-standards.md),
+[status code standards](../cml-check/references/status-codes.md) and
 [testing](../cml-check/references/testing.md). CLI-specific constraints are in
 [cli](../cml-check/references/cli.md).
 
@@ -18,8 +21,15 @@ Read [cml-check](../cml-check/SKILL.md), then
 - Generated app must have coherent appId/profile/dependencies/runtime/config/YAML/tests.
 - Use valid published dependency versions in generated projects, not workspace-only refs.
 - Generated extensions preserve dotted IDs and include manifest/package/tsconfig/source/
-  migrations/config/test.
-- Generated domain skeletons use correct entity base, repository base and `idField`.
+  migrations/config/test. Keep extension id, Pactor module id, frontend module id and
+  npm package reference aligned.
+- Generated domain skeletons use feature-first paths and correct entity base,
+  repository base and `idField`:
+  `<feature>/{domain/{entity,model,request,vo,constants},repository,service,endpoint}`.
+- Generate one file per class/interface/constant and one endpoint per route; never
+  generate a catch-all endpoint/component/request file.
+- Generate `<feature>/domain/status/<feature>.status.ts` with a feature namespace and
+  matching i18n keys when the feature has business rules.
 - `prod` rejects unsigned installs and dev-only local links.
 - CLI wrappers keep `CliError` in commands; no circular bin/commands runtime dependency.
 - Remove dead commands, unused dependencies and nonexistent template/package paths.
@@ -27,8 +37,8 @@ Read [cml-check](../cml-check/SKILL.md), then
 - Recommended project shape: `apps/<realm>` shells + `packages/<domain>-{core,portal,admin}`.
   Current `create/generate` still emits `modules/*`; document this gap instead of claiming
   package templates already exist.
-- Generated apps may include optional `config/bootstrap/{roles,users}.yaml`; never generate
-  weak default passwords for production.
+- Generated apps may include optional `config/bootstrap/{roles,users}.yaml`; roles use
+  flat `resources`, never `grants`; never generate weak default passwords for production.
 - Release scripts should produce per-realm tgz plus `scripts/service.sh` and `service.mjs`;
   service wrapper uses POSIX sh and delegates PID/health handling to Node.
 - Multi-realm extension state is per realm (`extensions.<realm>.yaml/.lock.yaml`); CLI

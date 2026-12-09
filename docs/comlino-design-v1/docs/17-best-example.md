@@ -9,17 +9,19 @@ examples/admin-portal/
   apps/admin/{src/server,src/web,config/application.*.yaml,config/bootstrap/}
   apps/portal/{src/server,src/web,config/application.*.yaml,config/bootstrap/}
   packages/
-    customer-core/{src/domains/<domain>/{entity,model,request,repository,service,mapper,store},migrations}
-    customer-portal/{src/server/endpoints,pages,client,extension.yaml,pactor.module.json}
-    customer-admin/{src/server/endpoints,pages,client,extension.yaml,pactor.module.json}
+    customer-core/{src/<feature>/{domain/{entity,model,request,mapper,store,constants},repository,service},migrations}
+    customer-portal/{src/server/<feature>/{domain/{request,vo},endpoint,mapper},src/client/<feature>,src/pages/<feature>,extension.yaml,pactor.module.json}
+    customer-admin/{src/server/<feature>/{domain/{request,vo},endpoint,mapper},src/client/<feature>,src/pages/<feature>,extension.yaml,pactor.module.json}
     workbench/{src/pages,extension.yaml,pactor.module.json}
   config/{extensions.portal.yaml,extensions.admin.yaml,extensions.*.lock.yaml}
   database/ scripts/{pack-dev,install-extensions,package-release,service} tests/
   data/ release/ package.json pnpm-workspace.yaml
 ```
 
-- `customer-core` 先按业务领域划分，再在领域内放 entity/model/request/repository/service。
-- `portal`/`admin` 包只依赖 core，各自拥有 endpoint、page、client，不互相 import。
+- 先按业务功能（feature）分目录；服务端固定为 `<feature>/{domain,repository,service,endpoint}`。
+- `domain` 内再按 `model / request / vo / entity / mapper / store / constants` 拆文件，禁止一个文件堆多个类、接口和常量。
+- 每个 endpoint 一个文件，只注册一个路由；同类 endpoint 通过 `register-*-endpoints.ts` 聚合。
+- `portal`/`admin` 包只依赖 core，各自拥有 endpoint、page、client，不互相 import；client 与 pages 同样按 feature 分目录。
 - `apps` 只保留进程装配、菜单、登录页、公共页面和 Pactor host。
 - 启动初始化可选：`config/bootstrap/{roles,users}.yaml`，由 `@comlino/admin` /
   `@comlino/portal` 幂等创建角色、用户和绑定；文件不存在则跳过。

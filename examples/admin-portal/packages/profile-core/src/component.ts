@@ -1,12 +1,11 @@
 import type { Context } from 'cordis'
 import type { DatabaseService } from '@comlino/core/database'
-import { ContactRepository, ContactService } from './domains/contact/index.js'
-import {
-  PreferenceAdminRepository,
-  PreferenceRepository,
-  PreferenceService,
-  ProfileAdminService
-} from './domains/preference/index.js'
+import { ContactRepository } from './contact/repository/contact.repository.js'
+import { ContactService } from './contact/service/contact.service.js'
+import { PreferenceAdminRepository } from './preference/repository/preference.admin.repository.js'
+import { PreferenceRepository } from './preference/repository/preference.repository.js'
+import { ProfileAdminService } from './preference/service/preference.admin.service.js'
+import { PreferenceService } from './preference/service/preference.service.js'
 import type { ProfileServices } from './services.js'
 
 /**

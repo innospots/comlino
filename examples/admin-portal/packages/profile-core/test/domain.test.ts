@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { AuthorizationContext } from '@comlino/base'
 import {
+  ContactCodes,
   ContactService,
   normalize,
   normalizeContact,
+  PreferenceCodes,
   PreferenceService,
+  ProfileAdminService,
   type ContactEntity,
   type ContactModel,
   type ContactStore,
+  type PreferenceAdminRepository,
   type PreferenceEntity,
   type PreferenceModel,
   type PreferenceStore
@@ -102,6 +106,16 @@ describe('preference domain', () => {
     expect(store.rows.get('user-2')).toBeUndefined()
   })
 
+  it('rejects invalid locale/timezone with module status codes', async () => {
+    const service = new PreferenceService(new MemoryPreferenceStore())
+    await expect(service.update(context(), 'user-1', { locale: 'bad_locale' })).rejects.toMatchObject({
+      status: { code: PreferenceCodes.INVALID_LOCALE.code }
+    })
+    await expect(
+      service.update(context(), 'user-1', { timezone: 'Not/AZone' })
+    ).rejects.toMatchObject({ status: { code: PreferenceCodes.INVALID_TIMEZONE.code } })
+  })
+
   it('falls back when an input is blank or the wrong type', () => {
     expect(
       normalize(
@@ -112,10 +126,52 @@ describe('preference domain', () => {
   })
 })
 
+describe('admin preference read model', () => {
+  it('maps cross-tenant entities to a realm-neutral read model', async () => {
+    const entity = {
+      tenantId: 'tenant-1',
+      principalId: 'user-1',
+      displayName: 'Alice',
+      locale: 'zh-CN',
+      timezone: 'Asia/Shanghai',
+      updatedAt: new Date('2026-12-09T00:00:00.000Z')
+    } as PreferenceEntity
+    const repository = {
+      list: async () => ({ items: [entity], total: 1 }),
+      find: async () => entity
+    } as unknown as PreferenceAdminRepository
+    const service = new ProfileAdminService(repository)
+
+    const page = await service.list(context(), { page: 1, pageSize: 20 })
+    expect(page.total).toBe(1)
+    expect(page.items[0]).toMatchObject({
+      tenantId: 'tenant-1',
+      principalId: 'user-1',
+      displayName: 'Alice'
+    })
+    expect(page.items[0]?.updatedAt).toBeInstanceOf(Date)
+
+    await expect(service.get(context(), 'tenant-1', 'user-1')).resolves.toMatchObject({
+      displayName: 'Alice',
+      locale: 'zh-CN'
+    })
+  })
+})
+
 describe('contact domain', () => {
   it('starts empty for a principal with no contact row', async () => {
     const service = new ContactService(new MemoryContactStore())
     await expect(service.get(context(), 'user-1')).resolves.toEqual({ email: '', phone: '', website: '' })
+  })
+
+  it('rejects invalid email and website with module status codes', async () => {
+    const service = new ContactService(new MemoryContactStore())
+    await expect(service.update(context(), 'user-1', { email: 'bad' })).rejects.toMatchObject({
+      status: { code: ContactCodes.INVALID_EMAIL.code }
+    })
+    await expect(
+      service.update(context(), 'user-1', { website: 'ftp://example.com' })
+    ).rejects.toMatchObject({ status: { code: ContactCodes.INVALID_WEBSITE.code } })
   })
 
   it('allows clearing a field with an empty string', () => {

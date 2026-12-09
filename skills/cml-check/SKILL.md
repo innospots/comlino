@@ -27,17 +27,20 @@ If the scope is broad, split it by module and record a checklist per package.
 
 ### 1. Load the relevant standards
 
-Always read [standards](references/standards.md), [testing](references/testing.md) and the
-[review checklist](references/review-checklist.md). Then load the references used by the
-functional skill under review:
+Always read [standards](references/standards.md),
+[code standards](references/code-standards.md),
+[integration standards](references/integration-standards.md),
+[status code standards](references/status-codes.md),
+[testing](references/testing.md) and the [review checklist](references/review-checklist.md).
+Then load the references used by the functional skill under review:
 
-- API: [service](references/service.md), [console](references/console.md)
+- API: [service](references/service.md), [console](references/console.md), [integration standards](references/integration-standards.md)
 - auth/tenancy: [console](references/console.md), [service](references/service.md)
-- domain/data: [base](references/base.md), [core](references/core.md), [console](references/console.md)
-- web/pages: [web](references/web.md)
+- domain/data: [base](references/base.md), [core](references/core.md), [console](references/console.md), [code standards](references/code-standards.md)
+- web/pages: [web](references/web.md), [code standards](references/code-standards.md)
 - extensions: [extensions](references/extensions.md)
 - security: [core](references/core.md), [console](references/console.md)
-- app composition: [admin](references/admin.md), [portal](references/portal.md)
+- app composition: [admin](references/admin.md), [portal](references/portal.md), [integration standards](references/integration-standards.md)
 - scaffolding/CLI: [cli](references/cli.md)
 - indexes: [module reference index](references/README.md), [development guides](references/development.md)
 
@@ -150,6 +153,11 @@ without stating the trigger and consequence. If a finding is inferred, label it.
 
 Always check:
 
+- business code is feature-first; server layers are `<feature>/{domain,repository,service,endpoint}`;
+- one endpoint file registers one route; model/request/VO/mapper/constants are separate files;
+- core has no endpoint/client/pages; realm packages do not import each other;
+- client/page feature directories exist and `src/client/index.tsx` only aggregates;
+- comments explain invariants/why and are not stale;
 - access policy is explicit; `authenticated` has no resource/tenant authorization;
 - missing Pactor page `access` is private; explicit page `authenticated` does not exist;
 - references and tests are updated when a public behavior changes;

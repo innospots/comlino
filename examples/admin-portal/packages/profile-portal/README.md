@@ -6,6 +6,21 @@ Portal-only profile module:
 - pages: `example.profile.portal:preferences`, `example.profile.portal:contacts`
 - client components: `ProfileCard`, `ContactCard`
 
+The package is organized by business feature, and each feature owns its server
+endpoint layer, client bundle and page DSL:
+
+```text
+src/server/preference/{domain/{request,vo},endpoint,mapper}/
+src/server/contact/{domain/{request,vo},endpoint,mapper}/
+src/client/preference/{components,models,styles,messages}/
+src/client/contact/{components,models,styles,messages}/
+src/pages/preference/preferences.page.yaml
+src/pages/contact/contacts.page.yaml
+```
+
+Each `*.endpoint.ts` file registers exactly one route. `src/client/index.tsx`
+only aggregates feature exports; it contains no business component.
+
 It depends on `@example/profile-core` for entities and services. There is no
 admin endpoint or admin page in this package.
 

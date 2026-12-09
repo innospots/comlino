@@ -1,0 +1,5 @@
+{
+  "project.task.titleRequired": "Task title is required",
+  "project.task.detailRequired": "Task detail is required",
+  "project.task.invalidStatus": "Task status is invalid"
+}
