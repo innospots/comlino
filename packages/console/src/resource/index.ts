@@ -1,5 +1,5 @@
 /**
  * resource public subpath.
  */
-export * from './entity.js'
-export * from './service.js'
+export * from './domain/entity/resource.entity.js'
+export * from './service/resource.service.js'

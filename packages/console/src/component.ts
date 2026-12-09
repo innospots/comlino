@@ -11,39 +11,40 @@ import type { DatabaseService } from '@comlino/core/database'
 import type { SecurityService } from '@comlino/core/security'
 import type { StorageService } from '@comlino/core/storage'
 import { ApiRegistry } from '@comlino/service'
-import { AuditService } from './audit/service.js'
-import { DictionaryService } from './dictionary/service.js'
-import { FileService } from './file/service.js'
-import { IamService } from './iam/service.js'
-import { iamEntitiesFor } from './iam/entities.js'
-import { identityEntitiesFor } from './identity/entities.js'
-import { IdentityService } from './identity/service.js'
-import { NavigationService } from './navigation/service.js'
-import { OrganizationService } from './organization/service.js'
-import { ProjectService } from './project/service.js'
-import { ResourceService } from './resource/service.js'
-import { SettingsService } from './settings/service.js'
-import { TenantService, type TenantInitializer } from './tenant/service.js'
-import type { TenantType } from './tenant/entities.js'
-import { TenantProfileService } from './tenant/profile-service.js'
-import { createOwnerInitializer } from './tenant/initializer.js'
+import { AuditService } from './audit/service/audit.service.js'
+import { DictionaryService } from './dictionary/service/dictionary.service.js'
+import { FileService } from './file/service/file.service.js'
+import { IamService } from './iam/service/iam.service.js'
+import { iamEntitiesFor } from './iam/domain/entity/index.js'
+import { identityEntitiesFor } from './identity/domain/entity/index.js'
+import { IdentityService } from './identity/service/identity.service.js'
+import { NavigationService } from './navigation/service/navigation.service.js'
+import { OrganizationService } from './organization/service/organization.service.js'
+import { OrganizationRepository } from './organization/repository/organization.repository.js'
+import { ProjectService } from './project/service/project.service.js'
+import { ProjectRepository } from './project/repository/project.repository.js'
+import { ResourceService } from './resource/service/resource.service.js'
+import { SettingsService } from './settings/service/settings.service.js'
+import { TenantService, type TenantInitializer } from './tenant/service/tenant.service.js'
+import type { TenantType } from './tenant/domain/entity/index.js'
+import { TenantProfileService } from './tenant/service/tenant-profile.service.js'
+import { createOwnerInitializer } from './tenant/service/tenant.initializer.js'
 import { resolveConsoleCapabilities, type ConsoleCapabilities } from './capabilities.js'
-import { WorkspaceService } from './workspace/service.js'
-import {
-  registerAuditEndpoints,
-  registerDictionaryEndpoints,
-  registerFileEndpoints,
-  registerIamEndpoints,
-  registerIdentityEndpoints,
-  registerNavigationEndpoints,
-  registerOrganizationEndpoints,
-  registerProjectEndpoints,
-  registerResourceEndpoint,
-  registerSettingsEndpoints,
-  registerTenantEndpoints,
-  registerTenantProfileEndpoints,
-  registerWorkspaceEndpoints
-} from './endpoints.js'
+import { WorkspaceService } from './workspace/service/workspace.service.js'
+import { WorkspaceRepository } from './workspace/repository/workspace.repository.js'
+import { registerAuditEndpoints } from './audit/endpoint/register-audit-endpoints.js'
+import { registerDictionaryEndpoints } from './dictionary/endpoint/register-dictionary-endpoints.js'
+import { registerFileEndpoints } from './file/endpoint/register-file-endpoints.js'
+import { registerIamEndpoints } from './iam/endpoint/register-iam-endpoints.js'
+import { registerIdentityEndpoints } from './identity/endpoint/register-identity-endpoints.js'
+import { registerNavigationEndpoints } from './navigation/endpoint/register-navigation-endpoints.js'
+import { registerOrganizationEndpoints } from './organization/endpoint/register-organization-endpoints.js'
+import { registerProjectEndpoints } from './project/endpoint/register-project-endpoints.js'
+import { registerResourceEndpoints } from './resource/endpoint/register-resource-endpoints.js'
+import { registerSettingsEndpoints } from './settings/endpoint/register-settings-endpoints.js'
+import { registerTenantEndpoints } from './tenant/endpoint/register-tenant-endpoints.js'
+import { registerTenantProfileEndpoints } from './tenant/endpoint/register-tenant-profile-endpoints.js'
+import { registerWorkspaceEndpoints } from './workspace/endpoint/register-workspace-endpoints.js'
 
 declare module 'cordis' {
   interface Context {
@@ -80,7 +81,12 @@ const organizationComponent: ComlinoComponentDefinition = {
   provides: ['organizations'],
   inject: ['database', 'api'],
   apply(ctx) {
-    const organizations = new OrganizationService({ db: getDb(ctx) })
+    const organizations = new OrganizationService(new OrganizationRepository(getDb(ctx)), {
+      // Membership is validated by the tenant service, which also rejects a
+      // disabled tenant; passing both ids keeps the check explicit.
+      isActiveTenantMember: async (userId, tenantId) =>
+        (await (ctx.get('tenants') as TenantService).findActiveMembership(userId, tenantId)) !== undefined
+    })
     registerOrganizationEndpoints(getApi(ctx), organizations)
     return ctx.provide('organizations', organizations)
   }
@@ -91,7 +97,7 @@ const workspaceComponent: ComlinoComponentDefinition = {
   provides: ['workspaces'],
   inject: ['database', 'api'],
   apply(ctx) {
-    const workspaces = new WorkspaceService({ db: getDb(ctx) })
+    const workspaces = new WorkspaceService(new WorkspaceRepository(getDb(ctx)))
     registerWorkspaceEndpoints(getApi(ctx), workspaces)
     return ctx.provide('workspaces', workspaces)
   }
@@ -102,7 +108,7 @@ const projectComponent: ComlinoComponentDefinition = {
   provides: ['projects'],
   inject: ['database', 'api'],
   apply(ctx) {
-    const projects = new ProjectService({ db: getDb(ctx) })
+    const projects = new ProjectService(new ProjectRepository(getDb(ctx)))
     registerProjectEndpoints(getApi(ctx), projects)
     return ctx.provide('projects', projects)
   }
@@ -157,7 +163,8 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
           onAuthorizationChanged: () => (ctx.get('iam') as IamService | undefined)?.invalidate()
         })
         registerTenantEndpoints(getApi(ctx), tenants, ctx.get('security') as SecurityService, {
-          allowCreate: options.realm === 'portal' && capabilities.tenantMode === 'multi'
+          allowCreate: options.realm === 'portal' && capabilities.tenantMode === 'multi',
+          listAllForOperator: options.realm === 'admin'
         })
         return ctx.provide('tenants', tenants)
       }
@@ -182,7 +189,7 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
     {
       id: 'console.identity',
       provides: ['identity'],
-      inject: ['database', 'security', 'audit', 'tenants', 'api', ...(capabilities.tenantProfile ? ['tenantProfiles'] : [])],
+      inject: ['database', 'security', 'audit', 'tenants', 'iam', 'api', ...(capabilities.tenantProfile ? ['tenantProfiles'] : [])],
       apply(ctx) {
         const audit = ctx.get('audit') as AuditService
         const security = ctx.get('security') as SecurityService
@@ -233,7 +240,12 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
           },
           getDb(ctx)
         )
-        registerIdentityEndpoints(getApi(ctx), identity)
+        registerIdentityEndpoints(getApi(ctx), identity, {
+          // `/api/auth/me` reports the caller's effective resources from the same
+          // authorization engine every request uses, so a client never has to
+          // guess its grants from menu visibility.
+          iam: ctx.get('iam') as IamService
+        })
         return ctx.provide('identity', identity)
       }
     },
@@ -250,7 +262,7 @@ export function createConsoleComponents(options: ConsoleComponentOptions): Comli
           onSynced: () => (ctx.get('iam') as IamService).invalidate()
         })
         await resources.sync()
-        registerResourceEndpoint(getApi(ctx), resources)
+        registerResourceEndpoints(getApi(ctx), resources)
         return ctx.provide('resources', resources)
       }
     },

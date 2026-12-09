@@ -1,5 +1,5 @@
 /**
  * settings public subpath.
  */
-export * from './entity.js'
-export * from './service.js'
+export * from './domain/entity/settings.entity.js'
+export * from './service/settings.service.js'

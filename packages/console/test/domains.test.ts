@@ -7,12 +7,15 @@ import {
   DictionaryService,
   IamService,
   NavigationService,
+  OrganizationRepository,
   OrganizationService,
+  ProjectRepository,
   ProjectService,
   ResourceService,
   SettingsService,
   TenantProfileService,
   TenantService,
+  WorkspaceRepository,
   WorkspaceService,
   consoleEntities,
   createOwnerInitializer,
@@ -109,6 +112,15 @@ afterAll(async () => {
 })
 
 function context(tenantId = 't1', principalId = 'u1'): AuthorizationContext {
+  return contextWithResource('console.home:read', tenantId, principalId)
+}
+
+/** Branded context for a specific resource; repositories reject a mismatch. */
+function contextWithResource(
+  resource: string,
+  tenantId = 't1',
+  principalId = 'u1'
+): AuthorizationContext {
   return {
     applicationId: 'app',
     realm: 'portal',
@@ -118,7 +130,7 @@ function context(tenantId = 't1', principalId = 'u1'): AuthorizationContext {
     scope: { type: 'tenant', tenantId },
     locale: 'en-US',
     timezone: 'UTC',
-    resource: 'console.home:read',
+    resource,
     policyVersion: '1',
     rowPredicate: { op: 'and', children: [] },
     fields: {},
@@ -130,25 +142,56 @@ describe('console domain services', () => {
   it('builds an organization tree and scope relationships', async () => {
     const tenants = new TenantService({ applicationId: 'app', db })
     const tenant = await tenants.create({ name: 'Org Tenant', code: 'org-tenant', ownerUserId: 'u1' })
-    const organizations = new OrganizationService({ db })
-    const root = await organizations.create({ tenantId: tenant.id, code: 'root', name: 'Root' })
-    const child = await organizations.create({ tenantId: tenant.id, code: 'child', name: 'Child', parentId: root.id })
-    const tree = await organizations.tree(tenant.id)
+    const organizations = new OrganizationService(new OrganizationRepository(db), {
+      isActiveTenantMember: async (userId, tenantId) =>
+        (await tenants.findActiveMembership(userId, tenantId)) !== undefined
+    })
+    const listContext = contextWithResource('organization.organization:list', tenant.id)
+    const createContext = contextWithResource('organization.organization:create', tenant.id)
+    const memberContext = contextWithResource('organization.member:add', tenant.id)
+
+    const root = await organizations.create(createContext, { code: 'root', name: 'Root' })
+    const child = await organizations.create(createContext, {
+      code: 'child',
+      name: 'Child',
+      parentId: root.id
+    })
+    await expect(
+      organizations.create(createContext, { code: 'child', name: 'Duplicate', parentId: root.id })
+    ).rejects.toThrow(/CONFLICT/)
+
+    const tree = await organizations.tree(listContext)
     expect(tree).toHaveLength(1)
     expect(tree[0]?.children[0]?.value.id).toBe(child.id)
-    await organizations.addMember({ tenantId: tenant.id, organizationId: root.id, userId: 'u1' })
-    expect(await organizations.members(tenant.id, root.id)).toEqual([{ userId: 'u1', status: 'ACTIVE' }])
+
+    await organizations.addMember(memberContext, { organizationId: root.id, userId: 'u1' })
+    expect(await organizations.members(listContext, root.id)).toEqual([
+      { userId: 'u1', status: 'ACTIVE' }
+    ])
+
+    // A user outside the tenant cannot be added.
+    await expect(
+      organizations.addMember(memberContext, { organizationId: root.id, userId: 'stranger' })
+    ).rejects.toThrow(/NOT_FOUND/)
   })
 
   it('keeps workspace and project codes unique within their parent scope', async () => {
-    const workspaces = new WorkspaceService({ db })
-    const workspace = await workspaces.create({ tenantId: 't1', code: 'w1', name: 'Workspace 1' })
-    await expect(workspaces.create({ tenantId: 't1', code: 'w1', name: 'Duplicate' })).rejects.toThrow(/CONFLICT/)
-    const projects = new ProjectService({ db })
-    await projects.create({ tenantId: 't1', workspaceId: workspace.id, code: 'p1', name: 'Project' })
-    await expect(
-      projects.create({ tenantId: 't1', workspaceId: workspace.id, code: 'p1', name: 'Duplicate' })
-    ).rejects.toThrow(/CONFLICT/)
+    const workspaces = new WorkspaceService(new WorkspaceRepository(db))
+    const listContext = contextWithResource('workspace.workspace:list')
+    const createContext = contextWithResource('workspace.workspace:create')
+    const workspace = await workspaces.create(createContext, { code: 'w1', name: 'Workspace 1' })
+    await expect(workspaces.create(createContext, { code: 'w1', name: 'Duplicate' })).rejects.toThrow(/CONFLICT/)
+    expect((await workspaces.list(listContext)).map((row) => row.code)).toContain('w1')
+    const projects = new ProjectService(new ProjectRepository(db))
+    const projectContext = {
+      ...createContext,
+      resource: 'project.project:create',
+      scope: { type: 'workspace' as const, tenantId: 't1', workspaceId: workspace.id }
+    } as AuthorizationContext
+    const projectListContext = { ...projectContext, resource: 'project.project:list' }
+    await projects.create(projectContext, { code: 'p1', name: 'Project' })
+    await expect(projects.create(projectContext, { code: 'p1', name: 'Duplicate' })).rejects.toThrow(/CONFLICT/)
+    expect((await projects.list(projectListContext)).map((row) => row.code)).toContain('p1')
   })
 
   it('stores a generic tenant profile for any tenant type', async () => {

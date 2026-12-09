@@ -1,0 +1,41 @@
+/**
+ * Identity persistence entities.
+ *
+ * Separate Admin and Portal user/credential/session/API-key tables keep realms
+ * isolated while sharing the same service logic.
+ */
+
+import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
+import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
+
+@Entity({ abstract: true })
+/** Shared session columns. */
+export abstract class SessionBase extends BaseEntity {
+  @Property({ type: 'string', length: 32 })
+  @Index()
+  userId!: string
+
+  @Property({ type: 'string', length: 128 })
+  sessionHash!: string
+
+  @Property({ type: 'datetime' })
+  issuedAt: Date = new Date()
+
+  @Property({ type: 'datetime' })
+  expiresAt!: Date
+
+  @Property({ type: 'datetime', nullable: true })
+  revokedAt?: Date
+
+  @Property({ type: 'integer' })
+  authVersion = 1
+
+  @Property({ type: 'string', length: 128, nullable: true })
+  csrfHash?: string
+
+  @Property({ type: 'string', length: 64, nullable: true })
+  ip?: string
+
+  @Property({ type: 'string', length: 256, nullable: true })
+  userAgent?: string
+}

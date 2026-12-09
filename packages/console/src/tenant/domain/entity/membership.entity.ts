@@ -1,0 +1,36 @@
+/**
+ * Tenant, membership and invitation persistence entities.
+ */
+
+import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
+import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
+import { createEntityId } from '@comlino/core/id'
+
+@Entity({ tableName: 'ptl_membership' })
+@Unique({ properties: ['tenantId', 'userId'] })
+/** User membership in a tenant. */
+export class MembershipEntity extends BaseEntity {
+  @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
+  membershipId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
+
+  static override idPrefix(): string {
+    return 'mbr'
+  }
+
+  @Property({ type: 'string', length: 32 })
+  @Index()
+  tenantId!: string
+
+  @Property({ type: 'string', length: 32 })
+  @Index()
+  userId!: string
+
+  @Property({ type: 'string', length: 16 })
+  status: 'ACTIVE' | 'REMOVED' | 'INVITED' = 'ACTIVE'
+
+  @Property({ type: 'datetime' })
+  joinedAt: Date = new Date()
+
+  @Property({ type: 'string', length: 32, nullable: true })
+  invitedBy?: string
+}

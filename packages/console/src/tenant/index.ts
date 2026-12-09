@@ -1,6 +1,6 @@
 /**
  * tenant public subpath.
  */
-export * from './entities.js'
-export * from './service.js'
-export * from './profile-service.js'
+export * from './domain/entity/index.js'
+export * from './service/tenant.service.js'
+export * from './service/tenant-profile.service.js'

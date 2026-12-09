@@ -51,6 +51,8 @@ export const CONSOLE_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'
   { code: 'tenant.membership:list', labelKey: 'console.resource.membership.list', scope: 'tenant', targets: ['admin', 'portal'] },
   { code: 'tenant.membership:invite', labelKey: 'console.resource.membership.invite', scope: 'tenant', targets: ['portal'] },
   { code: 'tenant.membership:remove', labelKey: 'console.resource.membership.remove', scope: 'tenant', targets: ['portal'] },
+  // Org-unit tree inside a tenant. Tenant-scoped data like workspace/project —
+  // granted at tenant scope, never a separate authorization scope level.
   { code: 'organization.organization:list', labelKey: 'console.resource.organization.list', scope: 'tenant', targets: ['admin', 'portal'] },
   { code: 'organization.organization:create', labelKey: 'console.resource.organization.create', scope: 'tenant', targets: ['admin', 'portal'] },
   { code: 'organization.member:add', labelKey: 'console.resource.organization.member.add', scope: 'tenant', targets: ['admin', 'portal'] },
