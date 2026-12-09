@@ -30,6 +30,8 @@ body:
             variant: h3
             text: 角色与权限
         - type: Button
+          # Guarded by the API contract: the page resource alone (`iam.role:list`)
+          # only proves the caller may read roles, not create them.
           access:
             requests:
               - { method: POST, url: /api/iam/roles }

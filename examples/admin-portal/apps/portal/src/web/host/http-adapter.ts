@@ -14,8 +14,12 @@
  *    `{ success, code, data, requestId }` where `code` is a **string** (`"OK"`),
  *    so the default hook would throw on every successful call. This adapter
  *    encodes Comlino's contract instead.
+ *
+ * 3. **CSRF.** A cookie-authenticated unsafe request must echo the
+ *    `comlino_csrf` cookie in `x-comlino-csrf`, otherwise the server refuses it.
  */
 import type { PactorHttpHooks } from '@pactor-app/app'
+import { withCsrfHeader } from '@comlino/ui-modules'
 
 interface ComlinoEnvelope {
   success?: unknown
@@ -59,7 +63,8 @@ export function createComlinoHttpAdapter(): PactorHttpHooks {
     request(config) {
       const headers: Record<string, string> = { ...(config.headers as Record<string, string>) }
       if (currentTenant !== undefined) headers[TENANT_HEADER] = currentTenant
-      return { ...config, headers }
+      // `withCsrfHeader` reads the cookie per call: the token rotates on login.
+      return withCsrfHeader({ ...config, headers })
     },
     response(data) {
       if (!isComlinoEnvelope(data)) return data

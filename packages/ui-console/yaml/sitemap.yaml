@@ -3,6 +3,10 @@ pages:
     path: /iam
     title: 角色与权限
     resource: iam.role:list
+  - id: comlino.console.iam-grants
+    path: /iam/grants
+    title: 角色授权
+    resource: iam.role:list
   - id: comlino.console.tenants
     path: /tenants
     title: 租户

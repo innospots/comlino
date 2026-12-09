@@ -40,6 +40,11 @@ menus:
         pageId: comlino.console.iam
         title: 角色与权限
         icon: shield
+      - id: console-iam-grants
+        type: page
+        pageId: comlino.console.iam-grants
+        title: 角色授权
+        icon: key
       - id: console-tenants
         type: page
         pageId: comlino.console.tenants

@@ -1,0 +1,152 @@
+# 角色资源授权（资源授权表）
+#
+# 闭环：选择角色 → 读取该角色已授予的资源 → 勾选后整体替换。
+#
+# 授权存在 `iam_grant`（roleId + resourceKey + effect），保存语义是「整体替换」
+# 而不是增量勾选，因此接口是 `PUT /api/iam/roles/:id/grants`。页面先读后写，
+# 用户看到的勾选态就是下一次写入的完整集合。
+#
+# 页面本身由 `iam.role:list` 打开；读取授权需要 `iam.role:read`，写入需要
+# `iam.role:grant`。按钮用 `access.requests` 声明请求，服务端按接口的资源裁剪：
+# 只有列表权限的角色看不到保存按钮，且直接调用接口同样 403。
+#
+# 选项与已选值都由服务端投影成 `{ label, value }` / `string[]`：DSL 表达式语言
+# 没有 `.map`，投影属于接口契约，不写在页面里。
+dsl: '1.0'
+page:
+  id: comlino.console.iam-grants
+  title: 角色授权
+access:
+  type: resource
+  resource: iam.role:list
+
+state:
+  roleId: ''
+  selected: []
+
+dataSources:
+  roleOptions:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/iam/roles/options
+  resourceOptions:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/iam/resources/options
+
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 企业设置
+          - label: 角色授权
+    - type: Typography
+      props:
+        variant: h3
+        text: 角色授权
+    - type: Typography
+      props:
+        variant: muted
+        text: 勾选该角色可用的资源。保存后立即生效；页面、菜单、按钮与接口都按同一份资源判定。
+
+    - type: Card
+      children:
+        - type: Field
+          props:
+            label: 角色
+          children:
+            - type: Select
+              props:
+                name: roleId
+                placeholder: 选择要配置的角色
+                showSearch: true
+                options: ${data.roleOptions}
+                value: ${state.roleId}
+              events:
+                onChange:
+                  # 切换角色先清空已选，再按新角色读取授权，避免把上一个角色的
+                  # 勾选态写进这个角色。
+                  - action: setState
+                    params:
+                      roleId: ${event}
+                      selected: []
+                  - id: loadGrants
+                    action: request
+                    params:
+                      method: GET
+                      url: /api/iam/roles/${event}/grants/keys
+                  - action: if
+                    params:
+                      condition: ${actions.loadGrants != null && actions.loadGrants.ok != false}
+                      then:
+                        - action: setState
+                          params:
+                            selected: ${actions.loadGrants}
+
+    - type: Card
+      props:
+        title: 资源
+      children:
+        - type: Typography
+          props:
+            variant: muted
+            text: 未选择角色时请先在上方选择一个角色。
+        - type: Field
+          props:
+            label: 已授予资源
+          children:
+            - type: MultiSelect
+              props:
+                name: resources
+                placeholder: 选择资源
+                options: ${data.resourceOptions}
+                value: ${state.selected}
+              events:
+                onChange:
+                  - action: setState
+                    params:
+                      selected: ${event}
+        - type: Flex
+          props:
+            justify: end
+            gap: small
+            className: mt-4
+          children:
+            - type: Button
+              # 写授权需要的资源来自接口契约（PUT .../grants/keys → iam.role:grant），
+              # 与页面资源 `iam.role:list` 无关，因此这里显式声明。
+              access:
+                requests:
+                  - method: PUT
+                    url: /api/iam/roles/${state.roleId}/grants/keys
+              props:
+                text: 保存授权
+                variant: primary
+              events:
+                onClick:
+                  - id: saveGrants
+                    action: request
+                    params:
+                      method: PUT
+                      url: /api/iam/roles/${state.roleId}/grants/keys
+                      body:
+                        resourceKeys: ${state.selected}
+                  - action: if
+                    params:
+                      condition: ${actions.saveGrants != null && actions.saveGrants.ok == false}
+                      then:
+                        - action: message
+                          params:
+                            messageType: error
+                            text: 保存失败，请确认当前账号拥有角色授权权限。
+                      else:
+                        - action: message
+                          params:
+                            messageType: success
+                            text: 授权已保存
