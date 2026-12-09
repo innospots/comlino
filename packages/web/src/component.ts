@@ -157,6 +157,7 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
       const pageResources = options.pageResources ?? new Map(
         (snapshot?.pages ?? []).map((page) => [page.id, page.resource])
       )
+      const api = ctx.get('api') as ApiRegistry
       const permissions = {
         effectiveResourceCodes: async (principal: Principal, scope: Scope) => {
           const service = ctx.get('iam') as
@@ -171,10 +172,12 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
         loader,
         pageResources,
         permissions,
+        // Page buttons and data sources resolve back to the resource their API
+        // route declares; the registry is the single source of that contract.
+        routeAccess: api,
         ...(config.config.web?.defaultLayout !== undefined ? { defaultLayout: config.config.web.defaultLayout } : {}),
         ...(config.config.web?.loginPath !== undefined ? { loginPath: config.config.web.loginPath } : {})
       })
-      const api = ctx.get('api') as ApiRegistry
       // Pactor-native runtime endpoints. These are the defaults that
       // `@pactor-app/app`'s SitemapApp calls, so the client needs no mapping.
       api.register({
@@ -200,7 +203,8 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
         path: '/api/fragments/:id',
         access: { type: 'public' },
         responseMode: 'native',
-        handler: async (request: RouteRequest) => host.fragment((request.params as { id: string }).id)
+        handler: async (request: RouteRequest) =>
+          host.fragmentResource((request.params as { id: string }).id, request.context)
       })
       const dispose = ctx.provide('web', host)
       return () => dispose()

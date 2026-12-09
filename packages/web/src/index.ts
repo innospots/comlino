@@ -8,5 +8,6 @@
 export * from './pactor/loader.js'
 export * from './pactor/module-pack.js'
 export * from './host/service.js'
+export * from './host/page-filter.js'
 export * from './component.js'
 export * from './vite/index.js'

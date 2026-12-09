@@ -16,6 +16,14 @@ export interface Principal {
   readonly realm?: Realm
   /** Service identity purpose for background tasks. */
   readonly purpose?: string
+  /**
+   * Maximum scope this credential may be authorized in, in `scopeKey` form.
+   *
+   * Carried by the token's issuance context, not chosen by the client: the
+   * request scope is clamped to it before authorization. A Portal token issued
+   * for `platform` therefore cannot be authorized at `system`.
+   */
+  readonly scopeKey?: string
 }
 
 export const ANONYMOUS_PRINCIPAL: Principal = Object.freeze({ id: 'anonymous', kind: 'anonymous' })

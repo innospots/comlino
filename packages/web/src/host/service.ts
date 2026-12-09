@@ -14,12 +14,24 @@ import {
   type Principal,
   type RequestContext
 } from '@comlino/base'
+import type { AccessPolicy } from '@comlino/service'
 import { PactorResourceLoader, type MenuEntry, type PactorPage, type SitemapEntry } from '../pactor/loader.js'
+import { filterPage } from './page-filter.js'
 
 /** Optional permission provider; returns resource codes for the current principal/scope. */
 export interface PermissionPort {
   /** Return effective resource codes for the current principal and scope. */
   effectiveResourceCodes(principal: Principal, scope: RequestContext['scope']): Promise<ReadonlySet<string>>
+}
+
+/**
+ * Resolve the access policy declared for one API request.
+ *
+ * Backed by the `ApiRegistry` in the running application so a page button or a
+ * page data source is gated by exactly the resource its endpoint enforces.
+ */
+export interface RouteAccessPort {
+  accessOf(method: string, path: string): AccessPolicy | undefined
 }
 
 /** One Pactor page entry in the aggregated sitemap (DSL loaded separately). */
@@ -129,6 +141,13 @@ export interface WebHostOptions {
   pageResources?: ReadonlyMap<string, string>
   /** Optional IAM permission provider; missing means no resources. */
   permissions?: PermissionPort
+  /**
+   * Optional route lookup used to gate page buttons/actions and data sources.
+   *
+   * Missing means any page node that declares `access.requests` is filtered as
+   * denied: an unresolved request must never render as an unguarded button.
+   */
+  routeAccess?: RouteAccessPort
   /** Default layout name; defaults to the first declared layout. */
   defaultLayout?: string
   /** Client login route for anonymous redirects; defaults to `/login`. */
@@ -165,16 +184,26 @@ export class WebHostService {
     // declaration, and the contribution-supplied page resource mapping. A page
     // the caller cannot open must not appear in the sitemap at all, otherwise
     // the client renders a menu entry that fails on navigation.
+    //
+    // Every declared resource must be held: the sitemap can narrow a page's
+    // access but never widen it, so a page declared `resource` cannot be exposed
+    // by dropping the menu-level resource.
+    const required = (id: string, declared?: string): string[] => {
+      const page = this.options.loader.page(id)
+      const codes = new Set<string>()
+      if (page?.access?.type === 'resource') codes.add(page.access.resource)
+      const contributed = this.options.pageResources?.get(id)
+      if (contributed !== undefined) codes.add(contributed)
+      if (declared !== undefined) codes.add(declared)
+      return [...codes]
+    }
     const visible = (id: string, declared?: string): boolean => {
       const page = this.options.loader.page(id)
       if (!page) return false
-      const resource =
-        page.access?.type === 'resource'
-          ? page.access.resource
-          : this.options.pageResources?.get(id) ?? declared
-      if (resource !== undefined) {
+      const codes = required(id, declared)
+      if (codes.length > 0) {
         if (anonymous) return false
-        return permissions.has(resource)
+        return codes.every((code) => permissions.has(code))
       }
       return page.access?.type === 'public' || !anonymous
     }
@@ -233,19 +262,29 @@ export class WebHostService {
     }
   }
 
-  /** Load one page and enforce page-level access independently of menus. */
+
+  /**
+   * Load one page and enforce page-level access independently of menus.
+   *
+   * Page-level access is the union of the page's own `access` declaration and
+   * the contribution-supplied {@link WebHostOptions.pageResources} mapping: the
+   * mapping may only add a requirement, never relax the declaration.
+   */
   async page(id: string, context: RequestContext): Promise<PactorPage> {
     const page = this.options.loader.page(id)
     if (!page) throw new NotFoundError()
-    const resource = page.access?.type === 'resource'
-      ? page.access.resource
-      : this.options.pageResources?.get(id)
-    if (resource) {
+    const required = new Set<string>()
+    if (page.access?.type === 'resource') required.add(page.access.resource)
+    const contributed = this.options.pageResources?.get(id)
+    if (contributed !== undefined) required.add(contributed)
+    if (required.size > 0) {
       // Distinguish "not signed in" (401) from "signed in without the grant"
       // (403) so the client can redirect to login instead of showing 403.
       if (context.principal.kind === 'anonymous') throw new AuthenticationError()
       const permissions = await this.permissions(context)
-      if (!permissions.has(resource)) throw new AuthorizationError()
+      for (const resource of required) {
+        if (!permissions.has(resource)) throw new AuthorizationError()
+      }
     } else if (page.access?.type !== 'public' && context.principal.kind === 'anonymous') {
       // Pages without an explicit public declaration are private by default.
       throw new AuthenticationError()
@@ -255,10 +294,6 @@ export class WebHostService {
 
   /**
    * Load one page as a `PageResource` envelope after the same authorization as
-   * {@link page}. The Pactor client loader reads the DSL from `schema`.
-   */
-  /**
-   * Load one page as a `PageResource` envelope after the same authorization as
    * {@link page}.
    *
    * `access` is Comlino's server-side authorization declaration, consumed here
@@ -266,31 +301,77 @@ export class WebHostService {
    * because the client validates the DSL strictly and would reject the whole
    * page with "must NOT have additional properties". Authorization already
    * happened above, so the client never needs it.
+   *
+   * The DSL is then narrowed for this caller: buttons/actions whose required
+   * resource is missing are removed (or disabled), and a field whitelist trims
+   * table columns and form fields. Menu visibility is not authorization, and
+   * neither is button visibility: every business API still authorizes.
    */
   async pageResource(id: string, context: RequestContext): Promise<PageResource> {
     const page = await this.page(id, context)
     const { access: _access, ...dsl } = page
+    const permissions = await this.permissions(context)
+    const { page: filtered } = filterPage(dsl as Record<string, unknown>, {
+      permissions,
+      routeAccess: (method, path) => this.options.routeAccess?.accessOf(method, path)
+    })
     return {
       id,
       resourceType: 'page',
       version: 1,
       dslVersion: page.dsl,
-      schema: dsl as PageResource['schema']
+      schema: filtered as PageResource['schema']
     }
   }
 
-  /** Load one fragment as a `FragmentResource` envelope; unknown ids are 404. */
-  fragment(id: string): FragmentResource {
+  /**
+   * Load one fragment as a `FragmentResource` envelope; unknown ids are 404.
+   *
+   * Fragments carry no access declaration of their own, so they inherit the
+   * caller's identity requirement: an anonymous caller only reaches a fragment
+   * that a public page already resolved server-side. Signed-in callers are
+   * filtered with the same node rules as pages, so a fragment cannot smuggle a
+   * button the page would have hidden.
+   */
+  async fragmentResource(id: string, context: RequestContext): Promise<FragmentResource> {
     const fragment = this.options.loader.fragment(id)
     if (fragment === undefined) throw new NotFoundError()
+    if (context.principal.kind === 'anonymous') {
+      const publicOnly = this.publicFragments()
+      if (!publicOnly.has(id)) throw new AuthenticationError()
+    }
+    const permissions = await this.permissions(context)
+    const { page: filteredFragment } = filterPage(fragment as Record<string, unknown>, {
+      permissions,
+      routeAccess: (method, path) => this.options.routeAccess?.accessOf(method, path)
+    })
     const dsl = fragment as { dsl?: unknown }
     return {
       id,
       resourceType: 'fragment',
       version: 1,
       dslVersion: typeof dsl?.dsl === 'string' ? dsl.dsl : '1.0',
-      schema: fragment
+      schema: filteredFragment
     }
+  }
+
+  /** Fragments referenced by at least one page that anonymous callers may open. */
+  private publicFragments(): ReadonlySet<string> {
+    const ids = new Set<string>()
+    for (const page of this.options.loader.listPages()) {
+      if (page.access?.type !== 'public') continue
+      const visit = (node: unknown): void => {
+        if (!node || typeof node !== 'object') return
+        const record = node as { type?: unknown; props?: unknown; children?: unknown }
+        const props = record.props as { id?: unknown } | undefined
+        if ((record.type === 'Fragment' || record.type === 'FragmentRef') && typeof props?.id === 'string') {
+          ids.add(props.id)
+        }
+        if (Array.isArray(record.children)) for (const child of record.children) visit(child)
+      }
+      visit(page.body)
+    }
+    return ids
   }
 
   /** Filter sitemap entries by resource permission. */
@@ -333,3 +414,4 @@ export class WebHostService {
       .map((module) => ({ prefix: module.assetPath, root: module.assetsRoot }))
   }
 }
+

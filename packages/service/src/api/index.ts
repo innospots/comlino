@@ -166,6 +166,35 @@ export class ApiRegistry {
     return undefined
   }
 
+  /**
+   * Access policy declared for a concrete request.
+   *
+   * Pages declare which requests their buttons/actions fire; the host resolves
+   * each one back to the API contract so a button is gated by exactly the
+   * resource its endpoint requires.
+   *
+   * A declared URL may embed DSL expressions (`/api/x/${row.id}/disable`), so
+   * expression segments act as wildcards on either side. An unknown route
+   * returns `undefined` and the caller must fail closed.
+   */
+  accessOf(method: string, path: string): AccessPolicy | undefined {
+    const normalizedMethod = method.toUpperCase()
+    // Callers pass the URL a page declared, so strip origin/query/hash first and
+    // treat a DSL expression segment as a wildcard parameter.
+    const bare = path.replace(/^[a-z]+:\/\/[^/]+/i, '').split(/[?#]/)[0] || '/'
+    const template = normalizePath(bare.replace(/\$\{[^}]*\}/g, ':expression'))
+    const parts = template.split('/')
+    for (const route of this.routes.values()) {
+      if (route.method !== normalizedMethod) continue
+      const pattern = route.path.split('/')
+      if (pattern.length !== parts.length) continue
+      if (pattern.every((expected, index) => segmentMatches(expected, parts[index]!))) {
+        return route.access
+      }
+    }
+    return undefined
+  }
+
   /** Freeze the registry before listen; later registrations fail. */
   freeze(): void {
     this.assertOpen()
@@ -209,6 +238,19 @@ export class ApiRegistry {
   private assertOpen(): void {
     if (this.frozen) throw new Error('API registry is frozen; routes cannot be added after startup')
   }
+}
+
+/**
+ * Compare one path segment. `:param` on either side matches any non-empty
+ * value; a DSL expression was already rewritten to `:expression`. The leading
+ * empty segment of an absolute path matches itself.
+ */
+function segmentMatches(expected: string, actual: string): boolean {
+  if (expected === actual) return true
+  if (!actual) return false
+  if (expected.startsWith(':')) return true
+  if (actual.startsWith(':')) return true
+  return false
 }
 
 /** Match `/api/x/:id` against `/api/x/42`. */

@@ -43,6 +43,46 @@ export function scopeKey(scope: Scope): string {
   }
 }
 
+/**
+ * Parse the compact form produced by {@link scopeKey}.
+ *
+ * Used to read a scope bound to a credential: that value narrows what a holder
+ * may select, so it must round-trip exactly and reject anything malformed rather
+ * than degrade to a permissive default.
+ */
+export function parseScopeKey(value: string): Scope {
+  const parts = value.split(':')
+  const type = parts[0]
+  const ids = parts.slice(1)
+  const expect = (count: number): void => {
+    if (ids.length !== count) {
+      throw new ScopeError(ScopeCodes.INVALID_SCOPE, { reason: `invalid scope key ${value}` })
+    }
+  }
+  switch (type) {
+    case 'system':
+      expect(0)
+      return { type: 'system' }
+    case 'platform':
+      expect(0)
+      return { type: 'platform' }
+    case 'tenant':
+      expect(1)
+      return parseScope({ type: 'tenant', tenantId: ids[0] })
+    case 'organization':
+      expect(2)
+      return parseScope({ type: 'organization', tenantId: ids[0], organizationId: ids[1] })
+    case 'workspace':
+      expect(2)
+      return parseScope({ type: 'workspace', tenantId: ids[0], workspaceId: ids[1] })
+    case 'project':
+      expect(3)
+      return parseScope({ type: 'project', tenantId: ids[0], workspaceId: ids[1], projectId: ids[2] })
+    default:
+      throw new ScopeError(ScopeCodes.INVALID_SCOPE, { reason: `unknown scope key ${value}` })
+  }
+}
+
 export function tenantIdOf(scope: Scope): string | undefined {
   return 'tenantId' in scope ? scope.tenantId : undefined
 }

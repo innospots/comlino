@@ -248,6 +248,91 @@ describe('http adapter', () => {
     await server.close()
   })
 
+  it('denies a scope the realm does not serve', async () => {
+    // `defaultScopePolicy('portal')` clamps the *selected* scope: a portal token
+    // cannot ask to be authorized in `system`, which is what would widen the set
+    // of role bindings consulted.
+    const { api, server } = await setup()
+    api.register({
+      id: 'test.scoped',
+      method: 'GET',
+      path: '/api/test/scoped',
+      access: { type: 'resource', resource: 'test.customer:list', scope: 'tenant' },
+      handler: () => 'ok'
+    })
+    const escalated = await server.inject({
+      method: 'GET',
+      url: '/api/test/scoped',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-scope': 'system' }
+    })
+    expect(escalated.statusCode).toBe(403)
+    expect(escalated.json().code).toBe('SCOPE.ACCESS_DENIED')
+    const tenantScoped = await server.inject({
+      method: 'GET',
+      url: '/api/test/scoped',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-tenant': 't1' }
+    })
+    expect(tenantScoped.statusCode).toBe(200)
+    await server.close()
+  })
+
+  it('denies platform scope in the portal realm, which has no tenant boundary', async () => {
+    // `mandatoryPredicate` returns an empty predicate for `platform`, and
+    // `assertResourceScope` accepts platform as satisfying a tenant requirement.
+    // Allowing a portal principal to select platform would therefore authorize it
+    // with no tenant filter at all, so the realm policy rejects it outright.
+    const { api, server } = await setup()
+    api.register({
+      id: 'test.platform',
+      method: 'GET',
+      path: '/api/test/platform',
+      access: { type: 'resource', resource: 'test.customer:list', scope: 'tenant' },
+      handler: () => 'ok'
+    })
+    const platform = await server.inject({
+      method: 'GET',
+      url: '/api/test/platform',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-scope': 'platform' }
+    })
+    expect(platform.statusCode).toBe(403)
+    expect(platform.json().code).toBe('SCOPE.ACCESS_DENIED')
+    await server.close()
+  })
+
+  it('clamps the selected scope to the ceiling bound to the credential', async () => {
+    // A credential issued for one tenant must not be authorized in another, even
+    // though both are "tenant" scope and the realm default would allow it.
+    const { api, server } = await setup(undefined, {
+      authProvider: {
+        async authenticate(request) {
+          const header = request.headers.authorization
+          if ((Array.isArray(header) ? header[0] : header) !== 'Bearer scoped') return undefined
+          return { id: 'scoped-user', kind: 'user', scopeKey: 'tenant:t1' }
+        }
+      }
+    })
+    api.register({
+      id: 'test.ceiling',
+      method: 'GET',
+      path: '/api/test/ceiling',
+      access: { type: 'resource', resource: 'test.customer:list', scope: 'tenant' },
+      handler: () => 'ok'
+    })
+    const allowed = await server.inject({
+      method: 'GET',
+      url: '/api/test/ceiling',
+      headers: { authorization: 'Bearer scoped', 'x-comlino-tenant': 't1' }
+    })
+    expect(allowed.statusCode).toBe(200)
+    const outside = await server.inject({
+      method: 'GET',
+      url: '/api/test/ceiling',
+      headers: { authorization: 'Bearer scoped', 'x-comlino-tenant': 't2' }
+    })
+    expect(outside.statusCode).toBe(403)
+    await server.close()
+  })
+
   it('defaults to anonymous and deny when ports are omitted', async () => {
     const { api, server } = await setup(undefined, { authProvider: undefined, authorizationPort: undefined })
     api.register({
@@ -288,8 +373,7 @@ describe('http adapter', () => {
     await server.close()
   })
 
-  it('authorizes resources with a forced tenant scope', async () => {
-    const { api, server } = await setup()
+  it('authorizes resources with a forced tenant scope', async () => {    const { api, server } = await setup()
     api.register({
       id: 'test.resource',
       method: 'GET',
@@ -311,6 +395,39 @@ describe('http adapter', () => {
     expect(body.data.resource).toBe('test.customer:list')
     expect(body.data.predicate).toEqual({ field: 'tenantId', op: 'eq', values: ['t1'] })
     expect(body.data.token).toBeUndefined()
+    await server.close()
+  })
+
+  it('resolves the access policy of a page request, including dynamic segments', async () => {
+    const { api, server } = await setup()
+    api.register({
+      id: 'test.expr.list',
+      method: 'GET',
+      path: '/api/iam/roles',
+      access: { type: 'resource', resource: 'iam.role:list', scope: 'tenant' },
+      handler: () => 'ok'
+    })
+    api.register({
+      id: 'test.expr.grant',
+      method: 'PUT',
+      path: '/api/iam/roles/:id/grants/keys',
+      access: { type: 'resource', resource: 'iam.role:grant', scope: 'tenant' },
+      handler: () => 'ok'
+    })
+    expect(api.accessOf('get', '/api/iam/roles')).toEqual({
+      type: 'resource',
+      resource: 'iam.role:list',
+      scope: 'tenant'
+    })
+    // A page declares the URL with a DSL expression; the segment acts as a param.
+    expect(api.accessOf('PUT', '/api/iam/roles/${state.roleId}/grants/keys')).toEqual({
+      type: 'resource',
+      resource: 'iam.role:grant',
+      scope: 'tenant'
+    })
+    // Query strings never change which route a request hits.
+    expect(api.accessOf('GET', '/api/iam/roles?page=2')).toMatchObject({ resource: 'iam.role:list' })
+    expect(api.accessOf('GET', '/api/unknown')).toBeUndefined()
     await server.close()
   })
 
@@ -590,6 +707,10 @@ describe('http adapter', () => {
     const native = await server.inject({ method: 'GET', url: '/api/test/native' })
     expect(native.statusCode).toBe(201)
     expect(native.json()).toEqual({ ok: true })
+    // Native responses are per-caller too (`/api/sitemap` carries the caller's
+    // menus and permissions); without an explicit policy they must not be cached
+    // by a shared proxy.
+    expect(native.headers['cache-control']).toBe('no-store')
 
     const sse = await server.inject({ method: 'GET', url: '/api/test/sse' })
     expect(sse.statusCode).toBe(200)

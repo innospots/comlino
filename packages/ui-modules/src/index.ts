@@ -18,3 +18,4 @@ export {
   type MergedModuleExtensions,
   type ModuleExtensionBundle
 } from './extensions.js'
+export { CSRF_COOKIE, CSRF_HEADER, readCsrfToken, withCsrfHeader } from './csrf.js'

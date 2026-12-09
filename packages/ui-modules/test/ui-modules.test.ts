@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ArtifactStore, ExtensionInstaller } from '@comlino/extensions'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
-import { mergeModuleExtensions } from '@comlino/ui-modules'
+import { mergeModuleExtensions, CSRF_COOKIE, CSRF_HEADER, readCsrfToken, withCsrfHeader } from '@comlino/ui-modules'
 import { discoverFrontendModules, ModuleDiscoveryError } from '@comlino/ui-modules/discover'
 import {
   comlinoModules,
@@ -658,5 +658,34 @@ describe('default admin layout', () => {
     expect(text).toContain('SitemapMenu')
     // Menus come from the session service, not from a hardcoded list.
     expect(text).toContain('${data.session.menus}')
+  })
+})
+
+describe('CSRF client helper', () => {
+  it('reads the token from the cookie header and ignores unrelated cookies', () => {
+    expect(CSRF_COOKIE).toBe('comlino_csrf')
+    expect(CSRF_HEADER).toBe('x-comlino-csrf')
+    expect(readCsrfToken(`comlino_session=abc; ${CSRF_COOKIE}=tok123; other=1`)).toBe('tok123')
+    expect(readCsrfToken('comlino_session=abc; other=1')).toBeUndefined()
+    expect(readCsrfToken(`${CSRF_COOKIE}=`)).toBeUndefined()
+    expect(readCsrfToken('')).toBeUndefined()
+  })
+
+  it('attaches the header without dropping caller-supplied headers', () => {
+    const request = { url: '/api/iam/roles', headers: { 'x-comlino-tenant': 't1' } }
+    const withToken = withCsrfHeader(request, `${CSRF_COOKIE}=tok`)
+    expect(withToken.headers).toEqual({ 'x-comlino-tenant': 't1', [CSRF_HEADER]: 'tok' })
+
+    // No token (unauthenticated call, or SSR): the request passes through as-is.
+    const anonymous = withCsrfHeader(request, 'comlino_session=abc')
+    expect(anonymous.headers).toEqual({ 'x-comlino-tenant': 't1' })
+  })
+
+  it('decodes a percent-encoded token and does not mutate the input', () => {
+    const request: { headers: Record<string, string> } = { headers: { accept: 'application/json' } }
+    const original = JSON.stringify(request)
+    const result = withCsrfHeader(request, `${CSRF_COOKIE}=a%3Db`)
+    expect(result.headers[CSRF_HEADER]).toBe('a=b')
+    expect(JSON.stringify(request)).toBe(original)
   })
 })

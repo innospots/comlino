@@ -32,8 +32,10 @@ import {
   AccessGuard,
   AnonymousAuthProvider,
   DefaultDenyAuthorizationPort,
+  defaultScopePolicy,
   type AuthProvider,
-  type AuthorizationPort
+  type AuthorizationPort,
+  type ScopePolicy
 } from '../security/index.js'
 import { assertSchema } from '../validation/index.js'
 import { toHttpError, notFound } from '../exception/index.js'
@@ -98,6 +100,11 @@ export interface HttpServerOptions {
   csp?: string
   /** Optional double-submit CSRF verifier for cookie-authenticated requests. */
   csrf?: { verify(request: FastifyRequest): boolean | Promise<boolean> }
+  /**
+   * Which scopes a principal may select. Defaults to {@link defaultScopePolicy}
+   * for the configured realm; a deployment may narrow it, never widen it.
+   */
+  scopePolicy?: ScopePolicy
 }
 
 interface RequestState {
@@ -168,7 +175,8 @@ export class HttpServer {
     })
     this.guard = new AccessGuard(
       options.authProvider ?? new AnonymousAuthProvider(),
-      options.authorizationPort ?? new DefaultDenyAuthorizationPort()
+      options.authorizationPort ?? new DefaultDenyAuthorizationPort(),
+      options.scopePolicy ?? defaultScopePolicy(options.realm)
     )
     this.audit = options.audit ?? new NoopAuditPort()
     this.configureHooks()
@@ -629,9 +637,15 @@ export class HttpServer {
           throw new Error(`Invalid native response status: ${String(native.statusCode)}`)
         }
         for (const [name, value] of Object.entries(native.headers ?? {})) reply.header(name, value)
+        // Native responses are per-caller too (`/api/sitemap`, `/api/pages/:id`
+        // carry the caller's menus, permissions and filtered DSL). Default to
+        // `no-store` unless the handler opted into its own caching policy, so a
+        // shared proxy never serves one identity's bootstrap to another.
+        if (native.headers?.['cache-control'] === undefined) reply.header('cache-control', 'no-store')
         return reply.status(native.statusCode).send(native.body)
       }
       if (result === undefined || result === null) return reply.status(204).send()
+      reply.header('cache-control', 'no-store')
       return reply.send(result as never)
     }
     if (result === undefined) return reply.status(204).send()

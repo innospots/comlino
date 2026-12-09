@@ -15,6 +15,7 @@ import {
   ScopeCodes,
   isAuthenticated,
   isAuthorizationContext,
+  parseScopeKey,
   scopeContains,
   validatePredicate,
   type AuthorizationContext,
@@ -22,9 +23,54 @@ import {
   type Predicate,
   type Principal,
   type RequestContext,
+  type Scope,
   type ScopeType
 } from '@comlino/base'
 import type { AccessPolicy, RouteDefinition } from '../api/index.js'
+
+/**
+ * Realm policy for which scopes a principal may select.
+ *
+ * A client supplies the scope selector on every request; this policy is the
+ * server-side clamp. It is deliberately a port rather than a hard-coded rule so
+ * a deployment can narrow (never widen) the default without touching Service.
+ */
+export interface ScopePolicy {
+  /** Whether the principal may operate in the selected scope. */
+  allows(principal: Principal, scope: Scope): boolean
+}
+
+/**
+ * Default realm policy: which scopes a principal may select.
+ *
+ * The Admin realm authorizes at `system`; the Portal realm authorizes inside a
+ * tenant. Portal deliberately does **not** allow `platform`: `mandatoryPredicate`
+ * has no tenant boundary for platform (and `assertResourceScope` accepts platform
+ * as satisfying a `tenant` requirement), so allowing it would let a portal token
+ * be authorized with no tenant filter at all.
+ *
+ * When a credential declares `principal.scopeKey`, that ceiling also applies: the
+ * realm default can only narrow it, never widen it.
+ */
+export function defaultScopePolicy(realm: string): ScopePolicy {
+  const admin = realm === 'admin' || realm === 'standalone'
+  return {
+    allows(principal: Principal, scope: Scope): boolean {
+      if (principal.kind === 'system' || principal.kind === 'service') return true
+      if (principal.scopeKey) {
+        try {
+          if (!scopeContains(parseScopeKey(principal.scopeKey), scope)) return false
+        } catch {
+          // A malformed ceiling must not silently become "allow anything".
+          return false
+        }
+      }
+      if (admin) return scope.type === 'system' || scope.type === 'platform' || 'tenantId' in scope
+      // Portal: only scopes that carry a tenant boundary.
+      return 'tenantId' in scope
+    }
+  }
+}
 
 /** Verified transport inputs for an AuthProvider. */
 export interface AuthenticationRequest {
@@ -113,7 +159,8 @@ export function issueAuthorizationContext(input: AuthorizationContextInput): Aut
 export class AccessGuard {
   constructor(
     private readonly authProvider: AuthProvider,
-    private readonly authorizationPort: AuthorizationPort
+    private readonly authorizationPort: AuthorizationPort,
+    private readonly scopePolicy?: ScopePolicy
   ) {}
 
   /** Authenticate; public routes may ignore an invalid token and stay anonymous. */
@@ -123,6 +170,25 @@ export class AccessGuard {
     } catch (error) {
       if (optional && error instanceof AuthenticationError) return undefined
       throw error
+    }
+  }
+
+  /**
+   * Reject a scope the realm does not allow for resource authorization.
+   *
+   * The selected scope is client input (`x-comlino-scope`, tenant headers). The
+   * scope decides *which* role bindings are consulted, so a Portal token must
+   * never be authorized in `system` scope even if it asks for it: the clamp is
+   * applied to the authorization scope, before bindings are resolved.
+   *
+   * Routes that only require a session (`authenticated`) are not clamped: tenant
+   * discovery has to run before the caller has picked a tenant, and it returns
+   * only the principal's own memberships.
+   */
+  private assertScopeAllowed(principal: Principal, scope: Scope): void {
+    if (!this.scopePolicy) return
+    if (!this.scopePolicy.allows(principal, scope)) {
+      throw new ScopeError(ScopeCodes.ACCESS_DENIED, { reason: `scope ${scope.type} is not available` })
     }
   }
 
@@ -156,6 +222,10 @@ export class AccessGuard {
     resource: string,
     requiredScope: ScopeType
   ): Promise<AuthorizationContext> {
+    // A capability route may be reachable at a broader scope than the resource
+    // needs (`system` satisfies a `tenant` requirement); the realm clamp still
+    // applies to whatever scope was actually selected.
+    this.assertScopeAllowed(context.principal, context.scope)
     const authorization = await this.authorizationPort.authorize({ context, resource, requiredScope })
     if (!isAuthorizationContext(authorization) || authorization.resource !== resource) {
       throw new AuthorizationError(AuthCodes.FORBIDDEN)

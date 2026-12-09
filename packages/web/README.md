@@ -127,8 +127,49 @@ access:
 - `public`：匿名用户可访问；
 - `resource`：必须登录，并且当前用户拥有该资源；
 - 不写 `access`：默认要求登录，不要求具体资源；
-- 如果扩展贡献了 `pageResources` 映射，页面即使写了 `public` 或没写 `access`，也会再检查映射中的资源；页面自己的 `access.type: resource` 优先；
+- 如果扩展贡献了 `pageResources` 映射，页面声明**和**映射中的资源都要满足：映射只能收紧，不能放宽（`resource` 页面不能靠删掉映射被打开，`public` 页面加上映射就变成受保护页面）；
 - 页面的授权独立于菜单显示，菜单隐藏不等于页面不能访问。
+
+菜单可见性同样取并集：sitemap 条目上的 `resource`、页面自身的
+`access.resource`、`pageResources` 映射三者都要满足，因此菜单不能靠少写一个
+`resource` 放行一个本来受保护的页面。
+
+### 4.2.1 节点级 access（按钮 / 动作 / 字段）
+
+页面整体放行之后，服务端还会按调用方裁剪页面**内部**：
+
+```yaml
+- type: Button
+  access:
+    requests:                       # 这个按钮的处理器会发起的请求
+      - { method: POST, url: /api/iam/roles }
+  props: { text: 新建角色 }
+
+- type: Table
+  access:
+    fields:                         # 白名单；不在列表里的字段不会下发
+      - code
+      - name
+      - { name: tenantId, resource: tenant.tenant:read }
+```
+
+| 字段 | 语义 |
+|---|---|
+| `resource` | 资源码或数组，必须全部持有 |
+| `requests` | 每条 `METHOD url` 通过 `ApiRegistry.accessOf` 解析成接口声明的资源；解析不到即拒绝（失败关闭） |
+| `fields` | 表格列 / 表单字段白名单，支持逐字段资源 |
+| `denied` | `hidden`（默认）、`disabled`、`readonly` |
+
+判定规则与 Java 版 `action-access` 一致：
+
+- `Button` 的事件链（`request` / `call` 引用 / `if` 分支 / overlay 内嵌内容）
+  里任一请求被拒绝，整个按钮移除；`Form` 保留但禁用；其他节点只移除该事件；
+- 页面级 `http` dataSource 命中被拒接口时，整条 dataSource 移除；
+- 放行的节点额外带上 Pactor 原生 `permission`，客户端用同一份权限码复核；
+- `access` 是宿主字段，**不会**出现在返回的 DSL 里（Pactor 节点
+  schema 是 `additionalProperties: false`，透传会让整页校验失败）。
+
+这仍然只是展示层裁剪，不是授权：接口和数据层会对每个请求独立校验。
 
 ### 4.3 为什么页面授权不放在 HTTP 路由上？
 
@@ -142,11 +183,15 @@ GET /api/pages/:id   access: public
 会检查：
 
 1. 页面是否存在；
-2. 页面是否要求资源；
+2. 页面声明和 `pageResources` 要求的全部资源；
 3. 当前用户是否是匿名；
-4. 当前用户是否有对应资源。
+4. 当前用户是否持有这些资源。
 
-未通过时抛 `AuthorizationError`，由 Service 层映射为 403；页面不存在则抛 `NotFoundError`，映射为 404。
+未通过时抛 `AuthenticationError`（401）或 `AuthorizationError`（403）；
+页面不存在则抛 `NotFoundError`，映射为 404。
+
+`/api/fragments/:id` 不是公开的：匿名调用方只能取到被某个 `public` 页面引用的
+片段，已登录调用方拿到与页面相同的节点过滤结果。
 
 ---
 
