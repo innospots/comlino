@@ -7,7 +7,7 @@ access:
   resource: audit.operation:list
 state:
   actorId: ""
-  action: ""
+  auditAction: ""
   success: ""
   pageNo: 1
   pageSize: 20
@@ -20,8 +20,8 @@ dataSources:
       url: /api/audit/operations
       params:
         actorId: ${state.actorId}
-        action: ${state.action}
-        success: ${state.success}
+        action: ${state.auditAction}
+        success: "${state.success == '' ? null : state.success}"
         page: ${state.pageNo}
         pageSize: ${state.pageSize}
 body:
@@ -35,6 +35,15 @@ body:
     - type: PageHeader
       props:
         title: 操作审计
+      children:
+        - type: Link
+          access:
+            requests:
+              - { method: GET, url: /api/audit/operations/export }
+          props:
+            text: 导出最近 200 条
+            href: /api/audit/operations/export
+            target: _top
     - type: Card
       children:
         - type: Form
@@ -43,14 +52,14 @@ body:
             layout: inline
             initialValues:
               actorId: ${state.actorId}
-              action: ${state.action}
+              auditAction: ${state.auditAction}
               success: "${state.success == '' ? '__ALL__' : state.success}"
           events:
             onSubmit:
               - action: setState
                 params:
                   actorId: ${event.actorId}
-                  action: ${event.action}
+                  auditAction: ${event.auditAction}
                   success: "${event.success == '__ALL__' ? '' : event.success}"
                   pageNo: 1
               - action: reload
@@ -70,7 +79,7 @@ body:
               children:
                 - type: Input
                   props:
-                    name: action
+                    name: auditAction
             - type: Field
               props:
                 label: 结果
@@ -81,7 +90,7 @@ body:
                     placeholder: 全部
                     options:
                       - label: 全部
-                        value: ""
+                        value: __ALL__
                       - label: 成功
                         value: "true"
                       - label: 失败
@@ -132,6 +141,7 @@ body:
             onPageSizeChange:
               - action: setState
                 params:
+                  pageNo: 1
                   pageSize: ${event}
               - action: reload
                 params:

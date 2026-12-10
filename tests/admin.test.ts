@@ -18,16 +18,18 @@ const KEY = Buffer.alloc(32, 1).toString('base64')
 const AUTH_KEY = Buffer.alloc(32, 2).toString('base64')
 
 describe('admin preset', () => {
-  it('supports optional Console capabilities without breaking operations', () => {
+  it('does not mount tenant workspace capabilities in Admin even when requested', () => {
     const preset = createAdminPreset({
       applicationId: 'admin-app',
       listen: false,
-      capabilities: { workspace: false, project: false }
+      capabilities: { workspace: true, project: true }
     })
     const ids = preset.components.map((component) => component.id)
     expect(ids).not.toContain('console.organizations')
     expect(ids).not.toContain('console.workspaces')
     expect(ids).not.toContain('console.projects')
+    expect(preset.entities.map((entity) => entity.name)).not.toContain('WorkspaceEntity')
+    expect(preset.entities.map((entity) => entity.name)).not.toContain('ProjectEntity')
   })
 
   it('bootstraps an operator role and exposes controlled operations APIs', async () => {

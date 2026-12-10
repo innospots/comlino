@@ -1,4 +1,12 @@
 pages:
+  - id: comlino.console.admin-bindings
+    path: /iam/bindings
+    title: 角色绑定
+    resource: admin.iam.binding:list
+  - id: comlino.console.users
+    path: /users
+    title: 用户账号
+    resource: iam.user:list
   - id: comlino.console.iam
     path: /iam
     title: 角色与权限
@@ -15,6 +23,10 @@ pages:
     path: /audit
     title: 操作审计
     resource: audit.operation:list
+  - id: comlino.console.login-audit
+    path: /audit/logins
+    title: 登录审计
+    resource: audit.login:list
   - id: comlino.console.dictionaries
     path: /dictionaries
     title: 数据字典
@@ -32,6 +44,10 @@ pages:
   - id: comlino.identity.sessions
     path: /account/sessions
     title: 登录会话
+  - id: comlino.identity.preferences
+    path: /account/preferences
+    title: 个人偏好
+    resource: profile.setting:read
   # Error pages are real routes so a failure renders inside the shell (with
   # navigation still available) instead of a dead end. `public` because a signed
   # out or under-privileged visitor is exactly who needs to see them.
@@ -58,6 +74,11 @@ menus:
     icon: settings
     order: 90
     children:
+      - id: console-users
+        type: page
+        pageId: comlino.console.users
+        title: 用户账号
+        icon: users
       - id: console-iam
         type: page
         pageId: comlino.console.iam
@@ -68,6 +89,11 @@ menus:
         pageId: comlino.console.iam-grants
         title: 角色授权
         icon: key
+      - id: console-admin-bindings
+        type: page
+        pageId: comlino.console.admin-bindings
+        title: 角色绑定
+        icon: users
       - id: console-tenants
         type: page
         pageId: comlino.console.tenants
@@ -88,6 +114,11 @@ menus:
         pageId: comlino.console.audit
         title: 操作审计
         icon: scroll
+      - id: console-login-audit
+        type: page
+        pageId: comlino.console.login-audit
+        title: 登录审计
+        icon: history
   - id: account
     type: group
     title: 账号
@@ -104,6 +135,11 @@ menus:
         pageId: comlino.identity.sessions
         title: 登录会话
         icon: history
+      - id: account-preferences
+        type: page
+        pageId: comlino.identity.preferences
+        title: 个人偏好
+        icon: settings
   # Hidden: reachable by navigation, never listed in the sidebar.
   - id: error-404
     type: page

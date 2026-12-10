@@ -28,7 +28,14 @@ export function registerExportOperationLogEndpoint(api: ApiRegistry, audit: Audi
           { key: 'success', header: 'success' }
         ]
       )
-      return { statusCode: 200, headers: { 'content-type': 'text/csv; charset=utf-8' }, body: csv }
+      return {
+        statusCode: 200,
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': 'attachment; filename="operation-audit.csv"'
+        },
+        body: csv
+      }
     }
   })
 }

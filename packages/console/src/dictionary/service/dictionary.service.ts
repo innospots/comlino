@@ -20,14 +20,14 @@ export interface DictionaryView {
   labelKey: string
   scopeKey: string
   status: string
-  items: Array<{ id: string; value: string; labelI18n: Record<string, string>; sortOrder: number; status: string }>
+  items: Array<{ id: string; value: string; labelI18n: Record<string, string>; labelKey?: string; sortOrder: number; status: string }>
 }
 
 /**
  * Dictionary definitions come from contributions; values may be overridden per
  * tenant. User-editable values never change the stable dictionary code.
  */
-type DictionaryItem = DictionaryView['items'][number] & { labelKey?: string }
+type DictionaryItem = DictionaryView['items'][number]
 
 export class DictionaryService {
   constructor(
@@ -134,6 +134,7 @@ export class DictionaryService {
           id: item.id,
           value: item.value,
           labelI18n: item.labelI18n,
+          ...(item.labelKey !== undefined ? { labelKey: item.labelKey } : {}),
           sortOrder: item.sortOrder,
           status: item.status
         }))

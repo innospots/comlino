@@ -13,9 +13,10 @@ export function registerSetRoleGrantEndpoint(api: ApiRegistry, iam: IamService):
     access: { type: 'resource', resource: 'iam.role:grant', scope: 'tenant' },
     schema: { body: GRANTS_SCHEMA },
     handler: async (request) => {
-      const grants = (request.body as { grants: Array<{ resourceKey: string }> }).grants ?? []
-      await assertCanDelegate(iam, request.context, grants.map((grant) => grant.resourceKey))
-      await iam.setGrants((request.params as { id: string }).id, grants as never, tenantOf(request.context))
+      const grants = (request.body as { grants: Array<{ resourceKey: string; fieldPolicy?: Record<string, 'read' | 'mask' | 'omit'> }> }).grants ?? []
+      await assertCanDelegate(iam, request.context, grants)
+      const delegableResources = await iam.effectiveResourceCodes(request.context.principal, request.context.scope)
+      await iam.setGrants((request.params as { id: string }).id, grants as never, tenantOf(request.context), { delegableResources })
       return { updated: true }
     }
   })

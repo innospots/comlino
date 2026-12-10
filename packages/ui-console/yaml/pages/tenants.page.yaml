@@ -5,6 +5,10 @@ page:
 access:
   type: resource
   resource: tenant.tenant:list
+state:
+  memberRows: []
+  profileTenantId: ''
+  profileValues: {}
 dataSources:
   tenants:
     type: http
@@ -24,7 +28,7 @@ body:
     - type: PageHeader
       props:
         title: 租户
-        description: 当前账号可访问的租户。新建租户会把你设为该租户的 owner。
+        description: 查看和管理有权访问的租户。
       children:
         - type: Button
           # Gated by the API contract rather than by the page's own resource: this
@@ -138,3 +142,231 @@ body:
                 dataIndex: status
               - title: 创建时间
                 dataIndex: createdAt
+              - title: 操作
+                cell:
+                  type: Flex
+                  props: { gap: small }
+                  children:
+                    - type: Button
+                      access:
+                        requests:
+                          - { method: GET, url: '/api/tenants/${row.id}' }
+                      props: { text: 详情, variant: text }
+                      events:
+                        onClick:
+                          - id: readTenant
+                            action: request
+                            params:
+                              method: GET
+                              url: /api/tenants/${row.id}
+                          - action: if
+                            params:
+                              condition: ${actions.readTenant != null && actions.readTenant.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 租户详情加载失败。 }
+                              else:
+                                - action: overlay.open
+                                  params:
+                                    overlay:
+                                      type: modal
+                                      title: 租户详情
+                                      content:
+                                        type: Descriptions
+                                        props:
+                                          column: 1
+                                          items:
+                                            - { label: 租户 ID, value: '${actions.readTenant.id}' }
+                                            - { label: 名称, value: '${actions.readTenant.name}' }
+                                            - { label: 编码, value: '${actions.readTenant.code}' }
+                                            - { label: 类型, value: '${actions.readTenant.type}' }
+                                            - { label: 状态, value: '${actions.readTenant.status}' }
+                    - type: Button
+                      access:
+                        requests:
+                          - { method: GET, url: '/api/tenants/${row.id}/profile' }
+                      props: { text: 租户资料, variant: text }
+                      events:
+                        onClick:
+                          - id: viewProfile
+                            action: request
+                            params:
+                              method: GET
+                              url: /api/tenants/${row.id}/profile
+                          - action: if
+                            params:
+                              condition: ${actions.viewProfile != null && actions.viewProfile.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 租户资料加载失败。 }
+                              else:
+                                - action: setState
+                                  params:
+                                    profileValues: "${actions.viewProfile != null ? actions.viewProfile : {}}"
+                                - action: overlay.open
+                                  params:
+                                    overlay:
+                                      type: modal
+                                      title: 租户资料
+                                      content:
+                                        type: Descriptions
+                                        props:
+                                          column: 1
+                                          items:
+                                            - { label: 显示名称, value: '${state.profileValues.displayName}' }
+                                            - { label: 简介, value: '${state.profileValues.description}' }
+                                            - { label: 联系人, value: '${state.profileValues.contactName}' }
+                                            - { label: 联系邮箱, value: '${state.profileValues.contactEmail}' }
+                                            - { label: 法定名称, value: '${state.profileValues.legalName}' }
+                                            - { label: 登记编号, value: '${state.profileValues.registrationNo}' }
+                                            - { label: 行业, value: '${state.profileValues.industry}' }
+                                            - { label: 地址, value: '${state.profileValues.address}' }
+                    - type: Button
+                      access:
+                        requests:
+                          - { method: GET, url: '/api/tenants/${row.id}/profile' }
+                          - { method: PUT, url: '/api/tenants/${row.id}/profile' }
+                      props: { text: 编辑资料, variant: text }
+                      events:
+                        onClick:
+                          - action: setState
+                            params:
+                              profileTenantId: ${row.id}
+                          - id: readProfile
+                            action: request
+                            params:
+                              method: GET
+                              url: /api/tenants/${row.id}/profile
+                          - action: if
+                            params:
+                              condition: ${actions.readProfile != null && actions.readProfile.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 租户资料加载失败。 }
+                              else:
+                                - action: setState
+                                  params:
+                                    profileValues: "${actions.readProfile != null ? actions.readProfile : {}}"
+                                - action: overlay.open
+                                  params:
+                                    overlay:
+                                      type: modal
+                                      title: 租户资料
+                                      width: 640
+                                      content:
+                                        type: Form
+                                        props:
+                                          name: tenantProfileForm
+                                          layout: vertical
+                                          initialValues: ${state.profileValues}
+                                        events:
+                                          onSubmit:
+                                            - id: saveProfile
+                                              action: request
+                                              params:
+                                                method: PUT
+                                                url: /api/tenants/${state.profileTenantId}/profile
+                                                body:
+                                                  displayName: "${event.displayName != null ? event.displayName : ''}"
+                                                  description: "${event.description != null ? event.description : ''}"
+                                                  contactName: "${event.contactName != null ? event.contactName : ''}"
+                                                  contactEmail: "${event.contactEmail != null ? event.contactEmail : ''}"
+                                                  legalName: "${event.legalName != null ? event.legalName : ''}"
+                                                  registrationNo: "${event.registrationNo != null ? event.registrationNo : ''}"
+                                                  industry: "${event.industry != null ? event.industry : ''}"
+                                                  address: "${event.address != null ? event.address : ''}"
+                                            - action: if
+                                              params:
+                                                condition: ${actions.saveProfile != null && actions.saveProfile.ok == false}
+                                                then:
+                                                  - action: message
+                                                    params: { messageType: error, text: 保存租户资料失败。 }
+                                                else:
+                                                  - action: message
+                                                    params: { messageType: success, text: 租户资料已保存。 }
+                                                  - action: overlay.close
+                                        children:
+                                          - { type: Input, props: { name: displayName, label: 显示名称 } }
+                                          - { type: Textarea, props: { name: description, label: 简介 } }
+                                          - { type: Input, props: { name: contactName, label: 联系人 } }
+                                          - { type: Input, props: { name: contactEmail, label: 联系邮箱 } }
+                                          - { type: Input, props: { name: legalName, label: 法定名称 } }
+                                          - { type: Input, props: { name: registrationNo, label: 登记编号 } }
+                                          - { type: Input, props: { name: industry, label: 行业 } }
+                                          - { type: Input, props: { name: address, label: 地址 } }
+                                          - type: Button
+                                            access:
+                                              requests:
+                                                - { method: PUT, url: '/api/tenants/${state.profileTenantId}/profile' }
+                                            props: { text: 保存, variant: primary, submit: true }
+                    - type: Button
+                      access:
+                        requests:
+                          - { method: GET, url: '/api/tenants/${row.id}/members' }
+                      props: { text: 成员, variant: text }
+                      events:
+                        onClick:
+                          - id: readMembers
+                            action: request
+                            params:
+                              method: GET
+                              url: /api/tenants/${row.id}/members
+                          - action: if
+                            params:
+                              condition: ${actions.readMembers != null && actions.readMembers.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 租户成员加载失败。 }
+                              else:
+                                - action: setState
+                                  params:
+                                    memberRows: ${actions.readMembers}
+                                - action: overlay.open
+                                  params:
+                                    overlay:
+                                      type: modal
+                                      title: 租户成员
+                                      content:
+                                        type: Table
+                                        props:
+                                          rowKey: id
+                                          dataSource: ${state.memberRows}
+                                          emptyText: 暂无成员
+                                          columns:
+                                            - { title: 成员 ID, dataIndex: id }
+                                            - { title: 用户 ID, dataIndex: userId }
+                                            - { title: 状态, dataIndex: status }
+                                            - { title: 加入时间, dataIndex: joinedAt }
+                    - type: Popconfirm
+                      access:
+                        requests:
+                          - { method: POST, url: '/api/tenants/${row.id}/disable' }
+                      props:
+                        title: 停用该租户？
+                        description: 租户成员将无法访问该租户。
+                        confirmText: 停用
+                        danger: true
+                      events:
+                        onConfirm:
+                          - id: disableTenant
+                            action: request
+                            params:
+                              method: POST
+                              url: /api/tenants/${row.id}/disable
+                          - action: if
+                            params:
+                              condition: ${actions.disableTenant != null && actions.disableTenant.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 停用租户失败。 }
+                              else:
+                                - action: message
+                                  params: { messageType: success, text: 租户已停用。 }
+                                - action: reload
+                                  params: { dataSource: tenants }
+                      children:
+                        - type: Button
+                          props:
+                            text: 停用
+                            danger: true
+                            disabled: "${row.status != 'ACTIVE'}"

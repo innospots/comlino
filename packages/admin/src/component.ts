@@ -1,4 +1,4 @@
-import type { AuditService, DictionaryService, IamService, IdentityService, NavigationService, SettingsService, TenantService, TenantProfileService, WorkspaceService, ProjectService } from '@comlino/console'
+import type { AuditService, DictionaryService, IamService, IdentityService, NavigationService, SettingsService, TenantService, TenantProfileService } from '@comlino/console'
 import { consoleContributionSource, createConsoleComponents, resolveConsoleCapabilities, type ConsoleCapabilities, type ConsoleComponentOptions } from '@comlino/console'
 import type { ConfigService } from '@comlino/core/config'
 import type { ComlinoComponentDefinition, ContributionSnapshot } from '@comlino/core/runtime'
@@ -9,21 +9,26 @@ import { registerDictionaryEndpoints } from './dictionary/endpoint/register-dict
 import { registerIamEndpoints } from './iam/endpoint/register-iam-endpoints.js'
 import { registerIdentityEndpoints } from './identity/endpoint/register-identity-endpoints.js'
 import { registerNavigationEndpoints } from './navigation/endpoint/register-navigation-endpoints.js'
-import { registerProjectEndpoints } from './project/endpoint/register-project-endpoints.js'
 import { registerSettingsEndpoints } from './settings/endpoint/register-settings-endpoints.js'
 import { registerTenantEndpoints } from './tenant/endpoint/register-tenant-endpoints.js'
-import { registerWorkspaceEndpoints } from './workspace/endpoint/register-workspace-endpoints.js'
 import { registerTenantProfileEndpoints } from './tenant/endpoint/register-tenant-profile-endpoints.js'
 import { ADMIN_RESOURCE_ALIASES, ADMIN_RESOURCES } from './resources.js'
 
 export function adminContributionSource(capabilities?: ConsoleCapabilities) {
-  return consoleContributionSource('admin', ADMIN_RESOURCES, capabilities)
+  return consoleContributionSource('admin', ADMIN_RESOURCES, adminCapabilities(capabilities))
+}
+
+/** Workspace and project operations belong to the tenant-facing Portal realm. */
+export function adminCapabilities(capabilities?: ConsoleCapabilities): ConsoleCapabilities {
+  return { ...capabilities, workspace: false, project: false }
 }
 
 export function createAdminComponents(options: Omit<ConsoleComponentOptions, 'realm' | 'entities' | 'resourceAliases'>): ComlinoComponentDefinition[] {
-  const caps = resolveConsoleCapabilities(options.capabilities)
+  const capabilities = adminCapabilities(options.capabilities)
+  const caps = resolveConsoleCapabilities(capabilities)
   const domains = createConsoleComponents({
     ...options,
+    capabilities,
     realm: 'admin',
     entities: adminRealmEntities,
     resourceAliases: ADMIN_RESOURCE_ALIASES
@@ -34,8 +39,6 @@ export function createAdminComponents(options: Omit<ConsoleComponentOptions, 're
     inject: [
       'api', 'config', 'contributions', 'audit', 'dictionaries', 'iam', 'identity', 'navigation', 'settings', 'tenants',
       ...(caps.tenantProfile ? ['tenantProfiles'] : []),
-      ...(caps.workspace ? ['workspaces'] : []),
-      ...(caps.project ? ['projects'] : [])
     ],
     apply(ctx) {
       const api = ctx.get('api') as ApiRegistry
@@ -53,8 +56,6 @@ export function createAdminComponents(options: Omit<ConsoleComponentOptions, 're
       registerSettingsEndpoints(api, ctx.get('settings') as SettingsService)
       registerTenantEndpoints(api, ctx.get('tenants') as TenantService)
       if (caps.tenantProfile) registerTenantProfileEndpoints(api, ctx.get('tenantProfiles') as TenantProfileService)
-      if (caps.workspace) registerWorkspaceEndpoints(api, ctx.get('workspaces') as WorkspaceService)
-      if (caps.project) registerProjectEndpoints(api, ctx.get('projects') as ProjectService)
       return ctx.provide('adminEndpoints', true)
     }
   }

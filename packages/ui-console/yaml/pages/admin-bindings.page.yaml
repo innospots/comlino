@@ -1,0 +1,160 @@
+dsl: '1.0'
+page:
+  id: comlino.console.admin-bindings
+  title: 角色绑定
+access:
+  type: resource
+  resource: admin.iam.binding:list
+state:
+  subjectType: user
+dataSources:
+  bindings:
+    type: http
+    autoLoad: true
+    request: { method: GET, url: /api/iam/bindings }
+  roles:
+    type: http
+    autoLoad: true
+    request: { method: GET, url: /api/iam/roles/options }
+  users:
+    type: http
+    autoLoad: true
+    valueField: id
+    labelField: username
+    request: { method: GET, url: /api/iam/users }
+body:
+  type: Page
+  children:
+    - type: PageHeader
+      props:
+        title: 角色绑定
+        description: 为用户或服务绑定角色。用户的菜单由所绑定角色的页面资源权限决定。
+      children:
+        - type: Button
+          access:
+            requests:
+              - { method: POST, url: /api/iam/bindings }
+              - { method: GET, url: /api/iam/roles/options }
+          props: { text: 添加绑定, variant: primary }
+          events:
+            onClick:
+              - action: setState
+                params: { subjectType: user }
+              - action: overlay.open
+                params:
+                  overlay:
+                    type: modal
+                    title: 添加角色绑定
+                    content:
+                      type: Form
+                      props:
+                        name: bindingCreate
+                        layout: vertical
+                        initialValues: { subjectType: user }
+                      events:
+                        onSubmit:
+                          - id: createBinding
+                            action: request
+                            params:
+                              method: POST
+                              url: /api/iam/bindings
+                              body:
+                                roleId: ${event.roleId}
+                                subjectType: ${event.subjectType}
+                                subjectId: ${event.subjectId}
+                                scope: { type: system }
+                          - action: if
+                            params:
+                              condition: ${actions.createBinding != null && actions.createBinding.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 绑定失败，请检查角色、主体和委派权限。 }
+                              else:
+                                - action: message
+                                  params: { messageType: success, text: 角色绑定已添加。 }
+                                - action: overlay.close
+                                - action: reload
+                                  params: { dataSource: bindings }
+                      children:
+                        - type: Select
+                          props:
+                            name: roleId
+                            label: 角色
+                            options: ${data.roles}
+                            rules: [{ required: true, message: 请选择角色 }]
+                        - type: Select
+                          props:
+                            name: subjectType
+                            label: 主体类型
+                            options:
+                              - { label: 用户, value: user }
+                              - { label: 服务, value: service }
+                            rules: [{ required: true, message: 请选择主体类型 }]
+                          events:
+                            onChange:
+                              - action: form.setValues
+                                params:
+                                  form: bindingCreate
+                                  values: { subjectId: '' }
+                              - action: setState
+                                params:
+                                  subjectType: ${event}
+                        - type: Select
+                          when: "${state.subjectType == 'user' && data.users != null}"
+                          props:
+                            name: subjectId
+                            label: 用户
+                            options: ${data.users}
+                            showSearch: true
+                            rules: [{ required: true, message: 请选择用户 }]
+                        - type: Input
+                          when: "${state.subjectType != 'user' || data.users == null}"
+                          props:
+                            name: subjectId
+                            label: 主体 ID
+                            rules: [{ required: true, message: 请输入主体 ID }]
+                        - type: Button
+                          props: { text: 保存, variant: primary, submit: true }
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.bindings}
+            loading: ${dataStatus.bindings.loading}
+            emptyText: 暂无角色绑定
+            columns:
+              - { title: 角色 ID, dataIndex: roleId }
+              - { title: 主体类型, dataIndex: subjectType }
+              - { title: 主体 ID, dataIndex: subjectId }
+              - { title: 范围, dataIndex: scopeType }
+              - { title: 状态, dataIndex: status }
+              - title: 操作
+                cell:
+                  type: Popconfirm
+                  access:
+                    requests:
+                      - { method: DELETE, url: '/api/iam/bindings/${row.id}' }
+                  props: { title: 撤销该绑定？, confirmText: 撤销, danger: true }
+                  events:
+                    onConfirm:
+                      - id: revokeBinding
+                        action: request
+                        params: { method: DELETE, url: '/api/iam/bindings/${row.id}' }
+                      - action: if
+                        params:
+                          condition: ${actions.revokeBinding != null && actions.revokeBinding.ok == false}
+                          then:
+                            - action: message
+                              params: { messageType: error, text: 撤销绑定失败。 }
+                          else:
+                            - action: message
+                              params: { messageType: success, text: 绑定已撤销。 }
+                            - action: reload
+                              params: { dataSource: bindings }
+                  children:
+                    - type: Button
+                      props:
+                        text: 撤销
+                        danger: true
+                        disabled: "${row.status != 'ACTIVE'}"

@@ -29,6 +29,26 @@ body:
       props:
         title: 个人资料
         description: 查看当前账号身份，并修改登录密码。
+      children:
+        - type: Button
+          props:
+            text: 退出登录
+          events:
+            onClick:
+              - id: logout
+                action: request
+                params:
+                  method: POST
+                  url: /api/auth/logout
+              - action: if
+                params:
+                  condition: ${actions.logout != null && actions.logout.ok == false}
+                  then:
+                    - action: message
+                      params: { messageType: error, text: 退出登录失败，请重试。 }
+                  else:
+                    - action: navigate
+                      params: { to: /login }
 
     - type: Card
       props:

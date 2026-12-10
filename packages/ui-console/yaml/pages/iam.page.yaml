@@ -5,6 +5,10 @@ page:
 access:
   type: resource
   resource: iam.role:list
+state:
+  editRoleId: ''
+  editRoleName: ''
+  editRoleStatus: ACTIVE
 dataSources:
   roles:
     type: http
@@ -142,3 +146,104 @@ body:
                 dataIndex: status
               - title: 系统角色
                 dataIndex: system
+              - title: 操作
+                cell:
+                  type: Flex
+                  props: { gap: small }
+                  children:
+                    - type: Button
+                      access:
+                        requests:
+                          - { method: PATCH, url: '/api/iam/roles/${row.id}' }
+                      props: { text: 编辑, variant: text }
+                      events:
+                        onClick:
+                          - action: setState
+                            params:
+                              editRoleId: ${row.id}
+                              editRoleName: ${row.name}
+                              editRoleStatus: ${row.status}
+                          - action: overlay.open
+                            params:
+                              overlay:
+                                type: modal
+                                title: 编辑角色
+                                content:
+                                  type: Form
+                                  props:
+                                    name: roleEditForm
+                                    layout: vertical
+                                    initialValues:
+                                      name: ${state.editRoleName}
+                                      status: ${state.editRoleStatus}
+                                  events:
+                                    onSubmit:
+                                      - id: updateRole
+                                        action: request
+                                        params:
+                                          method: PATCH
+                                          url: /api/iam/roles/${state.editRoleId}
+                                          body:
+                                            name: ${event.name}
+                                            status: ${event.status}
+                                      - action: if
+                                        params:
+                                          condition: ${actions.updateRole != null && actions.updateRole.ok == false}
+                                          then:
+                                            - action: message
+                                              params: { messageType: error, text: 角色更新失败，请检查角色状态和权限。 }
+                                          else:
+                                            - action: message
+                                              params: { messageType: success, text: 角色已更新。 }
+                                            - action: overlay.close
+                                            - action: reload
+                                              params: { dataSource: roles }
+                                  children:
+                                    - type: Input
+                                      props:
+                                        name: name
+                                        label: 角色名称
+                                        rules: [{ required: true, message: 请输入角色名称 }]
+                                    - type: Select
+                                      props:
+                                        name: status
+                                        label: 状态
+                                        options:
+                                          - { label: 启用, value: ACTIVE }
+                                          - { label: 停用, value: DISABLED }
+                                        rules: [{ required: true, message: 请选择状态 }]
+                                    - type: Button
+                                      props: { text: 保存, variant: primary, submit: true }
+                    - type: Popconfirm
+                      access:
+                        requests:
+                          - { method: DELETE, url: '/api/iam/roles/${row.id}' }
+                      props:
+                        title: 删除该角色？
+                        description: 已绑定的角色不能删除。
+                        confirmText: 删除
+                        danger: true
+                      events:
+                        onConfirm:
+                          - id: deleteRole
+                            action: request
+                            params:
+                              method: DELETE
+                              url: /api/iam/roles/${row.id}
+                          - action: if
+                            params:
+                              condition: ${actions.deleteRole != null && actions.deleteRole.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 删除失败，请先撤销角色绑定。 }
+                              else:
+                                - action: message
+                                  params: { messageType: success, text: 角色已删除。 }
+                                - action: reload
+                                  params: { dataSource: roles }
+                      children:
+                        - type: Button
+                          props:
+                            text: 删除
+                            danger: true
+                            disabled: ${row.system}

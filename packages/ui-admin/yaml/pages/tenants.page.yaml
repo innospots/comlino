@@ -47,6 +47,78 @@ body:
                 dataIndex: status
               - title: 创建时间
                 dataIndex: createdAt
+              - title: 操作
+                cell:
+                  type: Flex
+                  props: { gap: small }
+                  children:
+                    - type: Button
+                      access:
+                        requests:
+                          - { method: GET, url: '/api/operations/tenants/${row.id}' }
+                      props: { text: 详情, variant: text }
+                      events:
+                        onClick:
+                          - id: readTenant
+                            action: request
+                            params:
+                              method: GET
+                              url: /api/operations/tenants/${row.id}
+                          - action: if
+                            params:
+                              condition: ${actions.readTenant != null && actions.readTenant.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 租户详情加载失败。 }
+                              else:
+                                - action: overlay.open
+                                  params:
+                                    overlay:
+                                      type: modal
+                                      title: 租户详情
+                                      content:
+                                        type: Descriptions
+                                        props:
+                                          column: 1
+                                          items:
+                                            - { label: 租户 ID, value: '${actions.readTenant.id}' }
+                                            - { label: 名称, value: '${actions.readTenant.name}' }
+                                            - { label: 编码, value: '${actions.readTenant.code}' }
+                                            - { label: 类型, value: '${actions.readTenant.type}' }
+                                            - { label: 状态, value: '${actions.readTenant.status}' }
+                    - type: Popconfirm
+                      access:
+                        requests:
+                          - { method: POST, url: '/api/operations/tenants/${row.id}/disable' }
+                      props:
+                        title: 停用该租户？
+                        description: 租户成员将无法访问该租户。
+                        confirmText: 停用
+                        danger: true
+                      events:
+                        onConfirm:
+                          - id: disableTenant
+                            action: request
+                            params:
+                              method: POST
+                              url: /api/operations/tenants/${row.id}/disable
+                          - action: if
+                            params:
+                              condition: ${actions.disableTenant != null && actions.disableTenant.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 停用租户失败。 }
+                              else:
+                                - action: message
+                                  params: { messageType: success, text: 租户已停用。 }
+                                - action: reload
+                                  params: { dataSource: tenants }
+                      children:
+                        - type: Button
+                          props:
+                            text: 停用
+                            danger: true
+                            disabled: "${row.status != 'ACTIVE'}"
         - type: Pagination
           props:
             total: ${data.tenants.total}
@@ -66,6 +138,7 @@ body:
             onPageSizeChange:
               - action: setState
                 params:
+                  pageNo: 1
                   pageSize: ${event}
               - action: reload
                 params:

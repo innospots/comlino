@@ -35,6 +35,11 @@ import { ConsoleCodes } from '../../contracts.js'
 import type { PermissionGrantEntity } from '../domain/entity/index.js'
 import type { GrantEffect, IamEntitySet } from '../domain/types/index.js'
 
+/** Reject unsupported or malformed stored restrictions rather than ignoring them. */
+function invalidFieldPolicy(policy: unknown): boolean {
+  return policy != null && (typeof policy !== 'object' || Array.isArray(policy) || Object.values(policy).some((value) => value !== 'omit' && value !== 'mask' && value !== 'read'))
+}
+
 /** Minimal tenant membership lookup used by authorization. */
 export interface MembershipPort {
   findActive(userId: string, tenantId: string): Promise<{ id: string } | undefined>
@@ -293,7 +298,7 @@ export class IamService implements AuthorizationPort {
   }
 
   /** Replace role grants; duplicates and unknown resources fail. */
-  async setGrants(roleId: string, grants: ReadonlyArray<GrantInput>, tenantId?: string): Promise<void> {
+  async setGrants(roleId: string, grants: ReadonlyArray<GrantInput>, tenantId?: string, options: { simpleOnly?: boolean; delegableResources?: ReadonlySet<string> } = {}): Promise<void> {
     if (!Array.isArray(grants)) {
       throw new ValidationError([{ field: 'grants', code: 'INVALID', message: 'grants must be an array' }], CommonCodes.INVALID_ARGUMENT)
     }
@@ -302,6 +307,23 @@ export class IamService implements AuthorizationPort {
       if (!role) throw new NotFoundError()
       if (role.system && this.options.realm === 'portal') {
         throw new ConflictError(undefined, { reason: 'system role grants cannot be replaced' })
+      }
+      if (options.simpleOnly || options.delegableResources) {
+        const current = await em.find(this.options.entities.grant, {
+          roleId,
+          applicationId: this.options.applicationId,
+          realm: this.options.realm
+        } as never)
+        if (options.simpleOnly && current.some((grant) => grant.effect !== 'ALLOW' || grant.fieldPolicy != null || grant.fieldPolicyId != null)) {
+          throw new ConflictError(undefined, { reason: 'advanced grants cannot be replaced with resource keys' })
+        }
+        if (options.delegableResources && current.some((grant) => grant.fieldPolicyId != null)) {
+          throw new ConflictError(undefined, { reason: 'linked field policies cannot be replaced by this API' })
+        }
+        const retainedDenials = new Set(grants.filter((grant) => grant.effect === 'DENY').map((grant) => this.canonicalResource(grant.resourceKey)))
+        if (options.delegableResources && current.some((grant) => grant.effect === 'DENY' && !retainedDenials.has(this.canonicalResource(grant.resourceKey)) && !options.delegableResources!.has(this.canonicalResource(grant.resourceKey)))) {
+          throw new AuthorizationError(undefined, { reason: 'cannot remove a denial for an unheld resource' })
+        }
       }
       await em.nativeDelete(this.options.entities.grant, {
         roleId,
@@ -318,6 +340,9 @@ export class IamService implements AuthorizationPort {
         }
         if (grant.effect !== undefined && grant.effect !== 'ALLOW' && grant.effect !== 'DENY') {
           throw new ValidationError([{ field: 'effect', code: 'INVALID', message: 'effect must be ALLOW or DENY' }], CommonCodes.INVALID_ARGUMENT)
+        }
+        if (grant.fieldPolicy === null || invalidFieldPolicy(grant.fieldPolicy)) {
+          throw new ValidationError([{ field: 'fieldPolicy', code: 'INVALID', message: 'field access must be omit, mask or read' }], CommonCodes.INVALID_ARGUMENT)
         }
         if (!this.options.resources.has(resourceKey)) {
           throw new ValidationError(
@@ -341,7 +366,7 @@ export class IamService implements AuthorizationPort {
   }
 
   /** List grants for a role. */
-  async listGrants(roleId: string, tenantId?: string): Promise<Array<{ id: string; resourceKey: string; effect: GrantEffect; }>> {
+  async listGrants(roleId: string, tenantId?: string): Promise<Array<{ id: string; resourceKey: string; effect: GrantEffect; fieldPolicy?: Record<string, FieldAccess>; fieldPolicyId?: string }>> {
     const rows = await this.db.withEntityManager(async (em) => {
       const role = await em.findOne(this.options.entities.role, { roleId, applicationId: this.options.applicationId, ...this.tenantRoleFilter(tenantId) } as never)
       if (!role) throw new NotFoundError()
@@ -357,6 +382,8 @@ export class IamService implements AuthorizationPort {
       id: row.grantId,
       resourceKey: this.canonicalResource(row.resourceKey),
       effect: row.effect,
+      ...(row.fieldPolicy != null ? { fieldPolicy: row.fieldPolicy } : {}),
+      ...(row.fieldPolicyId != null ? { fieldPolicyId: row.fieldPolicyId } : {}),
     }))
   }
 
@@ -401,7 +428,7 @@ export class IamService implements AuthorizationPort {
         })
         await assertCanDelegate(this, { ...actor, scope }, [
           'iam.binding:create',
-          ...grants.map(({ resourceKey }) => resourceKey)
+          ...grants.map(({ resourceKey, fieldPolicy }) => ({ resourceKey, ...(fieldPolicy != null ? { fieldPolicy } : {}) }))
         ])
       }
 
@@ -489,7 +516,7 @@ export class IamService implements AuthorizationPort {
     const denied = new Set<string>()
     for (const grant of grants) {
       const code = this.canonicalResource(grant.resourceKey)
-      if (grant.effect === 'DENY') denied.add(code)
+      if (grant.effect === 'DENY' || grant.fieldPolicyId != null || invalidFieldPolicy(grant.fieldPolicy)) denied.add(code)
       else if (this.options.resources.has(code)) allowed.add(code)
     }
     for (const code of denied) allowed.delete(code)
@@ -551,7 +578,7 @@ export class IamService implements AuthorizationPort {
         effect: 'DENY'
       } as never)
     )
-    if (deny > 0 || grants.length === 0) throw new AuthorizationError(AuthCodes.FORBIDDEN)
+    if (deny > 0 || grants.length === 0 || grants.some((grant) => grant.fieldPolicyId != null || invalidFieldPolicy(grant.fieldPolicy))) throw new AuthorizationError(AuthCodes.FORBIDDEN)
 
     const grantPolicy = grants.map((grant) => grant.fieldPolicy).filter((fields): fields is Record<string, FieldAccess> => !!fields)
     const fields = intersectFieldPolicies(...grantPolicy)

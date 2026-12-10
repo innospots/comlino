@@ -5,7 +5,17 @@ page:
 access:
   type: resource
   resource: system.setting:list
+state:
+  editKey: ''
+  editType: ''
+  editValue: null
 dataSources:
+  me:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/auth/me
   settings:
     type: http
     autoLoad: true
@@ -23,6 +33,7 @@ body:
     - type: PageHeader
       props:
         title: 系统设置
+        description: 支持编辑字符串、数字和布尔设置。JSON 和机密设置需要专用管理方式。
     - type: Card
       children:
         - type: Table
@@ -41,3 +52,78 @@ body:
                 dataIndex: scope
               - title: 类型
                 dataIndex: type
+              - title: 操作
+                cell:
+                  type: Button
+                  access:
+                    requests:
+                      - { method: PUT, url: '/api/system/settings/${row.key}' }
+                  props:
+                    text: 编辑
+                    variant: text
+                    disabled: "${row.secret || row.type == 'json'}"
+                  events:
+                    onClick:
+                      - action: setState
+                        params:
+                          editKey: ${row.key}
+                          editType: ${row.type}
+                          editValue: ${row.value}
+                      - action: overlay.open
+                        params:
+                          overlay:
+                            type: modal
+                            title: 编辑设置
+                            content:
+                              type: Form
+                              props:
+                                name: settingEdit
+                                layout: vertical
+                                initialValues:
+                                  value: ${state.editValue}
+                              events:
+                                onSubmit:
+                                  - id: saveSetting
+                                    action: request
+                                    params:
+                                      method: PUT
+                                      url: /api/system/settings/${state.editKey}
+                                      body:
+                                        scope: "${data.me.realm == 'admin' ? 'app' : 'tenant'}"
+                                        value: ${event.value}
+                                  - action: if
+                                    params:
+                                      condition: ${actions.saveSetting != null && actions.saveSetting.ok == false}
+                                      then:
+                                        - action: message
+                                          params: { messageType: error, text: 保存失败，请检查设置值及作用范围。 }
+                                      else:
+                                        - action: message
+                                          params: { messageType: success, text: 设置已保存。 }
+                                        - action: overlay.close
+                                        - action: reload
+                                          params: { dataSource: settings }
+                              children:
+                                - type: Input
+                                  when: "${state.editType == 'string'}"
+                                  props:
+                                    name: value
+                                    label: 设置值
+                                    rules: [{ required: true, message: 请输入设置值 }]
+                                - type: NumberInput
+                                  when: "${state.editType == 'number'}"
+                                  props:
+                                    name: value
+                                    label: 设置值
+                                    rules: [{ required: true, message: 请输入数值 }]
+                                - type: Select
+                                  when: "${state.editType == 'boolean'}"
+                                  props:
+                                    name: value
+                                    label: 设置值
+                                    options:
+                                      - { label: 启用, value: true }
+                                      - { label: 停用, value: false }
+                                    rules: [{ required: true, message: 请选择设置值 }]
+                                - type: Button
+                                  props: { text: 保存, variant: primary, submit: true }

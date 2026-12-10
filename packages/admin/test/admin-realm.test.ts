@@ -8,7 +8,7 @@ import { bootstrapAdmin } from '../src/bootstrap.js'
 import { ConfigService, type ApplicationConfig } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type ApiRegistry, type HttpServer } from '@comlino/service'
-import { consoleEntities, type IamService } from '@comlino/console'
+import { consoleEntities, type IamService, type TenantService } from '@comlino/console'
 import { webComponent } from '@comlino/web'
 
 const KEY = Buffer.alloc(32, 7).toString('base64')
@@ -191,18 +191,18 @@ function config(root: string): ConfigService {
   return new ConfigService(value, process.cwd())
 }
 
-async function startRealm(scopePolicy?: { allows: () => boolean }) {
+async function startRealm(scopePolicy?: { allows: () => boolean }, tenantProfile = false, workspace = false) {
   const root = await resourceRoot()
   const app = new ComlinoApplication({
     applicationId: 'admin-realm-test',
     realm: 'admin',
     target: 'admin',
     config: config(root),
-    sources: [adminContributionSource()],
+    sources: [adminContributionSource({ tenantProfile, workspace, project: false })],
     components: [
       ...createAdminComponents({
         applicationId: 'admin-realm-test',
-        capabilities: { workspace: false, project: false },
+        capabilities: { workspace, project: false, tenantProfile },
         ...(scopePolicy ? { scopePolicy } : {})
       }),
       apiComponent(),
@@ -221,7 +221,7 @@ async function startRealm(scopePolicy?: { allows: () => boolean }) {
       database: {
         memory: true,
         createSchema: true,
-        entities: consoleEntities('admin', adminRealmEntities, { workspace: false, project: false })
+        entities: consoleEntities('admin', adminRealmEntities, { workspace, project: false, tenantProfile })
       }
     }
   })
@@ -242,6 +242,138 @@ async function login(server: HttpServer, username: string, password: string): Pr
 }
 
 describe('admin realm authorization', () => {
+  it('manages tenant records without membership and does not expose tenant workspace routes', async () => {
+    const { app, server } = await startRealm(undefined, false, true)
+    try {
+      const tenants = app.ctx.get('tenants') as TenantService
+      const tenant = await tenants.create({ name: 'Customer workspace', code: 'workspace-customer', ownerUserId: 'portal-owner' })
+      const token = await login(server, 'admin', 'Admin12345')
+      const tenantResponse = await server.inject({
+        method: 'GET',
+        url: `/api/tenants/${tenant.id}`,
+        headers: { authorization: `Bearer ${token}` }
+      })
+      expect(tenantResponse.statusCode).toBe(200)
+      const response = await server.inject({
+        method: 'GET',
+        url: '/api/workspaces',
+        headers: { authorization: `Bearer ${token}`, 'x-comlino-tenant': tenant.id }
+      })
+      expect(response.statusCode).toBe(404)
+    } finally {
+      await app.stop()
+    }
+  })
+  it('shows tenant profile actions only when the capability and permission are available', async () => {
+    const { app, server } = await startRealm(undefined, true)
+    try {
+      const tenants = app.ctx.get('tenants') as TenantService
+      const tenant = await tenants.create({ name: 'Profile test', code: 'profile-test', ownerUserId: 'profile-owner' })
+      const admin = await login(server, 'admin', 'Admin12345')
+      const headers = { authorization: `Bearer ${admin}` }
+      const page = await server.inject({ method: 'GET', url: '/api/pages/comlino.console.tenants', headers })
+      expect(JSON.stringify(page.json().schema.body)).toContain('租户资料')
+      const read = await server.inject({ method: 'GET', url: `/api/tenants/${tenant.id}/profile`, headers })
+      expect(read.statusCode).toBe(204)
+      const write = await server.inject({ method: 'PUT', url: `/api/tenants/${tenant.id}/profile`, headers, payload: { displayName: 'Updated profile' } })
+      expect(write.statusCode).toBe(200)
+      const saved = await server.inject({ method: 'GET', url: `/api/tenants/${tenant.id}/profile`, headers })
+      expect(saved.json().data).toMatchObject({ displayName: 'Updated profile' })
+      const iam = app.ctx.get('iam') as IamService
+      const operatorRole = (await iam.listRoles()).find(({ code }) => code === 'operator')!
+      await iam.setGrants(operatorRole.id, [{ resourceKey: 'admin.tenant.tenant:list' }])
+      const operator = await login(server, 'opt01', 'Opt12345')
+      const limited = await server.inject({ method: 'GET', url: '/api/pages/comlino.console.tenants', headers: { authorization: `Bearer ${operator}` } })
+      expect(limited.statusCode).toBe(200)
+      expect(JSON.stringify(limited.json().schema.body)).not.toContain('租户资料')
+      await iam.setGrants(operatorRole.id, [{ resourceKey: 'admin.tenant.tenant:list' }, { resourceKey: 'admin.tenant.profile:read' }])
+      const readOnly = await server.inject({ method: 'GET', url: '/api/pages/comlino.console.tenants', headers: { authorization: `Bearer ${operator}` } })
+      expect(JSON.stringify(readOnly.json().schema.body)).toContain('租户资料')
+      expect(JSON.stringify(readOnly.json().schema.body)).not.toContain('租户资料已保存')
+    } finally {
+      await app.stop()
+    }
+  })
+  it('allows authorized audit export as a CSV attachment', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const token = await login(server, 'admin', 'Admin12345')
+      const response = await server.inject({ method: 'GET', url: '/api/audit/operations/export', headers: { authorization: `Bearer ${token}` } })
+      expect(response.statusCode).toBe(200)
+      expect(response.headers['content-type']).toMatch(/^text\/csv/)
+      expect(response.headers['content-disposition']).toBe('attachment; filename="operation-audit.csv"')
+      expect(response.body).toContain('time,actor,action,resource,target,code,success')
+      const operator = await login(server, 'opt01', 'Opt12345')
+      const denied = await server.inject({ method: 'GET', url: '/api/audit/operations/export', headers: { authorization: `Bearer ${operator}` } })
+      expect(denied.statusCode).toBe(403)
+    } finally {
+      await app.stop()
+    }
+  })
+  it('offers ID-based role binding when the operator cannot list users', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const iam = app.ctx.get('iam') as IamService
+      const role = (await iam.listRoles()).find(({ code }) => code === 'operator')!
+      await iam.setGrants(role.id, [
+        { resourceKey: 'admin.iam.binding:list' },
+        { resourceKey: 'admin.iam.binding:create' },
+        { resourceKey: 'admin.iam.role:read' }
+      ])
+      const token = await login(server, 'opt01', 'Opt12345')
+      const headers = { authorization: `Bearer ${token}` }
+      const page = await server.inject({ method: 'GET', url: '/api/pages/comlino.console.admin-bindings', headers })
+      expect(page.statusCode).toBe(200)
+      expect(page.json().schema.dataSources.users).toBeUndefined()
+      expect(JSON.stringify(page.json().schema.body)).toContain('主体 ID')
+      expect((await server.inject({ method: 'GET', url: '/api/iam/users', headers })).statusCode).toBe(403)
+    } finally {
+      await app.stop()
+    }
+  })
+  it('rejects key-only grant replacement when a role has advanced restrictions', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const iam = app.ctx.get('iam') as IamService
+      const role = await iam.createRole({ code: 'advanced-restrictions', name: 'Advanced restrictions' })
+      await iam.setGrants(role.id, [
+        { resourceKey: 'admin.iam.role:list', fieldPolicy: { name: 'mask' } },
+        { resourceKey: 'admin.iam.role:create', effect: 'DENY' }
+      ])
+      const token = await login(server, 'admin', 'Admin12345')
+      const headers = { authorization: `Bearer ${token}` }
+      const update = await server.inject({ method: 'PUT', url: `/api/iam/roles/${role.id}/grants/keys`, headers, payload: { resourceKeys: ['admin.iam.role:list'] } })
+      expect(update.statusCode).toBe(409)
+      const grants = await iam.listGrants(role.id)
+      expect(grants).toContainEqual(expect.objectContaining({ resourceKey: 'admin.iam.role:create', effect: 'DENY' }))
+      const fullRead = await server.inject({ method: 'GET', url: `/api/iam/roles/${role.id}/grants`, headers })
+      expect(fullRead.statusCode).toBe(200)
+      expect(fullRead.json().data).toContainEqual(expect.objectContaining({ resourceKey: 'admin.iam.role:list', fieldPolicy: { name: 'mask' } }))
+      const db = app.ctx.get('database') as import('@comlino/core/database').DatabaseService
+      const restricted = await db.withEntityManager((em) => em.findOne(adminRealmEntities.iam.grant, { roleId: role.id, resourceKey: 'admin.iam.role:list' } as never))
+      expect(restricted?.fieldPolicy).toEqual({ name: 'mask' })
+      await db.withEntityManager((em) => em.nativeUpdate(adminRealmEntities.iam.grant, { roleId: role.id, resourceKey: 'admin.iam.role:list' } as never, { fieldPolicyId: 'legacy-policy' } as never))
+      const replace = await server.inject({ method: 'PUT', url: `/api/iam/roles/${role.id}/grants`, headers, payload: { grants: [{ resourceKey: 'admin.iam.role:list', fieldPolicy: { name: 'mask' } }] } })
+      expect(replace.statusCode).toBe(409)
+      expect((await iam.listGrants(role.id)).find((grant) => grant.resourceKey === 'admin.iam.role:list')?.fieldPolicyId).toBe('legacy-policy')
+    } finally {
+      await app.stop()
+    }
+  })
+  it('saves the signed-in administrator preference at system scope', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const token = await login(server, 'admin', 'Admin12345')
+      const headers = { authorization: `Bearer ${token}` }
+      const update = await server.inject({ method: 'PUT', url: '/api/profile/preferences/console.locale.default', headers, payload: { value: 'en-US' } })
+      expect(update.statusCode).toBe(200)
+      const list = await server.inject({ method: 'GET', url: '/api/profile/preferences', headers })
+      expect(list.statusCode).toBe(200)
+      expect(list.json().data).toContainEqual(expect.objectContaining({ key: 'console.locale.default', value: 'en-US', source: 'user' }))
+    } finally {
+      await app.stop()
+    }
+  })
   it('applies custom scope restrictions to both page resources and APIs', async () => {
     const { app, server } = await startRealm({ allows: () => false })
     try {
@@ -361,6 +493,12 @@ describe('admin realm authorization', () => {
       // Pages needing resources the operator does not hold stay hidden.
       expect(sitemap.pages.map((page: { id: string }) => page.id)).not.toContain('comlino.console.settings')
       expect(sitemap.permissions).not.toContain('iam.role:create')
+
+      // The shipped role page filters mutation controls for a list-only operator.
+      const rolesPage = await server.inject({ method: 'GET', url: '/api/pages/comlino.console.iam', headers })
+      expect(rolesPage.statusCode).toBe(200)
+      expect(JSON.stringify(rolesPage.json().schema.body)).not.toContain('编辑')
+      expect(JSON.stringify(rolesPage.json().schema.body)).not.toContain('删除')
 
       const page = await server.inject({ method: 'GET', url: '/api/pages/admin.roles', headers })
       expect(page.statusCode).toBe(200)
@@ -529,6 +667,91 @@ describe('admin realm authorization', () => {
         payload: { resourceKeys: ['operations.tenant:list'] }
       })
       expect(response.statusCode).toBe(403)
+    } finally {
+      await app.stop()
+    }
+  })
+
+  it('refuses to remove a deny on a resource the grant editor does not hold', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const admin = await login(server, 'admin', 'Admin12345')
+      const headers = { authorization: `Bearer ${admin}` }
+      const editorRole = (await server.inject({ method: 'POST', url: '/api/iam/roles', headers, payload: { code: 'deny_editor', name: 'Deny editor' } })).json().data.id as string
+      await server.inject({ method: 'PUT', url: `/api/iam/roles/${editorRole}/grants/keys`, headers, payload: { resourceKeys: ['iam.role:grant'] } })
+      await createAdminUser(app, 'deny-editor', 'DenyEditor123!', editorRole)
+      const targetRole = (await server.inject({ method: 'POST', url: '/api/iam/roles', headers, payload: { code: 'deny_target', name: 'Deny target' } })).json().data.id as string
+      const set = await server.inject({ method: 'PUT', url: `/api/iam/roles/${targetRole}/grants`, headers, payload: { grants: [{ resourceKey: 'operations.tenant:disable', effect: 'DENY' }] } })
+      expect(set.statusCode).toBe(200)
+      const editor = await login(server, 'deny-editor', 'DenyEditor123!')
+      const response = await server.inject({ method: 'PUT', url: `/api/iam/roles/${targetRole}/grants`, headers: { authorization: `Bearer ${editor}` }, payload: { grants: [] } })
+      expect(response.statusCode).toBe(403)
+      const grants = await server.inject({ method: 'GET', url: `/api/iam/roles/${targetRole}/grants`, headers })
+      expect(grants.json().data).toMatchObject([{ resourceKey: 'operations.tenant:disable', effect: 'DENY' }])
+    } finally {
+      await app.stop()
+    }
+  })
+
+  it('rejects malformed field policies instead of storing ineffective restrictions', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const admin = await login(server, 'admin', 'Admin12345')
+      const headers = { authorization: `Bearer ${admin}` }
+      const role = (await server.inject({ method: 'POST', url: '/api/iam/roles', headers, payload: { code: 'invalid_policy', name: 'Invalid policy' } })).json().data.id as string
+      const response = await server.inject({ method: 'PUT', url: `/api/iam/roles/${role}/grants`, headers, payload: { grants: [{ resourceKey: 'iam.user:list', fieldPolicy: { email: 'hidden' } }] } })
+      expect(response.statusCode).toBe(400)
+    } finally {
+      await app.stop()
+    }
+  })
+
+  it('denies a grant whose linked field policy cannot be resolved', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const iam = app.ctx.get('iam') as IamService
+      const role = await iam.createRole({ code: 'linked_policy', name: 'Linked policy' })
+      await iam.setGrants(role.id, [{ resourceKey: 'admin.iam.user:list' }])
+      await createAdminUser(app, 'linked-policy-user', 'LinkedPolicy123!', role.id)
+      const db = app.ctx.get('database') as import('@comlino/core/database').DatabaseService
+      await db.withEntityManager((em) => em.nativeUpdate(adminRealmEntities.iam.grant, { roleId: role.id, resourceKey: 'admin.iam.user:list' } as never, { fieldPolicyId: 'unresolved' } as never))
+      iam.invalidate()
+      const token = await login(server, 'linked-policy-user', 'LinkedPolicy123!')
+      const headers = { authorization: `Bearer ${token}` }
+      const response = await server.inject({ method: 'GET', url: '/api/iam/users', headers })
+      expect(response.statusCode).toBe(403)
+      const sitemap = await server.inject({ method: 'GET', url: '/api/sitemap', headers })
+      expect(sitemap.json().permissions).not.toContain('iam.user:list')
+      await db.withEntityManager((em) => em.nativeUpdate(adminRealmEntities.iam.grant, { roleId: role.id, resourceKey: 'admin.iam.user:list' } as never, { fieldPolicyId: null, fieldPolicy: { email: 'invalid' } } as never))
+      iam.invalidate()
+      expect((await server.inject({ method: 'GET', url: '/api/iam/users', headers })).statusCode).toBe(403)
+    } finally {
+      await app.stop()
+    }
+  })
+
+  it('prevents delegation and binding that weaken the editor’s field restrictions', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const headers = { authorization: `Bearer ${await login(server, 'admin', 'Admin12345')}` }
+      const createRole = async (code: string) => (await server.inject({ method: 'POST', url: '/api/iam/roles', headers, payload: { code, name: code } })).json().data.id as string
+      const editorRole = await createRole('field_restricted_editor')
+      const resourceKey = 'admin.iam.user:list'
+      const grants = [{ resourceKey: 'iam.role:grant' }, { resourceKey: 'iam.binding:create' }, { resourceKey, fieldPolicy: { email: 'omit' } }]
+      expect((await server.inject({ method: 'PUT', url: `/api/iam/roles/${editorRole}/grants`, headers, payload: { grants } })).statusCode).toBe(200)
+      const userId = await createAdminUser(app, 'field-editor', 'FieldEditor123!', editorRole)
+      const unrestricted = await createRole('field_unrestricted')
+      expect((await server.inject({ method: 'PUT', url: `/api/iam/roles/${unrestricted}/grants/keys`, headers, payload: { resourceKeys: [resourceKey] } })).statusCode).toBe(200)
+      const editorHeaders = { authorization: `Bearer ${await login(server, 'field-editor', 'FieldEditor123!')}` }
+      const target = await createRole('field_target')
+      const write = await server.inject({ method: 'PUT', url: `/api/iam/roles/${target}/grants/keys`, headers: editorHeaders, payload: { resourceKeys: [resourceKey] } })
+      expect(write.statusCode).toBe(403)
+      const restrictedWrite = await server.inject({ method: 'PUT', url: `/api/iam/roles/${target}/grants`, headers: editorHeaders, payload: { grants: [{ resourceKey, fieldPolicy: { email: 'omit' } }] } })
+      expect(restrictedWrite.statusCode).toBe(200)
+      const binding = await server.inject({ method: 'POST', url: '/api/iam/bindings', headers: editorHeaders, payload: { roleId: unrestricted, subjectType: 'user', subjectId: userId, scope: { type: 'system' } } })
+      expect(binding.statusCode).toBe(403)
+      const restrictedBinding = await server.inject({ method: 'POST', url: '/api/iam/bindings', headers: editorHeaders, payload: { roleId: target, subjectType: 'user', subjectId: userId, scope: { type: 'system' } } })
+      expect(restrictedBinding.statusCode).toBe(201)
     } finally {
       await app.stop()
     }

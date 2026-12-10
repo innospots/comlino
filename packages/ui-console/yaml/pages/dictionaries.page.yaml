@@ -5,6 +5,9 @@ page:
 access:
   type: resource
   resource: system.dictionary:list
+state:
+  selectedItems: []
+  selectedCode: ''
 dataSources:
   dictionaries:
     type: http
@@ -46,3 +49,38 @@ body:
                   type: Text
                   props:
                     text: "${row.items != null ? row.items.length : 0}"
+              - title: 操作
+                cell:
+                  type: Button
+                  props: { text: 查看条目, variant: text }
+                  events:
+                    onClick:
+                      - action: setState
+                        params:
+                          selectedItems: ${row.items}
+                          selectedCode: "${row.namespace + '.' + row.code}"
+                      - action: overlay.open
+                        params:
+                          overlay:
+                            type: modal
+                            title: 字典条目
+                            content:
+                              type: Table
+                              props:
+                                rowKey: id
+                                dataSource: ${state.selectedItems}
+                                emptyText: 暂无条目
+                                columns:
+                                  - { title: 值, dataIndex: value }
+                                  - { title: 标签 Key, dataIndex: labelKey }
+                                  - title: 中文标签
+                                    cell:
+                                      type: Text
+                                      props:
+                                        text: "${row.labelI18n['zh-CN']}"
+                                  - title: 英文标签
+                                    cell:
+                                      type: Text
+                                      props:
+                                        text: "${row.labelI18n['en-US']}"
+                                  - { title: 排序, dataIndex: sortOrder }

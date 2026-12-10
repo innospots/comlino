@@ -1,0 +1,113 @@
+dsl: '1.0'
+page:
+  id: comlino.console.users
+  title: 管理员账号
+access:
+  type: resource
+  resource: iam.user:list
+dataSources:
+  users:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/iam/users
+body:
+  type: Page
+  children:
+    - type: PageHeader
+      props:
+        title: 用户账号
+        description: 查看当前范围内的账号及其状态。
+      children:
+        - type: Button
+          props: { text: 刷新 }
+          events:
+            onClick:
+              - action: reload
+                params: { dataSource: users }
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.users}
+            loading: ${dataStatus.users.loading}
+            emptyText: 暂无用户
+            columns:
+              - { title: 用户名, dataIndex: username }
+              - { title: 显示名称, dataIndex: displayName }
+              - { title: 邮箱, dataIndex: email }
+              - { title: 状态, dataIndex: status }
+              - title: 操作
+                cell:
+                  type: Flex
+                  props: { gap: small }
+                  children:
+                    - type: Button
+                      access:
+                        requests:
+                          - { method: GET, url: '/api/iam/users/${row.id}' }
+                      props: { text: 详情, variant: text }
+                      events:
+                        onClick:
+                          - id: readUser
+                            action: request
+                            params:
+                              method: GET
+                              url: /api/iam/users/${row.id}
+                          - action: if
+                            params:
+                              condition: ${actions.readUser != null && actions.readUser.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 用户详情加载失败。 }
+                              else:
+                                - action: overlay.open
+                                  params:
+                                    overlay:
+                                      type: modal
+                                      title: 用户详情
+                                      content:
+                                        type: Descriptions
+                                        props:
+                                          column: 1
+                                          items:
+                                            - { label: 用户 ID, value: '${actions.readUser.id}' }
+                                            - { label: 用户名, value: '${actions.readUser.username}' }
+                                            - { label: 显示名称, value: '${actions.readUser.displayName}' }
+                                            - { label: 邮箱, value: '${actions.readUser.email}' }
+                                            - { label: 状态, value: '${actions.readUser.status}' }
+                    - type: Popconfirm
+                      access:
+                        requests:
+                          - { method: POST, url: '/api/iam/users/${row.id}/disable' }
+                      props:
+                        title: 停用该用户？
+                        description: 用户将无法继续登录。
+                        confirmText: 停用
+                        danger: true
+                      events:
+                        onConfirm:
+                          - id: disableUser
+                            action: request
+                            params:
+                              method: POST
+                              url: /api/iam/users/${row.id}/disable
+                          - action: if
+                            params:
+                              condition: ${actions.disableUser != null && actions.disableUser.ok == false}
+                              then:
+                                - action: message
+                                  params: { messageType: error, text: 停用失败，请检查账号状态和权限。 }
+                              else:
+                                - action: message
+                                  params: { messageType: success, text: 用户已停用。 }
+                                - action: reload
+                                  params: { dataSource: users }
+                      children:
+                        - type: Button
+                          props:
+                            text: 停用
+                            danger: true
+                            disabled: "${row.status != 'ACTIVE'}"

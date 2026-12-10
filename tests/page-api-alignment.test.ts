@@ -1,7 +1,6 @@
 import { ADMIN_RESOURCES } from '../packages/admin/src/resources.js'
 import { PORTAL_RESOURCES } from '../packages/portal/src/resources.js'
 import { registerWorkspaceEndpoints as portalregisterWorkspaceEndpoints } from '../packages/portal/src/workspace/endpoint/register-workspace-endpoints.js'
-import { registerWorkspaceEndpoints as adminregisterWorkspaceEndpoints } from '../packages/admin/src/workspace/endpoint/register-workspace-endpoints.js'
 import { registerTenantProfileEndpoints as portalregisterTenantProfileEndpoints } from '../packages/portal/src/tenant/endpoint/register-tenant-profile-endpoints.js'
 import { registerTenantProfileEndpoints as adminregisterTenantProfileEndpoints } from '../packages/admin/src/tenant/endpoint/register-tenant-profile-endpoints.js'
 import { registerTenantEndpoints as portalregisterTenantEndpoints } from '../packages/portal/src/tenant/endpoint/register-tenant-endpoints.js'
@@ -9,7 +8,6 @@ import { registerTenantEndpoints as adminregisterTenantEndpoints } from '../pack
 import { registerSettingsEndpoints as portalregisterSettingsEndpoints } from '../packages/portal/src/settings/endpoint/register-settings-endpoints.js'
 import { registerSettingsEndpoints as adminregisterSettingsEndpoints } from '../packages/admin/src/settings/endpoint/register-settings-endpoints.js'
 import { registerProjectEndpoints as portalregisterProjectEndpoints } from '../packages/portal/src/project/endpoint/register-project-endpoints.js'
-import { registerProjectEndpoints as adminregisterProjectEndpoints } from '../packages/admin/src/project/endpoint/register-project-endpoints.js'
 import { registerNavigationEndpoints as portalregisterNavigationEndpoints } from '../packages/portal/src/navigation/endpoint/register-navigation-endpoints.js'
 import { registerNavigationEndpoints as adminregisterNavigationEndpoints } from '../packages/admin/src/navigation/endpoint/register-navigation-endpoints.js'
 import { registerIdentityEndpoints as portalregisterIdentityEndpoints } from '../packages/portal/src/identity/endpoint/register-identity-endpoints.js'
@@ -60,8 +58,6 @@ function api(realm: 'admin' | 'portal'): ApiRegistry {
     adminregisterSettingsEndpoints(registry, stub)
     adminregisterTenantEndpoints(registry, stub)
     adminregisterTenantProfileEndpoints(registry, stub)
-    adminregisterWorkspaceEndpoints(registry, stub)
-    adminregisterProjectEndpoints(registry, stub)
     adminregisterAuditEndpoints(registry, stub)
     // The Admin realm contributes the `/api/operations/*` routes its pages use.
     registerOperationsEndpoints(registry, stub)
@@ -148,6 +144,13 @@ function pageRequests(): RequestRef[] {
 }
 
 describe('page endpoints resolve to declared routes', () => {
+  it('accounts for every registered Admin route in the page coverage inventory', () => {
+    const inventory = readFileSync(join(repoRoot, 'packages/ui-console/ADMIN_ENDPOINT_COVERAGE.md'), 'utf8')
+    const missing = api('admin').list()
+      .filter((route) => !inventory.includes(`${route.method} \`${route.path}\``))
+      .map((route) => `${route.method} ${route.path}`)
+    expect(missing).toEqual([])
+  })
   it('declares a route for every URL a page mentions', () => {
     const admin = api('admin')
     const portal = api('portal')

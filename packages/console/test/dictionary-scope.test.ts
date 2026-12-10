@@ -59,6 +59,13 @@ function contextFor(scope: AuthorizationContext['scope']): AuthorizationContext 
 const items = [{ value: 'a', labelI18n: { 'zh-CN': 'A' } }]
 
 describe('dictionary write scope', () => {
+  it('exposes the label key of a contributed item', async () => {
+    const definitions = { dictionaries: [{ namespace: 'audit', code: 'result', labelKey: 'dictionary.result', items: [{ value: 'SUCCESS', labelKey: 'dictionary.result.success' }] }] } as unknown as ContributionSnapshot
+    const dictionaries = new DictionaryService({ applicationId: 'label-test', db, snapshot: definitions })
+    await dictionaries.sync()
+    const result = await dictionaries.list()
+    expect(result[0]?.items[0]).toMatchObject({ value: 'SUCCESS', labelKey: 'dictionary.result.success' })
+  })
   it('writes a tenant dictionary without affecting other tenants', async () => {
     const dictionaries = new DictionaryService({ applicationId: 'app', db, snapshot })
     await dictionaries.setItems({

@@ -18,7 +18,8 @@ export function registerSetKeysRoleGrantEndpoint(api: ApiRegistry, iam: IamServi
       await iam.setGrants(
         (request.params as { id: string }).id,
         body.resourceKeys.map((resourceKey) => ({ resourceKey })),
-        tenantOf(request.context)
+        tenantOf(request.context),
+        { simpleOnly: true }
       )
       return { updated: true }
     }

@@ -2,9 +2,8 @@
 #
 # 闭环：选择角色 → 读取该角色已授予的资源 → 勾选后整体替换。
 #
-# 授权存在 `iam_grant`（roleId + resourceKey + effect），保存语义是「整体替换」
-# 而不是增量勾选，因此接口是 `PUT /api/iam/roles/:id/grants`。页面先读后写，
-# 用户看到的勾选态就是下一次写入的完整集合。
+# 简化编辑器只展示 ALLOW 资源键。保存会整体替换简单授权；服务端拒绝
+# 此接口覆盖已有的 DENY 或字段限制，避免丢失页面不能表示的规则。
 #
 # 页面、角色选项和授权查询使用 `iam.role:read`。写入需要 `iam.role:grant`，
 # 保存按钮通过 `access.requests` 与写入接口使用相同的权限。
@@ -21,7 +20,9 @@ access:
 
 state:
   roleId: ''
+  loadedRoleId: ''
   selected: []
+  grantDetails: []
 
 dataSources:
   roleOptions:
@@ -70,6 +71,7 @@ body:
                   - action: setState
                     params:
                       roleId: ${event}
+                      loadedRoleId: ''
                       selected: []
                   - id: loadGrants
                     action: request
@@ -83,6 +85,12 @@ body:
                         - action: setState
                           params:
                             selected: ${actions.loadGrants}
+                            loadedRoleId: ${event}
+                      else:
+                        - action: message
+                          params:
+                            messageType: error
+                            text: 授权加载失败，请重新选择角色后再保存。
 
     - type: Card
       props:
@@ -114,6 +122,52 @@ body:
             className: mt-4
           children:
             - type: Button
+              access:
+                requests:
+                  - { method: GET, url: '/api/iam/roles/${state.roleId}/grants' }
+              props:
+                text: 查看完整授权
+                disabled: "${state.roleId == '' || state.loadedRoleId != state.roleId}"
+              events:
+                onClick:
+                  - id: readFullGrants
+                    action: request
+                    params:
+                      method: GET
+                      url: /api/iam/roles/${state.roleId}/grants
+                  - action: if
+                    params:
+                      condition: ${actions.readFullGrants != null && actions.readFullGrants.ok == false}
+                      then:
+                        - action: message
+                          params: { messageType: error, text: 完整授权加载失败。 }
+                      else:
+                        - action: setState
+                          params:
+                            grantDetails: ${actions.readFullGrants}
+                        - action: overlay.open
+                          params:
+                            overlay:
+                              type: modal
+                              title: 完整授权
+                              width: 760
+                              content:
+                                type: Table
+                                props:
+                                  rowKey: id
+                                  dataSource: ${state.grantDetails}
+                                  emptyText: 暂无授权
+                                  columns:
+                                    - { title: 资源, dataIndex: resourceKey }
+                                    - { title: 效果, dataIndex: effect }
+                                    - { title: 字段策略 ID, dataIndex: fieldPolicyId }
+                                    - title: 字段限制
+                                      cell:
+                                        type: JSONViewer
+                                        props:
+                                          data: ${row.fieldPolicy}
+                                          copyable: false
+            - type: Button
               # 写授权需要的资源来自接口契约（PUT .../grants/keys → iam.role:grant），
               # 页面读取权限不会授予写入权限。
               access:
@@ -123,6 +177,7 @@ body:
               props:
                 text: 保存授权
                 variant: primary
+                disabled: "${state.roleId == '' || state.loadedRoleId != state.roleId || data.resourceOptions == null}"
               events:
                 onClick:
                   - id: saveGrants
@@ -139,7 +194,7 @@ body:
                         - action: message
                           params:
                             messageType: error
-                            text: 保存失败，请确认当前账号拥有角色授权权限。
+                            text: 保存失败。请检查委派权限；包含拒绝规则或字段限制的角色需要使用完整授权接口维护。
                       else:
                         - action: message
                           params:

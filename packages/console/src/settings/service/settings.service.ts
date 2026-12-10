@@ -81,7 +81,7 @@ export class SettingsService {
         type: definition.type,
         labelKey: definition.labelKey,
         scope: row?.scopeKey ?? appKey,
-        value: row?.valueJson ?? definition.defaultValue,
+        value: definition.secret ? undefined : row?.valueJson ?? definition.defaultValue,
         source,
         secret: definition.secret ?? false
       }
@@ -165,12 +165,18 @@ export class SettingsService {
       if (callerScope !== 'system' && callerScope !== 'platform') {
         throw new AuthorizationError(undefined, { reason: 'application scope requires a system grant' })
       }
-    } else if (callerTenant === undefined) {
-      throw new AuthorizationError(undefined, { reason: 'setting write requires a tenant scope' })
-    } else if (input.scopeKey === 'tenant' && input.tenantId !== callerTenant) {
-      throw new AuthorizationError(undefined, { reason: 'tenant scope must match the selected tenant' })
-    } else if (input.scopeKey === 'user' && input.userId !== input.actor.principal.id) {
-      throw new AuthorizationError(undefined, { reason: 'can only write own preferences' })
+    } else if (input.scopeKey === 'tenant') {
+      if (callerTenant === undefined || input.tenantId !== callerTenant) {
+        throw new AuthorizationError(undefined, { reason: 'tenant scope must match the selected tenant' })
+      }
+    } else {
+      if (input.userId !== input.actor.principal.id) {
+        throw new AuthorizationError(undefined, { reason: 'can only write own preferences' })
+      }
+      const adminSystemScope = this.options.realm === 'admin' && input.actor.realm === 'admin' && callerScope === 'system'
+      if (callerTenant === undefined && !adminSystemScope) {
+        throw new AuthorizationError(undefined, { reason: 'setting write requires a tenant scope' })
+      }
     }
 
     if (definition.securityFloor && input.scopeKey !== 'app') {

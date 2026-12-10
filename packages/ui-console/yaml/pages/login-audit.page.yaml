@@ -1,0 +1,124 @@
+dsl: '1.0'
+page:
+  id: comlino.console.login-audit
+  title: 登录审计
+access:
+  type: resource
+  resource: audit.login:list
+state:
+  userId: ""
+  success: ""
+  pageNo: 1
+  pageSize: 20
+dataSources:
+  audit:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/audit/logins
+      params:
+        userId: ${state.userId}
+        success: "${state.success == '' ? null : state.success}"
+        page: ${state.pageNo}
+        pageSize: ${state.pageSize}
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 企业设置
+          - label: 登录审计
+    - type: PageHeader
+      props:
+        title: 登录审计
+    - type: Card
+      children:
+        - type: Form
+          props:
+            name: auditSearch
+            layout: inline
+            initialValues:
+              userId: ${state.userId}
+              success: "${state.success == '' ? '__ALL__' : state.success}"
+          events:
+            onSubmit:
+              - action: setState
+                params:
+                  userId: ${event.userId}
+                  success: "${event.success == '__ALL__' ? '' : event.success}"
+                  pageNo: 1
+              - action: reload
+                params:
+                  dataSource: audit
+          children:
+            - type: Field
+              props:
+                label: 用户 ID
+              children:
+                - type: Input
+                  props:
+                    name: userId
+            - type: Field
+              props:
+                label: 结果
+              children:
+                - type: Select
+                  props:
+                    name: success
+                    options:
+                      - { label: 全部, value: __ALL__ }
+                      - { label: 成功, value: 'true' }
+                      - { label: 失败, value: 'false' }
+            - type: Field
+              props:
+                label: " "
+              children:
+                - type: Button
+                  props:
+                    text: 查询
+                    submit: true
+                    htmlType: submit
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.audit.items}
+            loading: ${dataStatus.audit.loading}
+            columns:
+              - title: 时间
+                dataIndex: occurredAt
+              - title: 用户 ID
+                dataIndex: userId
+              - title: 用户名
+                dataIndex: username
+              - title: 结果码
+                dataIndex: code
+              - title: IP
+                dataIndex: ip
+              - title: 成功
+                dataIndex: success
+        - type: Pagination
+          props:
+            total: ${data.audit.total}
+            page: ${state.pageNo}
+            pageSize: ${state.pageSize}
+            pageSizeOptions: [10, 20, 50]
+            align: right
+            className: mt-3
+          events:
+            onChange:
+              - action: setState
+                params:
+                  pageNo: ${event}
+              - action: reload
+                params:
+                  dataSource: audit
+            onPageSizeChange:
+              - action: setState
+                params:
+                  pageNo: 1
+                  pageSize: ${event}
+              - action: reload
+                params:
+                  dataSource: audit

@@ -77,6 +77,23 @@ function contextFor(scope: AuthorizationContext['scope'], resource = 'system.set
 }
 
 describe('settings scope', () => {
+  it('does not expose secret setting defaults in list responses', async () => {
+    const secretSnapshot = { settings: [{ namespace: 'private', key: 'token', type: 'string', defaultValue: 'sensitive-default', scopes: ['application'], labelKey: 'token', secret: true }] } as unknown as ContributionSnapshot
+    const settings = new SettingsService({ applicationId: 'app', realm: 'portal', repository: new SettingRepository(db, { applicationId: 'app', realm: 'portal' }), snapshot: secretSnapshot })
+    const [view] = await settings.list({})
+    expect(view?.secret).toBe(true)
+    expect(view?.value).toBeUndefined()
+  })
+  it('allows an admin at system scope to update only their own preference', async () => {
+    const settings = new SettingsService({ applicationId: 'app', realm: 'admin', repository: new SettingRepository(db, { applicationId: 'app', realm: 'admin' }), snapshot })
+    const actor = { ...contextFor({ type: 'system' }, 'admin.profile.setting:update'), realm: 'admin' } as AuthorizationContext
+    await expect(settings.set({ key: 'console.locale.default', scopeKey: 'user', userId: 'u1', value: 'en-US', actor })).resolves.toBeUndefined()
+    expect((await settings.list({ userId: 'u1' })).find((item) => item.key === 'console.locale.default')?.value).toBe('en-US')
+    await expect(settings.set({ key: 'console.locale.default', scopeKey: 'user', userId: 'u2', value: 'en-US', actor })).rejects.toThrow(/FORBIDDEN/)
+    const portalActor = contextFor({ type: 'system' }, 'profile.setting:update')
+    const portal = new SettingsService({ applicationId: 'app', realm: 'portal', repository: new SettingRepository(db, { applicationId: 'app', realm: 'portal' }), snapshot })
+    await expect(portal.set({ key: 'console.locale.default', scopeKey: 'user', userId: 'u1', value: 'en-US', actor: portalActor })).rejects.toThrow(/FORBIDDEN/)
+  })
   it('refuses to write application-wide settings from a tenant scope', async () => {
     const settings = new SettingsService({ applicationId: 'app', realm: 'portal', repository: new SettingRepository(db, { applicationId: 'app', realm: 'portal' }), snapshot })
     const tenantContext = contextFor({ type: 'tenant', tenantId: 't1' })

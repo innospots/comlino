@@ -35,6 +35,11 @@ menus:
     icon: settings
     order: 2
     children:
+      - id: console-users
+        type: page
+        pageId: comlino.console.users
+        title: 用户账号
+        icon: users
       - id: console-iam
         type: page
         pageId: comlino.console.iam
@@ -45,6 +50,11 @@ menus:
         pageId: comlino.console.iam-grants
         title: 角色授权
         icon: key
+      - id: console-admin-bindings
+        type: page
+        pageId: comlino.console.admin-bindings
+        title: 角色绑定
+        icon: users
       - id: console-tenants
         type: page
         pageId: comlino.console.tenants
@@ -65,6 +75,11 @@ menus:
         pageId: comlino.console.audit
         title: 操作审计
         icon: scroll
+      - id: console-login-audit
+        type: page
+        pageId: comlino.console.login-audit
+        title: 登录审计
+        icon: history
 
   - id: operations
     type: group

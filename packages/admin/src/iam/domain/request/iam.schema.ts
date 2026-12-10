@@ -22,7 +22,7 @@ export const GRANTS_SCHEMA = {
         properties: {
           resourceKey: { type: 'string' },
           effect: { type: 'string', enum: ['ALLOW', 'DENY'] },
-          fieldPolicy: { type: 'object' }
+          fieldPolicy: { type: 'object', additionalProperties: { type: 'string', enum: ['omit', 'mask', 'read'] } }
         },
         additionalProperties: false
       }

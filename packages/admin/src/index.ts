@@ -1,4 +1,4 @@
-import { adminContributionSource, createAdminComponents } from './component.js'
+import { adminCapabilities, adminContributionSource, createAdminComponents } from './component.js'
 /**
  * Admin preset composition.
  *
@@ -52,7 +52,7 @@ export interface AdminPresetOptions {
   scopePolicy?: HttpComponentOptions['scopePolicy']
   /** Override the tenant owner initializer for shared tenant services. */
   tenantInitializer?: ConsoleComponentOptions['tenantInitializer']
-  /** Optional Console modules beyond the default full compatibility set. */
+  /** Optional Console modules; workspace and project are Portal-only. */
   capabilities?: ConsoleCapabilities
   /** Module id -> artifact digest, from the loaded deployment; see the web gate. */
   moduleDigests?: WebComponentOptions['moduleDigests']
@@ -77,8 +77,6 @@ function requiredServices(capabilities: ResolvedConsoleCapabilities): string[] {
     'audit',
   ]
   if (capabilities.tenantProfile) services.push('tenantProfiles')
-  if (capabilities.workspace) services.push('workspaces')
-  if (capabilities.project) services.push('projects')
   return services
 }
 
@@ -94,7 +92,8 @@ export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
     ...(options.scopePolicy ? { scopePolicy: options.scopePolicy } : {}),
     capabilities: options.capabilities
   })
-  const resolved = resolveConsoleCapabilities(options.capabilities)
+  const capabilities = adminCapabilities(options.capabilities)
+  const resolved = resolveConsoleCapabilities(capabilities)
   return {
     components: [
       ...consoleComponents,
@@ -121,8 +120,8 @@ export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
         auditService: 'audit'
       })
     ],
-    entities: [...consoleEntities('admin', adminRealmEntities, options.capabilities), ...ADMIN_OPERATION_ENTITIES],
-    source: adminContributionSource(options.capabilities)
+    entities: [...consoleEntities('admin', adminRealmEntities, capabilities), ...ADMIN_OPERATION_ENTITIES],
+    source: adminContributionSource(capabilities)
   }
 }
 
