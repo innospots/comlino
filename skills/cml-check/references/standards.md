@@ -117,7 +117,8 @@ base <- core <- service <- console <- admin / portal
 - Business domains live in `packages/<domain>-{core,portal,admin}`; core owns entities,
   DB access, services and migrations; portal/admin own realm-specific endpoint/pages/client.
 - Portal/admin packages must not import each other. UI packages are per realm.
-- Pactor routes are menu-driven; package pages need an app `sitemap.yaml` menu entry.
+- Pactor routes are menu-driven; package pages need an effective menu entry from the
+  module or the app. An application entry overrides a module entry for the same page.
 - Custom React client components import React explicitly (classic JSX build).
 - Optional bootstrap: `config/bootstrap/{roles,users}.yaml`; `resources` is a flat list.
   Admin roles system-scoped; Portal roles tenant-scoped. Idempotent, no password overwrite.

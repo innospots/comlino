@@ -1,6 +1,6 @@
 ---
 name: cml-design
-description: Use before implementation for feature/API/data/auth/page/extension design: scope, contracts, access matrix, tenancy, failure paths, migrations and test plan.
+description: 'Use before implementation for feature/API/data/auth/page/extension design: scope, contracts, access matrix, tenancy, failure paths, migrations and test plan.'
 ---
 
 # Comlino Design

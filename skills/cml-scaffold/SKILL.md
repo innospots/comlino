@@ -1,6 +1,6 @@
 ---
 name: cml-scaffold
-description: Use for scaffolding and generators: create app, generate extension/domain, CLI templates, local dev/build/start/db helpers and exit behavior.
+description: 'Use for scaffolding and generators: create app, generate extension/domain, CLI templates, local dev/build/start/db helpers and exit behavior.'
 ---
 
 # Comlino Scaffold
@@ -12,6 +12,8 @@ Read [cml-check](../cml-check/SKILL.md), then
 [status code standards](../cml-check/references/status-codes.md) and
 [testing](../cml-check/references/testing.md). CLI-specific constraints are in
 [cli](../cml-check/references/cli.md).
+For actual CLI output, supported flags and template gaps, read
+[scaffold workflow](references/scaffold-workflow.md).
 
 ## Rules
 
@@ -20,14 +22,13 @@ Read [cml-check](../cml-check/SKILL.md), then
 - Discover workspace root before nested app package.json.
 - Generated app must have coherent appId/profile/dependencies/runtime/config/YAML/tests.
 - Use valid published dependency versions in generated projects, not workspace-only refs.
-- Generated extensions preserve dotted IDs and include manifest/package/tsconfig/source/
-  migrations/config/test. Keep extension id, Pactor module id, frontend module id and
-  npm package reference aligned.
-- Generated domain skeletons use feature-first paths and correct entity base,
-  repository base and `idField`:
-  `<feature>/{domain/{entity,model,request,vo,constants},repository,service,endpoint}`.
-- Generate one file per class/interface/constant and one endpoint per route; never
-  generate a catch-all endpoint/component/request file.
+- Generated extensions preserve dotted IDs and include a manifest and package/tsconfig;
+  backend variants also include source, migrations, config and a placeholder test.
+  Keep each frontend declaration consistent with its module ID and package/path; an
+  npm package name need not equal the module ID.
+- Generated domain skeletons currently contain entity, repository, status and index only;
+  add the missing feature layers and realm-specific endpoints required by the task.
+- In completed code, use one primary definition per file and one endpoint per route.
 - Generate `<feature>/domain/status/<feature>.status.ts` with a feature namespace and
   matching i18n keys when the feature has business rules.
 - `prod` rejects unsigned installs and dev-only local links.

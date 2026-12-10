@@ -4,7 +4,7 @@
 
 `@comlino/console` owns shared enterprise domains for Admin and Portal:
 
-- identity: users, password credentials, sessions, API keys, login audit;
+- identity: users, password credentials, sessions and login audit;
 - IAM: resources, roles, grants, scoped bindings, data/field policies;
 - tenant lifecycle: tenants, memberships, invitations, owner transfer, tenant profile;
 - organization / workspace / project optional scope modules;
@@ -95,7 +95,7 @@ base <- core <- service <- console <- admin / portal
 - Every route has an explicit `access` policy and uses the Service auth/scope/IAM order.
 - Validate bodies for mutation routes with JSON Schema where practical; services still
   validate domain rules and never trust `scope`, IDs or arrays from the client.
-- Return safe DTOs; never serialize credential hashes, session/API-key digests or secrets.
+- Return safe DTOs; never serialize credential hashes, session digests or secrets.
 - Pagination/sort uses the shared whitelist helpers.
 - Cross-tenant IDs must produce 404/403 without side effects, not an unscoped query.
 

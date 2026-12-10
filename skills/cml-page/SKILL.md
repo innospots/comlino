@@ -1,6 +1,6 @@
 ---
 name: cml-page
-description: Use for Pactor pages and UI: YAML pages, sitemap, navigation, fragments, modules, page access, bootstrap/static host and page dataSources.
+description: 'Use for Pactor pages and UI: YAML pages, sitemap, navigation, fragments, modules, page access, bootstrap/static host and page dataSources.'
 ---
 
 # Comlino Page
@@ -11,6 +11,8 @@ Read [cml-check](../cml-check/SKILL.md), then
 [integration standards](../cml-check/references/integration-standards.md) and
 [testing](../cml-check/references/testing.md). Web-specific rules are in
 [web](../cml-check/references/web.md).
+For frontend module structure, build, packing and Vite discovery, read
+[frontend modules](references/frontend-modules.md).
 
 ## Page access matrix
 
@@ -32,8 +34,8 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
 - Runtime routes are `/api/sitemap`, `/api/pages/:id`, `/api/fragments/:id` — the
   `SitemapApp` defaults. All are public routes with internal authorization; there is no
   separate `bootstrap` or `modules` endpoint.
-- Menus come from the application `sitemap.yaml` only. A module's sitemap contributes pages,
-  never navigation. One menu source of truth.
+- Application and module sitemaps can contribute menus. The loader merges them;
+  the application entry wins when both reference the same page.
 - The aggregated sitemap is filtered by effective resources and page access, but
   `/api/pages/:id` must re-authorize: menu visibility is not authorization.
   401 = not signed in, 403 = signed in without the grant, 404 = unknown page.
@@ -42,8 +44,9 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
 - Page dataSource APIs independently enforce auth/resource/tenant rules.
 - App shell YAML owns home/login/layouts and menus; business pages live in package Pactor
   Modules (`packages/<domain>-portal|admin`), not in `apps`.
-- Pactor routes are menu-driven: a module page without an app `sitemap.yaml` menu entry is
-  404 on direct navigation. Add a `pageId` reference after installing a module.
+- The Pactor host builds navigable routes from the effective menu tree. Supply a valid
+  `pageId` in a module or application menu for pages intended to be navigable; test
+  direct navigation as well as the page API.
 - Client and page code are grouped by feature: `src/client/<feature>/` and
   `src/pages/<feature>/`. `src/client/index.tsx` only aggregates feature exports.
 - Custom React client components must explicitly `import React from 'react'` because the

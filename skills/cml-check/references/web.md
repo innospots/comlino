@@ -47,9 +47,8 @@ data come through ports.
   `access.type: resource` takes precedence.
 - Pages the caller cannot open are dropped from the aggregated sitemap entirely, so the
   client never renders a menu entry that fails on navigation.
-- Menus come from the application `sitemap.yaml` only. Module sitemaps contribute pages,
-  never navigation: there is one menu source of truth. `group` entries are removed when all
-  children are filtered out.
+- Application and module sitemaps can contribute menus; the application entry wins for
+  the same page. `group` entries are removed when all children are filtered out.
 - Missing IAM port degrades to empty permissions, never to bypass.
 
 ## Runtime routes
@@ -102,7 +101,7 @@ payloads. Page ids are namespaced `<manifest.id>:<pageId>` for packed modules; F
 - [ ] Root and every resource path reject symlinks/escape.
 - [ ] Page/sitemap DSL, menu structure and resource codes are validated.
 - [ ] Page access is independent from menu/sitemap filtering (401 vs 403 vs 404).
-- [ ] Module sitemaps never contribute menus.
+- [ ] Module and application menus merge correctly and application overrides win.
 - [ ] Anonymous access is denied by default for non-public pages.
 - [ ] Page fragments resolve safely and terminate.
 - [ ] Missing IAM port degrades to empty permissions, never access.

@@ -1,6 +1,6 @@
 ---
 name: cml-dev
-description: Use for Comlino implementation: app composition, API, auth/tenancy, business data, extensions and security. One skill for all backend development details.
+description: 'Use for Comlino implementation: app composition, API, auth/tenancy, business data, extensions and security. One skill for all backend development details.'
 ---
 
 # Comlino Dev
@@ -71,12 +71,12 @@ Reference: [console](../cml-check/references/console.md),
 [service](../cml-check/references/service.md).
 
 - Tenant is the boundary; no parallel grant-group model.
-- Admin/Portal identities, roles, sessions, API keys and auth keys are separate.
+- Admin/Portal identities, roles, sessions and auth keys are separate.
 - Default deny; explicit DENY wins; scope/binding validity is rechecked.
 - Portal role/grant/binding/user operations filter by tenant.
 - Owner transfer updates IAM bindings transactionally; removal/disable invalidates cache.
 - Credentials unique by `(applicationId, type, identifier)`.
-- Sessions/API keys store digests; plaintext returned once.
+- Session tokens store digests; introduce API keys only for a concrete supported use case.
 - Test cross-tenant read + mutation, system-role protection and revocation.
 
 ## 5. Domain and data
@@ -96,7 +96,10 @@ Reference: [base](../cml-check/references/base.md),
 
 ## 6. Extensions
 
-Reference: [extensions](../cml-check/references/extensions.md).
+Reference: [extensions](../cml-check/references/extensions.md). For component authoring
+and extension loading, read [Cordis extension development](references/cordis-extensions.md).
+For defining a business feature, publishing its contracts/services and consuming it
+from another extension or app, read [business component integration](references/business-components.md).
 
 - Manifest/targets/dependencies/paths validated; contributions remain side-effect free.
 - Artifacts immutable/content-addressed with integrity/signature rules.
@@ -110,7 +113,7 @@ Reference: [extensions](../cml-check/references/extensions.md).
 Reference: [core](../cml-check/references/core.md),
 [console](../cml-check/references/console.md).
 
-- Argon2id passwords; HMAC/digest session/API keys; constant-time checks.
+- Argon2id passwords; HMAC/digest session tokens; constant-time checks.
 - AES-256-GCM with unique nonce, tag and AAD; rotation decrypts old/writes new.
 - Secrets never appear in logs/errors/URLs/audit/metadata.
 - Secret store operations enforce scope/purpose/ownership; masking is not authorization.
@@ -122,8 +125,8 @@ Reference: [core](../cml-check/references/core.md),
 - Business domain packages: `<domain>-core` owns entity/DB/service/migrations;
   `<domain>-portal` and `<domain>-admin` own endpoint/pages/client and depend on core.
 - Each realm owns its endpoint layer. For the controlled Admin persistence exception, follow the code standard.
-- Apps may reference package pages only through `sitemap.yaml`; without a menu entry the
-  Pactor route is not reachable.
+- Package pages intended for navigation need an effective module or app sitemap menu
+  entry; application entries override module entries for the same page.
 - Optional bootstrap files: `config/bootstrap/{roles,users}.yaml`. Admin roles use system
   scope; Portal roles are tenant-scoped and applied to bootstrapped users' tenants.
   `resources` is a flat resource-code list; `administrator: true` means all realm resources.

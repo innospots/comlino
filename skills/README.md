@@ -17,6 +17,11 @@ skill count small: **design, dev, check, scaffold, page**.
 data, extensions or security into separate skills. Page work is separate because it has
 its own YAML/UI/access contract.
 
+Implementation guides: [Cordis components and extensions](cml-dev/references/cordis-extensions.md),
+[business component development and integration](cml-dev/references/business-components.md),
+[frontend modules](cml-page/references/frontend-modules.md), and
+[scaffold output and workflow](cml-scaffold/references/scaffold-workflow.md).
+
 ## Canonical check references
 
 Every skill starts with [cml-check](cml-check/SKILL.md) and the relevant
