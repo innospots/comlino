@@ -459,12 +459,18 @@ importers:
       '@comlino/core':
         specifier: workspace:*
         version: link:../core
+      '@comlino/portal':
+        specifier: workspace:*
+        version: link:../portal
       '@comlino/service':
         specifier: workspace:*
         version: link:../service
       '@comlino/web':
         specifier: workspace:*
         version: link:../web
+      '@mikro-orm/decorators':
+        specifier: ^7.2.13
+        version: 7.2.13(@mikro-orm/core@7.2.13)(reflect-metadata@0.2.2)
       cordis:
         specifier: 4.0.0-rc.14
         version: 4.0.0-rc.14
@@ -476,6 +482,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@comlino/admin':
+        specifier: workspace:*
+        version: link:../admin
       '@comlino/console':
         specifier: workspace:*
         version: link:../console
@@ -485,6 +494,9 @@ importers:
       '@comlino/extensions':
         specifier: workspace:*
         version: link:../extensions
+      '@comlino/portal':
+        specifier: workspace:*
+        version: link:../portal
       '@comlino/web':
         specifier: workspace:*
         version: link:../web
@@ -612,6 +624,9 @@ importers:
 
   packages/portal:
     dependencies:
+      '@comlino/base':
+        specifier: workspace:*
+        version: link:../base
       '@comlino/console':
         specifier: workspace:*
         version: link:../console
@@ -624,6 +639,9 @@ importers:
       '@comlino/web':
         specifier: workspace:*
         version: link:../web
+      '@mikro-orm/decorators':
+        specifier: ^7.2.13
+        version: 7.2.13(@mikro-orm/core@7.2.13)(reflect-metadata@0.2.2)
       cordis:
         specifier: 4.0.0-rc.14
         version: 4.0.0-rc.14

@@ -1,8 +1,12 @@
+import { portalContributionSource, createPortalComponents } from '@comlino/portal'
+import { portalRealmEntities } from '@comlino/portal'
 import { describe, expect, it } from 'vitest'
+import type { DatabaseService } from '@comlino/core/database'
+import type { SecurityService } from '@comlino/core/security'
 import { ConfigService, type ApplicationConfig } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpServer } from '@comlino/service'
-import { consoleContributionSource, consoleEntities, createConsoleComponents } from '@comlino/console'
+import { consoleEntities, IdentityService } from '@comlino/console'
 
 const KEY = Buffer.alloc(32, 11).toString('base64')
 const AUTH_KEY = Buffer.alloc(32, 12).toString('base64')
@@ -36,13 +40,13 @@ async function start(csrf: boolean): Promise<{ app: ComlinoApplication; server: 
     realm: 'portal',
     target: 'portal',
     config: config(csrf),
-    sources: [consoleContributionSource('portal')],
+    sources: [portalContributionSource()],
     components: [
-      ...createConsoleComponents({ applicationId: 'csrf-app', realm: 'portal' }),
+      ...createPortalComponents({ applicationId: 'csrf-app', }),
       apiComponent(),
       httpComponent({
         listen: false,
-        after: ['identity', 'iam', 'tenants', 'resources', 'navigation', 'dictionaries', 'settings', 'audit', 'files'],
+        after: ['portalEndpoints','identity', 'iam', 'tenants', 'navigation', 'dictionaries', 'settings', 'audit'],
         authorizationService: 'iam',
         authService: 'identity',
         auditService: 'audit'
@@ -50,7 +54,7 @@ async function start(csrf: boolean): Promise<{ app: ComlinoApplication; server: 
     ],
     core: {
       security: { staticKey: { keyId: 'test', version: 1, key: KEY }, authKeyRef: 'AUTH_KEY', env: { AUTH_KEY } },
-      database: { memory: true, createSchema: true, entities: consoleEntities('portal') }
+      database: { memory: true, createSchema: true, entities: consoleEntities('portal', portalRealmEntities) }
     }
   })
   await app.start()
@@ -215,7 +219,7 @@ describe('CSRF protection for cookie-authenticated writes', () => {
       realm: 'portal',
       target: 'portal',
       config: config(true),
-      sources: [consoleContributionSource('portal')],
+      sources: [portalContributionSource()],
       components: [
         apiComponent(),
         httpComponent({
@@ -227,10 +231,46 @@ describe('CSRF protection for cookie-authenticated writes', () => {
       ],
       core: {
         security: { staticKey: { keyId: 'test', version: 1, key: KEY }, authKeyRef: 'AUTH_KEY', env: { AUTH_KEY } },
-        database: { memory: true, createSchema: true, entities: consoleEntities('portal') }
+        database: { memory: true, createSchema: true, entities: consoleEntities('portal', portalRealmEntities) }
       }
     })
     await expect(app.start()).rejects.toThrow(/verifyCsrf/)
     await app.stop().catch(() => undefined)
+  })
+})
+
+describe('session application scope', () => {
+  it('rejects another application’s session and leaves it active on logout', async () => {
+    const { app } = await start(true)
+    try {
+      const identity = app.ctx.get('identity') as IdentityService
+      const db = app.ctx.get('database') as DatabaseService
+      const { passwords, tokens } = app.ctx.get('security') as SecurityService
+      const foreignIdentity = new IdentityService({
+        applicationId: 'another-app',
+        realm: 'portal',
+        entities: portalRealmEntities.identity,
+        passwords,
+        tokens
+      }, db)
+      await foreignIdentity.register({ username: 'shared-db-user', password: 'correct horse battery' })
+      const { token } = await foreignIdentity.login({ username: 'shared-db-user', password: 'correct horse battery' })
+      const request = {
+        headers: { cookie: `comlino_session=${token}` },
+        applicationId: 'another-app',
+        realm: 'portal',
+        requestId: 'test',
+        traceId: 'test'
+      }
+      const principal = await foreignIdentity.authProvider.authenticate(request)
+      expect(principal).toBeDefined()
+      expect(await identity.authProvider.authenticate({ ...request, applicationId: 'csrf-app' })).toBeUndefined()
+      expect(await identity.authProvider.revalidate!(principal!)).toBe(false)
+      expect(await identity.verifyCsrf(request.headers)).toBe(true)
+      await identity.logout(token)
+      expect(await foreignIdentity.authProvider.authenticate(request)).toEqual(principal)
+    } finally {
+      await app.stop()
+    }
   })
 })

@@ -1,7 +1,7 @@
 /**
  * Audit persistence and AuditPort adapter.
  *
- * Operation/login/security events are idempotent by stable event id; HTTP outcome
+ * Operation/login events are idempotent by stable event id; HTTP outcome
  * auditing is separate from business audit. Details are sanitized before storage.
  */
 import { randomUUID } from 'node:crypto'
@@ -9,19 +9,14 @@ import { sanitizeForLog } from '@comlino/core/logging'
 import { normalizePageQuery, type PageQuery, type PageResult } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { AuditPort, AuditRecordInput } from '@comlino/service'
-import {
-  AdminLoginLogEntity,
-  AdminOperationLogEntity,
-  PortalLoginLogEntity,
-  PortalOperationLogEntity,
-  SecurityEventEntity
-} from '../domain/entity/index.js'
+import type { LoginLogBase, OperationLogBase } from '../domain/entity/index.js'
 
 /** Dependencies and realm for audit persistence. */
 export interface AuditServiceOptions {
   applicationId: string
   realm: 'admin' | 'portal'
   db: DatabaseService
+  entities: { operation: typeof OperationLogBase; login: typeof LoginLogBase }
 }
 
 /** Safe operation-audit view returned by queries. */
@@ -48,14 +43,14 @@ export interface OperationAuditView {
  * ids are stable so retries do not duplicate records.
  */
 export class AuditService {
-  private readonly operationEntity: typeof AdminOperationLogEntity | typeof PortalOperationLogEntity
-  private readonly loginEntity: typeof AdminLoginLogEntity | typeof PortalLoginLogEntity
+  private readonly operationEntity: typeof OperationLogBase
+  private readonly loginEntity: typeof LoginLogBase
 
   constructor(
     private readonly options: AuditServiceOptions
   ) {
-    this.operationEntity = options.realm === 'admin' ? AdminOperationLogEntity : PortalOperationLogEntity
-    this.loginEntity = options.realm === 'admin' ? AdminLoginLogEntity : PortalLoginLogEntity
+    this.operationEntity = options.entities.operation
+    this.loginEntity = options.entities.login
   }
 
   /** AuditPort adapter used by the HTTP adapter. */
@@ -147,35 +142,6 @@ export class AuditService {
             occurredAt: new Date(),
             createdBy: input.userId ?? 'anonymous',
             updatedBy: input.userId ?? 'anonymous'
-          } as never)
-        )
-        await em.flush()
-      })
-    } catch (error) {
-      if (!/unique|duplicate/i.test((error as Error).message)) throw error
-    }
-  }
-
-  /** Persist a sanitized security event. */
-  async recordSecurity(input: {
-    eventId?: string
-    type: string
-    severity?: 'INFO' | 'WARN' | 'CRITICAL'
-    actorId?: string
-    detail?: Record<string, unknown>
-  }): Promise<void> {
-    try {
-      await this.options.db.withEntityManager(async (em) => {
-        em.persist(
-          em.create(SecurityEventEntity, {
-            applicationId: this.options.applicationId,
-            realm: this.options.realm,
-            type: input.type,
-            severity: input.severity ?? 'INFO',
-            actorId: input.actorId,
-            detailJson: input.detail ? (sanitizeForLog(input.detail) as Record<string, unknown>) : undefined,
-            eventId: input.eventId ?? randomUUID(),
-            occurredAt: new Date()
           } as never)
         )
         await em.flush()

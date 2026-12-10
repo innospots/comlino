@@ -2,18 +2,6 @@
 -- dialect: mysql
 -- 由 scripts/generate-db-schema.mjs 从当前 ORM 实体生成，请勿手工编辑。
 
-create table `adm_api_key` (
-  `api_key_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `user_id` varchar(32) not null,
-  `name` varchar(128) not null,
-  `key_hash` varchar(128) not null,
-  `prefix` varchar(16) not null,
-  `expires_at` datetime(3) null,
-  `last_used_at` datetime(3) null,
-  `revoked_at` datetime(3) null
-) engine=InnoDB default charset=utf8mb4;
 create table `adm_credential` (
   `credential_id` varchar(32) not null primary key,
   `created_at` datetime(3) not null,
@@ -111,7 +99,6 @@ create table `adm_role_binding` (
   `subject_id` varchar(32) not null,
   `scope_type` varchar(16) not null default 'tenant',
   `tenant_id` varchar(32) not null default '',
-  `organization_id` varchar(32) null,
   `workspace_id` varchar(32) null,
   `project_id` varchar(32) null,
   `valid_from` datetime(3) null,
@@ -147,20 +134,6 @@ create table `adm_user` (
   `timezone` varchar(64) not null default 'UTC',
   `last_login_at` datetime(3) null
 ) engine=InnoDB default charset=utf8mb4;
-create table `cm_data_policy` (
-  `data_policy_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `application_id` varchar(64) not null,
-  `realm` varchar(16) not null,
-  `tenant_id` varchar(32) not null default '',
-  `resource_key` varchar(256) not null,
-  `kind` varchar(32) not null default 'CUSTOM',
-  `expression_json` json null,
-  `field_policy_json` json null,
-  `version` int not null default 1,
-  `status` varchar(16) not null default 'ACTIVE'
-) engine=InnoDB default charset=utf8mb4;
 create table `cm_dictionary` (
   `dictionary_id` varchar(32) not null primary key,
   `created_at` datetime(3) not null,
@@ -171,36 +144,8 @@ create table `cm_dictionary` (
   `code` varchar(64) not null,
   `label_key` varchar(128) not null,
   `status` varchar(16) not null default 'ACTIVE',
+  `items` text not null default '[]',
   `system` tinyint(1) not null default 1
-) engine=InnoDB default charset=utf8mb4;
-create table `cm_dictionary_item` (
-  `dictionary_item_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `dictionary_id` varchar(32) not null,
-  `value` varchar(128) not null,
-  `label_key` varchar(256) null,
-  `label_i18n` json not null,
-  `sort_order` int not null default 0,
-  `status` varchar(16) not null default 'ACTIVE'
-) engine=InnoDB default charset=utf8mb4;
-create table `cm_file` (
-  `file_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `created_by` varchar(128) not null default 'system',
-  `updated_by` varchar(128) not null default 'system',
-  `application_id` varchar(64) not null,
-  `realm` varchar(16) not null,
-  `scope_key` varchar(128) not null,
-  `tenant_id` varchar(32) not null default '',
-  `owner_id` varchar(32) not null,
-  `object_key` varchar(512) not null,
-  `name` varchar(256) not null,
-  `mime` varchar(128) not null default 'application/octet-stream',
-  `size` bigint not null default 0,
-  `digest` varchar(128) not null,
-  `status` varchar(16) not null default 'ACTIVE'
 ) engine=InnoDB default charset=utf8mb4;
 create table `cm_permission_grant` (
   `grant_id` varchar(32) not null primary key,
@@ -211,36 +156,8 @@ create table `cm_permission_grant` (
   `role_id` varchar(32) not null,
   `resource_key` varchar(256) not null,
   `effect` varchar(8) not null default 'ALLOW',
-  `data_policy_id` varchar(32) null,
   `field_policy_id` varchar(32) null,
   `field_policy` json null
-) engine=InnoDB default charset=utf8mb4;
-create table `cm_resource` (
-  `resource_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `application_id` varchar(64) not null,
-  `realm` varchar(16) not null,
-  `code` varchar(256) not null,
-  `label_key` varchar(256) not null,
-  `scope_type` varchar(16) not null,
-  `owner_extension` varchar(128) not null,
-  `targets` json not null,
-  `status` varchar(16) not null default 'ACTIVE',
-  `revision` varchar(64) not null default 'initial'
-) engine=InnoDB default charset=utf8mb4;
-create table `cm_security_event` (
-  `security_event_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `application_id` varchar(64) not null,
-  `realm` varchar(16) not null,
-  `type` varchar(64) not null,
-  `severity` varchar(16) not null default 'INFO',
-  `actor_id` varchar(256) null,
-  `detail_json` json null,
-  `event_id` varchar(256) not null,
-  `occurred_at` datetime(3) not null
 ) engine=InnoDB default charset=utf8mb4;
 create table `cm_setting` (
   `setting_id` varchar(32) not null primary key,
@@ -253,18 +170,6 @@ create table `cm_setting` (
   `value_json` json null,
   `version` int not null default 1,
   `updated_by` varchar(64) not null default 'system'
-) engine=InnoDB default charset=utf8mb4;
-create table `ptl_api_key` (
-  `api_key_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `user_id` varchar(32) not null,
-  `name` varchar(128) not null,
-  `key_hash` varchar(128) not null,
-  `prefix` varchar(16) not null,
-  `expires_at` datetime(3) null,
-  `last_used_at` datetime(3) null,
-  `revoked_at` datetime(3) null
 ) engine=InnoDB default charset=utf8mb4;
 create table `ptl_credential` (
   `credential_id` varchar(32) not null primary key,
@@ -360,27 +265,6 @@ create table `ptl_operation_log` (
   `detail_json` json null,
   `occurred_at` datetime(3) not null
 ) engine=InnoDB default charset=utf8mb4;
-create table `ptl_org_member` (
-  `organization_member_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `tenant_id` varchar(32) not null,
-  `organization_id` varchar(32) not null,
-  `user_id` varchar(32) not null,
-  `status` varchar(16) not null default 'ACTIVE'
-) engine=InnoDB default charset=utf8mb4;
-create table `ptl_organization` (
-  `organization_id` varchar(32) not null primary key,
-  `created_at` datetime(3) not null,
-  `updated_at` datetime(3) not null,
-  `created_by` varchar(128) not null default 'system',
-  `updated_by` varchar(128) not null default 'system',
-  `tenant_id` varchar(32) not null,
-  `parent_id` varchar(32) null,
-  `code` varchar(64) not null,
-  `name` varchar(128) not null,
-  `status` varchar(16) not null default 'ACTIVE'
-) engine=InnoDB default charset=utf8mb4;
 create table `ptl_project` (
   `project_id` varchar(32) not null primary key,
   `created_at` datetime(3) not null,
@@ -419,7 +303,6 @@ create table `ptl_role_binding` (
   `subject_id` varchar(32) not null,
   `scope_type` varchar(16) not null default 'tenant',
   `tenant_id` varchar(32) not null default '',
-  `organization_id` varchar(32) null,
   `workspace_id` varchar(32) null,
   `project_id` varchar(32) null,
   `valid_from` datetime(3) null,
@@ -498,9 +381,17 @@ create table `ptl_workspace` (
   `name` varchar(128) not null,
   `status` varchar(16) not null default 'ACTIVE'
 ) engine=InnoDB default charset=utf8mb4;
+create table `ptl_workspace_member` (
+  `workspace_member_id` varchar(32) not null primary key,
+  `created_at` datetime(3) not null,
+  `updated_at` datetime(3) not null,
+  `created_by` varchar(128) not null default 'system',
+  `updated_by` varchar(128) not null default 'system',
+  `tenant_id` varchar(32) not null,
+  `workspace_id` varchar(32) not null,
+  `user_id` varchar(32) not null
+) engine=InnoDB default charset=utf8mb4;
 
-create index `adm_api_key_user_id_index` on `adm_api_key` (`user_id`);
-create unique index `adm_api_key_key_hash_unique` on `adm_api_key` (`key_hash`);
 create index `adm_credential_user_id_index` on `adm_credential` (`user_id`);
 create unique index `adm_credential_application_id_type_identifier_unique` on `adm_credential` (`application_id`, `type`, `identifier`);
 create index `adm_login_log_application_id_index` on `adm_login_log` (`application_id`);
@@ -522,24 +413,11 @@ create index `adm_session_user_id_index` on `adm_session` (`user_id`);
 create unique index `adm_session_session_hash_unique` on `adm_session` (`session_hash`);
 create index `adm_user_application_id_index` on `adm_user` (`application_id`);
 create unique index `adm_user_application_id_username_normalized_unique` on `adm_user` (`application_id`, `username_normalized`);
-create index `cm_data_policy_application_id_index` on `cm_data_policy` (`application_id`);
-create unique index `cm_data_policy_application_id_realm_resource_key_kind_t_5db7fc23` on `cm_data_policy` (`application_id`, `realm`, `resource_key`, `kind`, `tenant_id`);
 create unique index `cm_dictionary_application_id_scope_key_namespace_code_unique` on `cm_dictionary` (`application_id`, `scope_key`, `namespace`, `code`);
-create unique index `cm_dictionary_item_dictionary_id_value_unique` on `cm_dictionary_item` (`dictionary_id`, `value`);
-create index `cm_file_application_id_index` on `cm_file` (`application_id`);
-create index `cm_file_scope_key_index` on `cm_file` (`scope_key`);
-create unique index `cm_file_object_key_unique` on `cm_file` (`object_key`);
 create index `cm_permission_grant_application_id_index` on `cm_permission_grant` (`application_id`);
 create index `cm_permission_grant_role_id_index` on `cm_permission_grant` (`role_id`);
 create unique index `cm_permission_grant_application_id_realm_role_id_resour_315e6e5a` on `cm_permission_grant` (`application_id`, `realm`, `role_id`, `resource_key`);
-create index `cm_resource_application_id_index` on `cm_resource` (`application_id`);
-create index `cm_resource_realm_index` on `cm_resource` (`realm`);
-create index `cm_resource_status_index` on `cm_resource` (`status`);
-create unique index `cm_resource_application_id_realm_code_unique` on `cm_resource` (`application_id`, `realm`, `code`);
-create unique index `cm_security_event_event_id_unique` on `cm_security_event` (`event_id`);
 create unique index `cm_setting_application_id_realm_scope_key_key_unique` on `cm_setting` (`application_id`, `realm`, `scope_key`, `key`);
-create index `ptl_api_key_user_id_index` on `ptl_api_key` (`user_id`);
-create unique index `ptl_api_key_key_hash_unique` on `ptl_api_key` (`key_hash`);
 create index `ptl_credential_user_id_index` on `ptl_credential` (`user_id`);
 create unique index `ptl_credential_application_id_type_identifier_unique` on `ptl_credential` (`application_id`, `type`, `identifier`);
 create index `ptl_invitation_tenant_id_index` on `ptl_invitation` (`tenant_id`);
@@ -557,9 +435,6 @@ create index `ptl_operation_log_application_id_index` on `ptl_operation_log` (`a
 create index `ptl_operation_log_resource_index` on `ptl_operation_log` (`resource`);
 create index `ptl_operation_log_occurred_at_index` on `ptl_operation_log` (`occurred_at`);
 create unique index `ptl_operation_log_event_id_unique` on `ptl_operation_log` (`event_id`);
-create unique index `ptl_org_member_organization_id_user_id_unique` on `ptl_org_member` (`organization_id`, `user_id`);
-create index `ptl_organization_tenant_id_index` on `ptl_organization` (`tenant_id`);
-create unique index `ptl_organization_tenant_id_parent_id_code_unique` on `ptl_organization` (`tenant_id`, `parent_id`, `code`);
 create index `ptl_project_tenant_id_index` on `ptl_project` (`tenant_id`);
 create index `ptl_project_workspace_id_index` on `ptl_project` (`workspace_id`);
 create unique index `ptl_project_tenant_id_workspace_id_code_unique` on `ptl_project` (`tenant_id`, `workspace_id`, `code`);
@@ -579,3 +454,6 @@ create index `ptl_user_application_id_index` on `ptl_user` (`application_id`);
 create unique index `ptl_user_application_id_username_normalized_unique` on `ptl_user` (`application_id`, `username_normalized`);
 create index `ptl_workspace_tenant_id_index` on `ptl_workspace` (`tenant_id`);
 create unique index `ptl_workspace_tenant_id_code_unique` on `ptl_workspace` (`tenant_id`, `code`);
+create index `ptl_workspace_member_tenant_id_index` on `ptl_workspace_member` (`tenant_id`);
+create index `ptl_workspace_member_workspace_id_index` on `ptl_workspace_member` (`workspace_id`);
+create unique index `ptl_workspace_member_workspace_id_user_id_unique` on `ptl_workspace_member` (`workspace_id`, `user_id`);

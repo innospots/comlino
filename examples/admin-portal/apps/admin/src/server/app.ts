@@ -59,7 +59,7 @@ export async function createAdminApp(options: AdminAppOptions = {}): Promise<Com
     applicationId: config.application.id,
     listen: options.listen ?? true,
     moduleDigests: deployment.moduleDigests,
-    capabilities: { organization: false, workspace: false, project: false },
+    capabilities: { workspace: false, project: false },
     ...(options.serveClient === true && clientRoot !== undefined
       ? { static: { root: clientRoot, spa: true, index: 'index.html' } }
       : {}),

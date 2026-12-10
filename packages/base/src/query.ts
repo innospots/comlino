@@ -1,25 +1,30 @@
 import { CommonCodes } from './status.js'
 import { ValidationError, type ErrorDetail } from './exception.js'
 
+/** 数据库查询使用的排序方向。 */
 export type SortDirection = 'asc' | 'desc'
 
+/** 单个排序字段及方向。 */
 export interface SortSpec {
   field: string
   direction: SortDirection
 }
 
+/** 经过规范化的分页与排序参数。 */
 export interface PageQuery {
   page: number
   pageSize: number
   sort?: ReadonlyArray<SortSpec>
 }
 
+/** 从请求接收的原始分页参数。 */
 export interface PageQueryInput {
   page?: unknown
   pageSize?: unknown
   sort?: unknown
 }
 
+/** 分页上限、默认值与允许排序字段。 */
 export interface PageQueryOptions {
   /** Whitelisted sortable fields. Sorting by any other field is rejected. */
   allowedSorts: ReadonlyArray<string>
@@ -30,7 +35,9 @@ export interface PageQueryOptions {
   allowNoSort?: boolean
 }
 
+/** 未指定每页数量时的默认值。 */
 export const DEFAULT_PAGE_SIZE = 20
+/** 框架默认的单页数量上限。 */
 export const MAX_PAGE_SIZE = 200
 
 function invalid(field: string, code: string, message: string): ValidationError {

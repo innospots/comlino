@@ -7,11 +7,13 @@ export interface I18nMessage {
 /** A user-authored value that must stay multilingual. */
 export type I18nText = Record<string, string>
 
+/** 请求使用的语言与时区。 */
 export interface LocaleContext {
   locale: string
   timezone: string
 }
 
+/** 语言和时区解析后的结果。 */
 export interface LocaleResolution {
   locale: string
   timezone: string

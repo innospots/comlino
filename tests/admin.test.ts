@@ -6,6 +6,8 @@ import type { ApplicationConfig } from '@comlino/core/config'
 import { ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { createAdminPreset, seedAdminSuperRole } from '@comlino/admin'
+import { PermissionGrantEntity, type IdentityService } from '@comlino/console'
+import type { DatabaseService } from '@comlino/core/database'
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -20,7 +22,7 @@ describe('admin preset', () => {
     const preset = createAdminPreset({
       applicationId: 'admin-app',
       listen: false,
-      capabilities: { organization: false, workspace: false, project: false }
+      capabilities: { workspace: false, project: false }
     })
     const ids = preset.components.map((component) => component.id)
     expect(ids).not.toContain('console.organizations')
@@ -76,10 +78,18 @@ describe('admin preset', () => {
         url: '/api/auth/register',
         payload: { username: 'operator', password: 'correct horse battery' }
       })
-      expect(register.statusCode).toBe(201)
-      const userId = register.json().data.id
+      expect(register.statusCode).toBe(401)
+      const identity = app.ctx.get('identity') as IdentityService
+      const { id: userId } = await identity.register({ username: 'operator', password: 'correct horse battery' })
       const seeded = await seedAdminSuperRole(app.ctx, { userId })
       expect(seeded.roleId).toBeTruthy()
+      const db = app.ctx.get('database') as DatabaseService
+      const legacyGrant = await db.withEntityManager((em) => em.nativeUpdate(
+        PermissionGrantEntity,
+        { applicationId: 'admin-app', realm: 'admin', roleId: seeded.roleId, resourceKey: 'admin.iam.role:list' },
+        { resourceKey: 'iam.role:list' }
+      ))
+      expect(legacyGrant).toBe(1)
       const login = await server.inject({
         method: 'POST',
         url: '/api/auth/login',
@@ -87,6 +97,12 @@ describe('admin preset', () => {
       })
       expect(login.statusCode).toBe(200)
       const token = login.json().data.token
+      const roles = await server.inject({
+        method: 'GET',
+        url: '/api/iam/roles',
+        headers: { authorization: 'Bearer ' + token }
+      })
+      expect(roles.statusCode).toBe(200)
       const unauthorized = await server.inject({ method: 'GET', url: '/api/operations/tenants' })
       expect(unauthorized.statusCode).toBe(401)
       const tenants = await server.inject({

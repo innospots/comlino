@@ -1,16 +1,18 @@
 /**
  * Identity persistence entities.
  *
- * Separate Admin and Portal user/credential/session/API-key tables keep realms
+ * Separate Admin and Portal user/credential/session tables keep realms
  * isolated while sharing the same service logic.
  */
 
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
-import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
+import { BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 
 @Entity({ abstract: true })
 /** Shared password credential columns. */
 export abstract class CredentialBase extends BaseEntity {
+  abstract credentialId: string
+
   @Property({ type: 'string', length: 64 })
   applicationId!: string
 
@@ -19,7 +21,7 @@ export abstract class CredentialBase extends BaseEntity {
   userId!: string
 
   @Property({ type: 'string', length: 32 })
-  type: 'password' | 'api_key' = 'password'
+  type: 'password' = 'password'
 
   @Property({ type: 'string', length: 256 })
   identifier!: string

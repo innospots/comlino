@@ -1,3 +1,5 @@
+import { portalContributionSource, createPortalComponents } from '@comlino/portal'
+import { portalRealmEntities } from '@comlino/portal'
 import { Context } from 'cordis'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
@@ -13,9 +15,7 @@ import {
   type HttpServer
 } from '@comlino/service'
 import {
-  consoleContributionSource,
   consoleEntities,
-  createConsoleComponents
 } from '@comlino/console'
 
 const KEY = Buffer.alloc(32, 5).toString('base64')
@@ -50,25 +50,23 @@ async function setup() {
     realm: 'portal',
     target: 'portal',
     config: config(),
-    sources: [consoleContributionSource('portal')],
+    sources: [portalContributionSource()],
     components: [
-      ...createConsoleComponents({ applicationId: 'test-app', realm: 'portal' }),
+      ...createPortalComponents({ applicationId: 'test-app', }),
       apiComponent(),
       httpComponent({
         listen: false,
         after: [
+          'portalEndpoints',
           'identity',
           'iam',
           'tenants',
-          'resources',
           'navigation',
           'dictionaries',
           'settings',
-          'organizations',
           'workspaces',
           'projects',
           'audit',
-          'files'
         ],
         docs: { enabled: true, title: 'Console' }
       })
@@ -82,7 +80,7 @@ async function setup() {
       database: {
         memory: true,
         createSchema: true,
-        entities: consoleEntities('portal')
+        entities: consoleEntities('portal', portalRealmEntities)
       }
     }
   })
@@ -145,6 +143,43 @@ describe('console portal application', () => {
       })
       expect(me.statusCode).toBe(200)
       expect(me.json().data.id).toBe(userId)
+    } finally {
+      await app.stop()
+    }
+  })
+
+  it('manages workspace members within the selected workspace and tenant', async () => {
+    const app = await setup()
+    try {
+      const server = await http(app)
+      const owner = await registerAndLogin(server, 'workspace-owner')
+      const outsider = await registerAndLogin(server, 'workspace-outsider')
+      const auth = { authorization: `Bearer ${owner.token}` }
+      const tenant = await server.inject({
+        method: 'POST', url: '/api/tenants', headers: auth,
+        payload: { name: 'Workspace tenant', code: 'workspace-tenant' }
+      })
+      expect(tenant.statusCode).toBe(201)
+      const tenantHeaders = { ...auth, 'x-comlino-tenant': tenant.json().data.id }
+      const workspace = await server.inject({
+        method: 'POST', url: '/api/workspaces', headers: tenantHeaders,
+        payload: { name: 'Main', code: 'main' }
+      })
+      expect(workspace.statusCode).toBe(201)
+      const workspaceId = workspace.json().data.id
+      const headers = { ...tenantHeaders, 'x-comlino-workspace': workspaceId }
+      const url = `/api/workspaces/${workspaceId}/members`
+      const memberUrl = `${url}/${owner.userId}`
+
+      expect((await server.inject({ method: 'PUT', url: `${url}/${outsider.userId}`, headers })).statusCode).toBe(404)
+      expect((await server.inject({ method: 'GET', url: '/api/workspaces/another/members', headers })).statusCode).toBe(404)
+      expect((await server.inject({ method: 'PUT', url: memberUrl, headers })).statusCode).toBe(200)
+      expect((await server.inject({ method: 'PUT', url: memberUrl, headers })).statusCode).toBe(200)
+      const list = await server.inject({ method: 'GET', url, headers })
+      expect(list.statusCode).toBe(200)
+      expect(list.json().data.map((entry: { userId: string }) => entry.userId)).toEqual([owner.userId])
+      expect((await server.inject({ method: 'DELETE', url: memberUrl, headers })).statusCode).toBe(200)
+      expect((await server.inject({ method: 'GET', url, headers })).json().data).toEqual([])
     } finally {
       await app.stop()
     }
@@ -290,66 +325,4 @@ describe('console portal application', () => {
     }
   })
 
-  it('stores files with authorization, tenant scope and cleanup', async () => {
-    const app = await setup()
-    try {
-      const server = await http(app)
-      const { token } = await registerAndLogin(server, 'erin')
-      const tenantId = (
-        await server.inject({
-          method: 'POST',
-          url: '/api/tenants',
-          headers: { authorization: `Bearer ${token}` },
-          payload: { name: 'Erin Co', code: 'erin-co' }
-        })
-      ).json().data.id
-
-      const context = {
-        applicationId: 'test-app',
-        realm: 'portal' as const,
-        requestId: randomUUID(),
-        traceId: randomUUID(),
-        principal: { id: 'f-user', kind: 'user' as const },
-        scope: { type: 'tenant' as const, tenantId },
-        locale: 'en-US',
-        timezone: 'UTC'
-      }
-      const authz = issueAuthorizationContext({ context, resource: 'cm.file:upload', policyVersion: '1' })
-      const files = app.ctx.get('files') as {
-        upload(authz: AuthorizationContext, source: Buffer, meta: { name: string }): Promise<{ id: string; size: number }>
-        download(authz: AuthorizationContext, id: string): Promise<{ stream: NodeJS.ReadableStream; file: { name: string } }>
-        delete(authz: AuthorizationContext, id: string): Promise<void>
-      }
-      const uploaded = await files.upload(authz, Buffer.from('hello file'), { name: 'hello.txt' })
-      expect(uploaded.size).toBe(10)
-      const settings = app.ctx.get('settings') as {
-        set(input: { key: string; scopeKey: 'app'; value: unknown; actor: AuthorizationContext }): Promise<void>
-      }
-      // The security floor is an application-wide value, so the writer must be a
-      // system-scope caller (tenant actors are refused by the settings service).
-      await settings.set({
-        key: 'console.file.maxBytes',
-        scopeKey: 'app',
-        value: 1024,
-        actor: issueAuthorizationContext({
-          context: { ...context, scope: { type: 'system' } },
-          resource: 'system.setting:update',
-          policyVersion: '1'
-        })
-      })
-      const tooLarge = await files.upload(authz, Buffer.alloc(2048), { name: 'big.bin' }).catch((error) => error)
-      expect(String(tooLarge)).toMatch(/FILE_TOO_LARGE|file/i)
-      const downloadAuthz = issueAuthorizationContext({ context, resource: 'cm.file:download', policyVersion: '1' })
-      const download = await files.download(downloadAuthz, uploaded.id)
-      const chunks: Buffer[] = []
-      for await (const chunk of download.stream) chunks.push(chunk as Buffer)
-      expect(Buffer.concat(chunks).toString()).toBe('hello file')
-      const deleteAuthz = issueAuthorizationContext({ context, resource: 'cm.file:delete', policyVersion: '1' })
-      await files.delete(deleteAuthz, uploaded.id)
-      const missing = await files.download(downloadAuthz, uploaded.id).catch((error) => error)
-      expect(String(missing)).toMatch(/NOT_FOUND|not found/i)
-    } finally {
-      await app.stop()
-    }
-  })
 })

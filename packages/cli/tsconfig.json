@@ -9,6 +9,8 @@
     "src/**/*.ts"
   ],
   "references": [
+    { "path": "../admin" },
+    { "path": "../portal" },
     {
       "path": "../core"
     },

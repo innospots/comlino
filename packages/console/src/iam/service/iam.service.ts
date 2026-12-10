@@ -1,9 +1,10 @@
 /**
  * IAM authorization engine.
  *
- * Roles, grants, scoped/time-boxed bindings and data/field policies. Implements the
+ * Roles, grants, scoped/time-boxed bindings and field policies. Implements the
  * Service AuthorizationPort with default deny and explicit DENY precedence.
  */
+import { ROLE_CODE } from '../domain/constant/iam.constants.js'
 import { randomUUID } from 'node:crypto'
 import {
   AuthCodes,
@@ -15,10 +16,8 @@ import {
   ScopeCodes,
   ValidationError,
   intersectFieldPolicies,
-  mergePredicates,
   scopeContains,
   scopeKey,
-  validatePredicate,
   type AuthorizationContext,
   type FieldAccess,
   type Predicate,
@@ -30,10 +29,11 @@ import {
   type SubjectType
 } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
-import { issueAuthorizationContext, type AuthorizationPort, type AuthorizationRequest } from '@comlino/service'
-import { ResourceEntity } from '../../resource/domain/entity/resource.entity.js'
+import { defaultScopePolicy, issueAuthorizationContext, type AuthorizationPort, type AuthorizationRequest, type ScopePolicy } from '@comlino/service'
+import { assertCanDelegate } from '../manager/grant-delegation.manager.js'
 import { ConsoleCodes } from '../../contracts.js'
-import type { DataPolicyEntity, GrantEffect, IamEntitySet, PermissionGrantEntity } from '../domain/entity/index.js'
+import type { PermissionGrantEntity } from '../domain/entity/index.js'
+import type { GrantEffect, IamEntitySet } from '../domain/types/index.js'
 
 /** Minimal tenant membership lookup used by authorization. */
 export interface MembershipPort {
@@ -47,7 +47,10 @@ export interface IamServiceOptions {
   db: DatabaseService
   entities: IamEntitySet
   membership?: MembershipPort
-  /** Decision cache TTL; 0 disables caching (recommended for tests). */
+  resources: ReadonlySet<string>
+  resourceAliases?: ReadonlyMap<string, string>
+  scopePolicy?: ScopePolicy
+  /** Decision cache TTL; 0 disables caching. */
   cacheTtlMs?: number
   onAudit?: (event: { action: string; actorId: string; targetId?: string; success: boolean }) => void | Promise<void>
 }
@@ -65,7 +68,6 @@ export interface RoleInput {
 export interface GrantInput {
   resourceKey: string
   effect?: GrantEffect
-  dataPolicyId?: string
   fieldPolicy?: Record<string, FieldAccess>
 }
 
@@ -85,11 +87,9 @@ interface CachedDecision {
   rowPredicate: Predicate
   fields: Record<string, FieldAccess>
   grantId?: string
-  dataPolicyId?: string
   expiresAt: number
 }
 
-const ROLE_CODE = /^[a-zA-Z][a-zA-Z0-9_.:-]{1,63}$/
 
 interface PersistedBinding {
   id: string
@@ -98,7 +98,6 @@ interface PersistedBinding {
   subjectId: string
   scopeType: ScopeType
   tenantId: string
-  organizationId?: string
   workspaceId?: string
   projectId?: string
   validFrom?: Date
@@ -106,7 +105,7 @@ interface PersistedBinding {
   status: string
 }
 
-function bindingScope(binding: PersistedBinding): Scope {
+function bindingScope(binding: PersistedBinding): Scope | undefined {
   switch (binding.scopeType) {
     case 'system':
       return { type: 'system' }
@@ -114,8 +113,6 @@ function bindingScope(binding: PersistedBinding): Scope {
       return { type: 'platform' }
     case 'tenant':
       return { type: 'tenant', tenantId: binding.tenantId }
-    case 'organization':
-      return { type: 'organization', tenantId: binding.tenantId, organizationId: binding.organizationId ?? '' }
     case 'workspace':
       return { type: 'workspace', tenantId: binding.tenantId, workspaceId: binding.workspaceId ?? '' }
     case 'project':
@@ -135,14 +132,6 @@ function mandatoryPredicate(scope: Scope): Predicate {
       return { op: 'and', children: [] }
     case 'tenant':
       return { field: 'tenantId', op: 'eq', values: [scope.tenantId] }
-    case 'organization':
-      return {
-        op: 'and',
-        children: [
-          { field: 'tenantId', op: 'eq', values: [scope.tenantId] },
-          { field: 'organizationId', op: 'eq', values: [scope.organizationId] }
-        ]
-      }
     case 'workspace':
       return {
         op: 'and',
@@ -167,16 +156,13 @@ function assertResourceScope(resourceScope: ScopeType, scope: Scope): void {
   const hasTenant = 'tenantId' in scope
   switch (resourceScope) {
     case 'system':
-      if (scope.type !== 'system' && scope.type !== 'platform') throw new ScopeError(ScopeCodes.ACCESS_DENIED)
+      if (scope.type !== 'system') throw new ScopeError(ScopeCodes.ACCESS_DENIED)
       return
     case 'platform':
       if (scope.type !== 'platform' && scope.type !== 'system') throw new ScopeError(ScopeCodes.ACCESS_DENIED)
       return
     case 'tenant':
       if (!hasTenant && scope.type !== 'platform' && scope.type !== 'system') throw new ScopeError(ScopeCodes.ACCESS_DENIED)
-      return
-    case 'organization':
-      if (scope.type !== 'organization' && scope.type !== 'system') throw new ScopeError(ScopeCodes.ACCESS_DENIED)
       return
     case 'workspace':
       if (scope.type !== 'workspace' && scope.type !== 'project' && scope.type !== 'system') {
@@ -191,17 +177,19 @@ function assertResourceScope(resourceScope: ScopeType, scope: Scope): void {
 
 /**
  * IAM service and authorization engine. Grants target resources, bindings are
- * scoped and time-boxed, and data policies narrow the row/field predicate. No
+ * scoped and time-boxed. Scope defines the row predicate; grants can restrict fields. No
  * ALLOW grant means deny; explicit DENY wins.
  */
 export class IamService implements AuthorizationPort {
   private readonly options: IamServiceOptions
   private readonly db: DatabaseService
+  private readonly realmScopePolicy: ScopePolicy
   private readonly decisions = new Map<string, CachedDecision>()
 
   constructor(options: IamServiceOptions) {
     this.options = options
     this.db = options.db
+    this.realmScopePolicy = defaultScopePolicy(options.realm)
   }
 
   /** Create a realm/tenant role. */
@@ -293,7 +281,11 @@ export class IamService implements AuthorizationPort {
       const bindings = await em.count(this.options.entities.roleBinding, { roleId } as never)
       if (bindings > 0) throw new ConflictError(ConsoleCodes.ROLE_IN_USE)
       await em.nativeDelete(this.options.entities.roleBinding, { roleId } as never)
-      await em.nativeDelete(this.options.entities.grant, { roleId } as never)
+      await em.nativeDelete(this.options.entities.grant, {
+        roleId,
+        applicationId: this.options.applicationId,
+        realm: this.options.realm
+      })
       em.remove(role)
       await em.flush()
     })
@@ -311,35 +303,23 @@ export class IamService implements AuthorizationPort {
       if (role.system && this.options.realm === 'portal') {
         throw new ConflictError(undefined, { reason: 'system role grants cannot be replaced' })
       }
-      await em.nativeDelete(this.options.entities.grant, { roleId } as never)
+      await em.nativeDelete(this.options.entities.grant, {
+        roleId,
+        applicationId: this.options.applicationId,
+        realm: this.options.realm
+      })
       const seen = new Set<string>()
       for (const grant of grants) {
-        if (seen.has(grant.resourceKey)) throw new ConflictError(undefined, { field: 'resourceKey' })
-        seen.add(grant.resourceKey)
+        const resourceKey = this.canonicalResource(grant.resourceKey)
+        if (seen.has(resourceKey)) throw new ConflictError(undefined, { field: 'resourceKey' })
+        seen.add(resourceKey)
         if (!/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*:[a-z][a-z0-9-]*$/.test(grant.resourceKey)) {
           throw new ValidationError([{ field: 'resourceKey', code: 'INVALID', message: 'invalid resource key' }], CommonCodes.INVALID_ARGUMENT)
         }
         if (grant.effect !== undefined && grant.effect !== 'ALLOW' && grant.effect !== 'DENY') {
           throw new ValidationError([{ field: 'effect', code: 'INVALID', message: 'effect must be ALLOW or DENY' }], CommonCodes.INVALID_ARGUMENT)
         }
-        if (grant.dataPolicyId) {
-          const policy = await em.findOne(this.options.entities.dataPolicy, {
-            dataPolicyId: grant.dataPolicyId,
-            applicationId: this.options.applicationId,
-            realm: this.options.realm,
-            status: 'ACTIVE'
-          } as never)
-          if (!policy) {
-            throw new ValidationError([{ field: 'dataPolicyId', code: 'UNKNOWN', message: 'unknown data policy' }], CommonCodes.INVALID_ARGUMENT)
-          }
-        }
-        const resource = await em.findOne(ResourceEntity, {
-          applicationId: this.options.applicationId,
-          realm: this.options.realm,
-          code: grant.resourceKey,
-          status: 'ACTIVE'
-        } as never)
-        if (!resource) {
+        if (!this.options.resources.has(resourceKey)) {
           throw new ValidationError(
             [{ field: 'resourceKey', code: 'UNKNOWN_RESOURCE', message: `unknown resource ${grant.resourceKey}` }],
             CommonCodes.INVALID_ARGUMENT
@@ -349,9 +329,8 @@ export class IamService implements AuthorizationPort {
           applicationId: this.options.applicationId,
           realm: this.options.realm,
           roleId,
-          resourceKey: grant.resourceKey,
+          resourceKey,
           effect: grant.effect ?? 'ALLOW',
-          dataPolicyId: grant.dataPolicyId,
           fieldPolicy: grant.fieldPolicy
         } as never)
         em.persist(entity)
@@ -362,26 +341,32 @@ export class IamService implements AuthorizationPort {
   }
 
   /** List grants for a role. */
-  async listGrants(roleId: string, tenantId?: string): Promise<Array<{ id: string; resourceKey: string; effect: GrantEffect; dataPolicyId?: string }>> {
+  async listGrants(roleId: string, tenantId?: string): Promise<Array<{ id: string; resourceKey: string; effect: GrantEffect; }>> {
     const rows = await this.db.withEntityManager(async (em) => {
       const role = await em.findOne(this.options.entities.role, { roleId, applicationId: this.options.applicationId, ...this.tenantRoleFilter(tenantId) } as never)
       if (!role) throw new NotFoundError()
-      return em.find(this.options.entities.grant, { roleId, applicationId: this.options.applicationId } as never, {
+      return em.find(this.options.entities.grant, {
+        roleId,
+        applicationId: this.options.applicationId,
+        realm: this.options.realm
+      }, {
         orderBy: { resourceKey: 'asc' } as never
       })
     })
     return rows.map((row) => ({
       id: row.grantId,
-      resourceKey: row.resourceKey,
+      resourceKey: this.canonicalResource(row.resourceKey),
       effect: row.effect,
-      dataPolicyId: row.dataPolicyId ?? undefined
     }))
   }
 
   /** Bind a role to a subject with a scope and optional validity window. */
-  async createBinding(input: BindingInput, tenantId?: string): Promise<{ id: string }> {
-    const scope = parseScope((input as { scope: unknown }).scope)
-    if (!['user', 'membership', 'organization', 'service'].includes(input.subjectType)) {
+  async createBinding(input: BindingInput, tenantId?: string, actor?: RequestContext): Promise<{ id: string }> {
+    const scope = parseScope(input.scope)
+    if (actor && !scopeContains(actor.scope, scope)) {
+      throw new AuthorizationError(AuthCodes.FORBIDDEN)
+    }
+    if (!['user', 'membership', 'service'].includes(input.subjectType)) {
       throw new ValidationError([{ field: 'subjectType', code: 'INVALID', message: 'invalid subject type' }], CommonCodes.INVALID_ARGUMENT)
     }
     if (!input.subjectId) throw new ValidationError([{ field: 'subjectId', code: 'REQUIRED', message: 'subjectId is required' }], CommonCodes.INVALID_ARGUMENT)
@@ -406,7 +391,20 @@ export class IamService implements AuthorizationPort {
     if ('tenantId' in scope && role.tenantId && role.tenantId !== scope.tenantId) {
       throw new AuthorizationError(AuthCodes.FORBIDDEN)
     }
-    const binding = await this.db.withEntityManager(async (em) => {
+    const binding = await this.db.transaction(this.systemContext(), async (em) => {
+      if (actor) {
+        const grants = await em.find(this.options.entities.grant, {
+          applicationId: this.options.applicationId,
+          realm: this.options.realm,
+          roleId: role.roleId,
+          effect: 'ALLOW'
+        })
+        await assertCanDelegate(this, { ...actor, scope }, [
+          'iam.binding:create',
+          ...grants.map(({ resourceKey }) => resourceKey)
+        ])
+      }
+
       const existing = await em.findOne(this.options.entities.roleBinding, {
         applicationId: this.options.applicationId,
         roleId: input.roleId,
@@ -414,7 +412,6 @@ export class IamService implements AuthorizationPort {
         subjectId: input.subjectId,
         scopeType: scope.type,
         tenantId: 'tenantId' in scope ? scope.tenantId : '',
-        organizationId: 'organizationId' in scope ? scope.organizationId : null,
         workspaceId: 'workspaceId' in scope ? scope.workspaceId : null,
         projectId: 'projectId' in scope ? scope.projectId : null,
         status: 'ACTIVE'
@@ -432,7 +429,6 @@ export class IamService implements AuthorizationPort {
         subjectId: input.subjectId,
         scopeType: scope.type,
         tenantId: 'tenantId' in scope ? scope.tenantId : '',
-        organizationId: 'organizationId' in scope ? scope.organizationId : undefined,
         workspaceId: 'workspaceId' in scope ? scope.workspaceId : undefined,
         projectId: 'projectId' in scope ? scope.projectId : undefined,
         validFrom,
@@ -477,38 +473,10 @@ export class IamService implements AuthorizationPort {
     }))
   }
 
-  /** Create a row/field data policy. */
-  async createDataPolicy(input: {
-    resourceKey: string
-    tenantId?: string
-    kind?: DataPolicyEntity['kind']
-    expression?: Predicate
-    fields?: Record<string, FieldAccess>
-  }): Promise<{ id: string }> {
-    const expression = input.expression ? validatePredicate(input.expression) : undefined
-    const policy = await this.db.withEntityManager(async (em) => {
-      const entity = em.create(this.options.entities.dataPolicy, {
-        applicationId: this.options.applicationId,
-        realm: this.options.realm,
-        tenantId: input.tenantId ?? '',
-        resourceKey: input.resourceKey,
-        kind: input.kind ?? 'CUSTOM',
-        expressionJson: expression,
-        fieldPolicyJson: input.fields,
-        version: 1,
-        status: 'ACTIVE'
-      } as never)
-      em.persist(entity)
-      await em.flush()
-      return entity
-    })
-    this.invalidate()
-    return { id: policy.dataPolicyId }
-  }
-
   /** Resource codes visible to the principal in a scope (used by navigation). */
   async effectiveResourceCodes(principal: Principal, scope: Scope): Promise<Set<string>> {
-    const roleIds = await this.activeRoleIds(principal, scope)
+    if (!this.allowsScope(principal, scope)) return new Set()
+    const { roleIds } = await this.activeRoles(principal, scope)
     if (roleIds.length === 0) return new Set()
     const grants = await this.db.withEntityManager((em) =>
       em.find(this.options.entities.grant, {
@@ -520,31 +488,29 @@ export class IamService implements AuthorizationPort {
     const allowed = new Set<string>()
     const denied = new Set<string>()
     for (const grant of grants) {
-      if (grant.effect === 'DENY') denied.add(grant.resourceKey)
-      else allowed.add(grant.resourceKey)
+      const code = this.canonicalResource(grant.resourceKey)
+      if (grant.effect === 'DENY') denied.add(code)
+      else if (this.options.resources.has(code)) allowed.add(code)
     }
     for (const code of denied) allowed.delete(code)
-    if (allowed.size === 0) return allowed
-    const active = await this.db.withEntityManager((em) =>
-      em.find(ResourceEntity, {
-        applicationId: this.options.applicationId,
-        realm: this.options.realm,
-        status: 'ACTIVE',
-        code: { $in: [...allowed] }
-      } as never)
-    )
-    return new Set(active.map((resource) => resource.code))
+    for (const [legacy, code] of this.options.resourceAliases ?? []) {
+      if (allowed.has(code)) allowed.add(legacy)
+    }
+    return allowed
   }
 
   /**
    * Resolve the authoritative authorization context. Order: verified scope ->
-   * active resource -> active subject binding -> ALLOW grant -> data policy.
+   * active resource -> active subject binding -> ALLOW grant.
    */
   async authorize(request: AuthorizationRequest): Promise<AuthorizationContext> {
     const context = request.context
     if (context.principal.kind === 'anonymous') throw new AuthorizationError()
+    if (!this.allowsScope(context.principal, context.scope)) throw new ScopeError(ScopeCodes.ACCESS_DENIED)
     assertResourceScope(request.requiredScope, context.scope)
-    const key = `${context.principal.id}:${scopeKey(context.scope)}:${request.resource}:${context.applicationId}`
+    const key = JSON.stringify([
+      context.principal.kind, context.principal.id, scopeKey(context.scope), request.resource, context.applicationId
+    ])
     const cached = this.decisions.get(key)
     if (cached && cached.expiresAt > Date.now() && cached.resource === request.resource) {
       return issueAuthorizationContext({
@@ -554,21 +520,17 @@ export class IamService implements AuthorizationPort {
         rowPredicate: cached.rowPredicate,
         fields: cached.fields,
         grantId: cached.grantId,
-        dataPolicyId: cached.dataPolicyId
       })
     }
 
-    const resource = await this.db.withEntityManager((em) =>
-      em.findOne(ResourceEntity, {
-        applicationId: this.options.applicationId,
-        realm: this.options.realm,
-        code: request.resource,
-        status: 'ACTIVE'
-      } as never)
-    )
-    if (!resource) throw new AuthorizationError(AuthCodes.FORBIDDEN)
+    const resource = this.canonicalResource(request.resource)
+    if (!this.options.resources.has(resource)) throw new AuthorizationError(AuthCodes.FORBIDDEN)
+    const resourceKeys = [resource]
+    for (const [legacy, canonical] of this.options.resourceAliases ?? []) {
+      if (canonical === resource) resourceKeys.push(legacy)
+    }
 
-    const roleIds = await this.activeRoleIds(context.principal, context.scope)
+    const { roleIds, nextChangeAt } = await this.activeRoles(context.principal, context.scope)
     if (roleIds.length === 0) throw new AuthorizationError(AuthCodes.FORBIDDEN)
 
     const grants = await this.db.withEntityManager((em) =>
@@ -576,7 +538,7 @@ export class IamService implements AuthorizationPort {
         applicationId: this.options.applicationId,
         realm: this.options.realm,
         roleId: { $in: roleIds },
-        resourceKey: request.resource,
+        resourceKey: { $in: resourceKeys },
         effect: 'ALLOW'
       } as never)
     )
@@ -585,57 +547,30 @@ export class IamService implements AuthorizationPort {
         applicationId: this.options.applicationId,
         realm: this.options.realm,
         roleId: { $in: roleIds },
-        resourceKey: request.resource,
+        resourceKey: { $in: resourceKeys },
         effect: 'DENY'
       } as never)
     )
     if (deny > 0 || grants.length === 0) throw new AuthorizationError(AuthCodes.FORBIDDEN)
 
-    const policyIds = grants.map((grant) => grant.dataPolicyId).filter((id): id is string => !!id)
-    const policies = policyIds.length
-      ? await this.db.withEntityManager((em) =>
-          em.find(this.options.entities.dataPolicy, {
-            dataPolicyId: { $in: policyIds },
-            applicationId: this.options.applicationId,
-            realm: this.options.realm,
-            ...('tenantId' in context.scope
-              ? { tenantId: { $in: ['', context.scope.tenantId] } }
-              : {}),
-            status: 'ACTIVE'
-          } as never)
-        )
-      : []
-    if (policyIds.length !== policies.length) throw new AuthorizationError(AuthCodes.FORBIDDEN)
-    const predicates: Predicate[] = [mandatoryPredicate(context.scope)]
-    const fieldPolicies: Array<Record<string, FieldAccess>> = []
-    let maxVersion = 1
-    for (const policy of policies) {
-      if (policy.expressionJson) predicates.push(validatePredicate(policy.expressionJson))
-      else predicates.push(this.policyKindPredicate(policy, context))
-      if (policy.fieldPolicyJson) fieldPolicies.push(policy.fieldPolicyJson)
-      maxVersion = Math.max(maxVersion, policy.version)
-    }
     const grantPolicy = grants.map((grant) => grant.fieldPolicy).filter((fields): fields is Record<string, FieldAccess> => !!fields)
-    const fields = intersectFieldPolicies(...fieldPolicies, ...grantPolicy)
-    const rowPredicate = mergePredicates(...predicates)
+    const fields = intersectFieldPolicies(...grantPolicy)
     const decision: CachedDecision = {
       resource: request.resource,
-      policyVersion: `${resource.revision}:${maxVersion}`,
-      rowPredicate,
+      policyVersion: '1',
+      rowPredicate: mandatoryPredicate(context.scope),
       fields,
       grantId: grants[0]?.grantId,
-      dataPolicyId: grants[0]?.dataPolicyId,
-      expiresAt: Date.now() + (this.options.cacheTtlMs ?? 0)
+      expiresAt: Math.min(Date.now() + (this.options.cacheTtlMs ?? 0), nextChangeAt)
     }
     if ((this.options.cacheTtlMs ?? 0) > 0) this.decisions.set(key, decision)
     return issueAuthorizationContext({
       context,
       resource: decision.resource,
       policyVersion: decision.policyVersion,
-      rowPredicate,
+      rowPredicate: decision.rowPredicate,
       fields,
       grantId: decision.grantId,
-      dataPolicyId: decision.dataPolicyId
     })
   }
 
@@ -643,86 +578,64 @@ export class IamService implements AuthorizationPort {
     this.decisions.clear()
   }
 
-  /**
-   * Default row predicates for standard data-scope kinds. CUSTOM policies must
-   * provide a structured expression; the mandatory tenant boundary is always
-   * merged outside this method.
-   */
-  private policyKindPredicate(policy: DataPolicyEntity, context: RequestContext): Predicate {
-    switch (policy.kind) {
-      case 'SELF':
-        return { field: 'ownerId', op: 'eq', values: [context.principal.id] }
-      case 'TENANT':
-        return 'tenantId' in context.scope
-          ? { field: 'tenantId', op: 'eq', values: [context.scope.tenantId] }
-          : { op: 'and', children: [] }
-      case 'ORGANIZATION':
-        return context.scope.type === 'organization'
-          ? { field: 'organizationId', op: 'eq', values: [context.scope.organizationId] }
-          : { op: 'and', children: [] }
-      case 'WORKSPACE':
-        return context.scope.type === 'workspace' || context.scope.type === 'project'
-          ? { field: 'workspaceId', op: 'eq', values: [context.scope.workspaceId] }
-          : { op: 'and', children: [] }
-      case 'PROJECT':
-        return context.scope.type === 'project'
-          ? { field: 'projectId', op: 'eq', values: [context.scope.projectId] }
-          : { op: 'and', children: [] }
-      case 'ORGANIZATION_TREE':
-        // Organization-tree expansion is an explicit repository/policy adapter;
-        // the default predicate remains the organization boundary.
-        return context.scope.type === 'organization'
-          ? { field: 'organizationId', op: 'eq', values: [context.scope.organizationId] }
-          : { op: 'and', children: [] }
-      case 'OPERATIONS':
-      case 'CUSTOM':
-        return { op: 'and', children: [] }
-    }
+
+  private canonicalResource(code: string): string {
+    return this.options.resourceAliases?.get(code) ?? code
   }
 
   private tenantRoleFilter(tenantId?: string): Record<string, string> {
     return this.options.realm === 'portal' && tenantId ? { tenantId } : {}
   }
 
-  private async activeRoleIds(principal: Principal, scope: Scope): Promise<string[]> {
+  private allowsScope(principal: Principal, scope: Scope): boolean {
+    return this.realmScopePolicy.allows(principal, scope) && (this.options.scopePolicy?.allows(principal, scope) ?? true)
+  }
+
+  private async activeRoles(principal: Principal, scope: Scope): Promise<{ roleIds: string[]; nextChangeAt: number }> {
+    let nextChangeAt = Infinity
+    if (principal.kind === 'anonymous') return { roleIds: [], nextChangeAt }
     let membershipId: string | undefined
     if ('tenantId' in scope && this.options.membership && principal.kind === 'user') {
       const membership = await this.options.membership.findActive(principal.id, scope.tenantId)
-      if (!membership) return []
+      if (!membership) return { roleIds: [], nextChangeAt }
       membershipId = membership.id
     }
-    const entities = await this.db.withEntityManager((em) =>
+    const subjects = principal.kind === 'user'
+      ? [
+          { subjectType: 'user', subjectId: principal.id },
+          ...(membershipId ? [{ subjectType: 'membership', subjectId: membershipId }] : [])
+        ]
+      : [{ subjectType: 'service', subjectId: principal.id }]
+    const now = new Date()
+    const bindings = await this.db.withEntityManager((em) =>
       em.find(this.options.entities.roleBinding, {
         applicationId: this.options.applicationId,
-        status: 'ACTIVE'
+        status: 'ACTIVE',
+        $or: subjects
       } as never)
     )
-    const now = new Date()
-    const subjectIds = new Set<string>([principal.id])
-    if (membershipId) subjectIds.add(membershipId)
-    if (principal.kind === 'service' || principal.kind === 'system') subjectIds.add(principal.id)
+    const roleIds = new Set<string>()
+    for (const binding of bindings) {
+      const target = bindingScope(binding as unknown as PersistedBinding)
+      if (!target || !scopeContains(target, scope)) continue
+      if (binding.validUntil && binding.validUntil <= now) continue
+      // A future binding may introduce a DENY grant, so its start also ends the cached decision.
+      if (binding.validFrom && binding.validFrom > now) {
+        nextChangeAt = Math.min(nextChangeAt, binding.validFrom.getTime())
+        continue
+      }
+      if (binding.validUntil) nextChangeAt = Math.min(nextChangeAt, binding.validUntil.getTime())
+      roleIds.add(binding.roleId)
+    }
+    if (roleIds.size === 0) return { roleIds: [], nextChangeAt }
     const roles = await this.db.withEntityManager((em) =>
       em.find(this.options.entities.role, {
         applicationId: this.options.applicationId,
-        status: 'ACTIVE'
-      } as never)
-    )
-    const activeRoleIds = new Set(roles.map((role) => role.roleId))
-    return entities
-      .filter((binding) => activeRoleIds.has(binding.roleId))
-      .filter((binding) => {
-        const subjectMatch =
-          (binding.subjectType === 'user' && principal.kind === 'user' && subjectIds.has(binding.subjectId)) ||
-          (binding.subjectType === 'membership' && !!membershipId && binding.subjectId === membershipId) ||
-          (binding.subjectType === 'service' && (principal.kind === 'service' || principal.kind === 'system') && binding.subjectId === principal.id) ||
-          (binding.subjectType === 'organization' && scope.type === 'organization' && binding.subjectId === scope.organizationId)
-        if (!subjectMatch) return false
-        if (binding.validFrom && binding.validFrom > now) return false
-        if (binding.validUntil && binding.validUntil <= now) return false
-        const target = bindingScope(binding as unknown as PersistedBinding)
-        return scopeContains(target, scope)
+        status: 'ACTIVE',
+        roleId: { $in: [...roleIds] }
       })
-      .map((binding) => binding.roleId)
+    )
+    return { roleIds: roles.map(({ roleId }) => roleId), nextChangeAt }
   }
 
   private systemContext() {

@@ -3,7 +3,7 @@
  */
 
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
-import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
+import { BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
 
 @Entity({ tableName: 'ptl_tenant_profile' })

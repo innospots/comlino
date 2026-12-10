@@ -48,7 +48,7 @@ export async function createAdminExampleApp(
     applicationId: config.application.id,
     listen: options.listen ?? true,
     docs: { enabled: true, title: 'Comlino Admin API' },
-    capabilities: { organization: false, workspace: false, project: false },
+    capabilities: { workspace: false, project: false },
     ...(deployment !== undefined ? { moduleDigests: deployment.moduleDigests } : {})
   })
 

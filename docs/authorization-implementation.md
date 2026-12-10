@@ -33,19 +33,18 @@ erDiagram
   APP ||--o{ USER : "identity per realm"
   USER ||--o{ CREDENTIAL : has
   USER ||--o{ SESSION : "logs in"
-  SESSION ||--o{ API_KEY : "alternative"
 
   USER ||--o{ MEMBERSHIP : joins
   TENANT ||--o{ MEMBERSHIP : contains
   TENANT ||--o{ WORKSPACE : contains
   WORKSPACE ||--o{ PROJECT : contains
-  TENANT ||--o{ ORG_UNIT : "internal tree"
+  WORKSPACE ||--o{ WORKSPACE_MEMBER : contains
+  USER ||--o{ WORKSPACE_MEMBER : joins
 
   ROLE }o--|| APP : "admin: tenantId=''"
   ROLE }o--|| TENANT : "portal: tenant-scoped"
   ROLE ||--o{ GRANT : "grants resources"
   RESOURCE ||--o{ GRANT : "targeted by"
-  GRANT ||--o{ DATA_POLICY : "row/field rules"
   ROLE ||--o{ BINDING : "assigned via"
   USER ||--o{ BINDING : "subjectType=user"
   MEMBERSHIP ||--o{ BINDING : "subjectType=membership"
@@ -56,20 +55,8 @@ erDiagram
 ```
 
 **读法**：`USER → MEMBERSHIP → BINDING → ROLE → GRANT → RESOURCE` 是授权链路；
-`TENANT` 是最外层的隔离边界，`ORGANIZATION` / `WORKSPACE` / `PROJECT` 都是其下的可选 scope。
+`TENANT` 是最外层的业务隔离边界，工作空间和项目逐级缩小范围。组织通过 `TenantType.ORGANIZATION` 表达。工作空间成员关系用于成员管理，接口权限仍由 IAM 角色与作用域决定。
 
-### 1.1 Organization 的两个侧面
-
-框架里 organization 有两处落地，二者一致、不冲突：
-
-| 侧面 | 落地 |
-|---|---|
-| 租户类型 | `ptl_tenant.type = 'ORGANIZATION'`（`TenantType` 枚举值） |
-| 组织树与 scope | `ptl_organization` / `ptl_org_member`，以及 `Scope.type = 'organization'` |
-
-因此一个"组织形态"的部署既可以建 `type: ORGANIZATION` 的租户，也可以在该租户内
-按组织单元细分 scope。两种用法都受 tenant 边界约束（见 2.1）：`organization` scope
-本身携带 `tenantId`，`scopeContains` 也不允许跨租户。
 
 ---
 
@@ -88,7 +75,7 @@ flowchart LR
     IAM["IamService.authorize()"]
     ROLES["activeRoleIds()<br/>principal+scope→roleIds"]
     GRANTS["grants<br/>roleIds→resourceKeys"]
-    POL["DataPolicy<br/>rowPredicate + fields"]
+    POL["作用域谓词与 Grant 字段权限"]
     CTX["AuthorizationContext<br/>branded"]
   end
 
@@ -117,13 +104,15 @@ flowchart LR
 
 | realm | 允许 | 说明 |
 |---|---|---|
-| admin / standalone | `system`、`platform`、任意带 `tenantId` 的 scope | 运营在 system scope 授权 |
-| portal | 仅带 `tenantId` 的 scope（`tenant` / `organization` / `workspace` / `project`） | **不含 `platform`** |
+| admin / standalone | `system`、`platform`、任意带 `tenantId` 的 scope | 运营接口只接受 system scope |
+| portal | 仅带 `tenantId` 的 scope（`tenant` / `workspace` / `project`） | **不含 `platform`** |
 
 portal 拒绝 `platform` 是必需的：`mandatoryPredicate` 对 platform 返回空谓词（无租户边界），
 而 `assertResourceScope` 又接受 platform 满足 `tenant` 要求。若允许，portal 令牌就能在
 **完全没有租户过滤**的情况下通过资源授权。`packages/service/test/http.test.ts` 有对应
 回归测试。
+
+自定义 scope policy 与默认 realm policy 取交集。Project scope 的包含关系同时校验租户、父工作空间和项目。
 
 ### 2.2 scope 选择怎么传到服务端：cookie
 
@@ -406,13 +395,13 @@ Admin 示例账号：`admin / Admin12345`（`sys_admin`，administrator）、
 |---|---|
 | Scope / 类型 | `packages/base/src/scope.ts`、`packages/base/src/identity.ts` |
 | 认证/授权端口 + AccessGuard + ScopePolicy | `packages/service/src/security/index.ts` |
-| 路由声明与 access | `packages/service/src/api/index.ts`（含 `accessOf`） |
-| HTTP 装配、CSRF 接入、native/result 响应 | `packages/service/src/http/index.ts`、`packages/service/src/component.ts` |
-| IAM 引擎 | `packages/console/src/iam/service.ts`、`packages/console/src/iam/entities.ts` |
-| 身份与 CSRF 校验 | `packages/console/src/identity/service.ts` |
-| 端点与资源声明 | `packages/console/src/endpoints.ts`、`packages/console/src/contracts.ts` |
+| 路由声明与 access | `packages/service/src/api/api-registry.ts`（含 `accessOf`） |
+| HTTP 装配、CSRF 接入、native/result 响应 | `packages/service/src/http/component.ts`、`packages/service/src/http/http-server.ts`、`packages/service/src/http/response.ts` |
+| IAM 引擎 | `packages/console/src/iam/service/iam.service.ts`、`packages/console/src/iam/domain/entity/` |
+| 身份与 CSRF 校验 | `packages/console/src/identity/service/identity.service.ts` |
+| 端点与资源声明 | `packages/admin/src/<feature>/endpoint/`、`packages/portal/src/<feature>/endpoint/` 及各自的 `resources.ts` |
 | 页面授权 + 节点过滤 | `packages/web/src/host/service.ts`、`packages/web/src/host/page-filter.ts` |
-| 运行时路由 | `packages/web/src/component.ts` |
+| 运行时路由 | `packages/web/src/host/endpoint/` |
 | 客户端 CSRF | `packages/ui-modules/src/csrf.ts` |
 | 前端适配器 | `examples/admin-portal/apps/*/src/web/host/http-adapter.ts` |
 

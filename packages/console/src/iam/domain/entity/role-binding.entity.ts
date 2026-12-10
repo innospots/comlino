@@ -1,18 +1,20 @@
 /**
  * IAM persistence entities.
  *
- * Realm-specific roles and bindings plus shared grants and data policies. Grants
+ * Realm-specific roles and bindings plus shared grants. Grants
  * are explicit ALLOW/DENY records; bindings carry scope and validity.
  */
 
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
 import type { FieldAccess, Predicate, ScopeType, SubjectType } from '@comlino/base'
-import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
-import type { BindingStatus } from './binding-status.types.js'
+import { ApplicationScopedEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
+import type { BindingStatus } from '../types/binding-status.types.js'
 
 @Entity({ abstract: true })
 /** Shared role-binding columns for realm-specific tables. */
-export abstract class RoleBindingBase extends AdminEntity {
+export abstract class RoleBindingBase extends ApplicationScopedEntity {
+  abstract roleBindingId: string
+
   @Property({ type: 'string', length: 32 })
   @Index()
   roleId!: string
@@ -30,8 +32,6 @@ export abstract class RoleBindingBase extends AdminEntity {
   @Property({ type: 'string', length: 32 })
   tenantId = ''
 
-  @Property({ type: 'string', length: 32, nullable: true })
-  organizationId?: string
 
   @Property({ type: 'string', length: 32, nullable: true })
   workspaceId?: string

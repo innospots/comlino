@@ -1,0 +1,23 @@
+/**
+ * IAM persistence entities.
+ *
+ * Realm-specific roles and bindings plus shared grants and data policies. Grants
+ * are explicit ALLOW/DENY records; bindings carry scope and validity.
+ */
+
+import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
+import { BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
+import { createEntityId } from '@comlino/core/id'
+import { RoleBindingBase } from '@comlino/console'
+
+@Entity({ tableName: 'adm_role_binding' })
+/** Admin role binding table. */
+export class AdminRoleBindingEntity extends RoleBindingBase {
+  @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
+  roleBindingId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
+
+  static override idPrefix(): string {
+    return 'rbd'
+  }
+
+}

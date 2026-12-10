@@ -1,3 +1,4 @@
+import { portalContributionSource, createPortalComponents } from './component.js'
 /**
  * Portal preset composition.
  *
@@ -5,6 +6,7 @@
  * declared HTTP service. It is a composition helper only: config, database,
  * security, extensions and UI are supplied by the application.
  */
+import { portalRealmEntities } from './entities.js'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 import {
   apiComponent,
@@ -13,9 +15,7 @@ import {
 } from '@comlino/service'
 import { webComponent, type WebComponentOptions } from '@comlino/web'
 import {
-  consoleContributionSource,
   consoleEntities,
-  createConsoleComponents,
   resolveConsoleCapabilities,
   type ConsoleCapabilities,
   type ConsoleComponentOptions,
@@ -54,6 +54,8 @@ export interface PortalPresetOptions {
   middleware?: HttpComponentOptions['middleware']
   /** Optional Content-Security-Policy header. */
   csp?: HttpComponentOptions['csp']
+  /** Additional scope restriction for both API and page authorization. */
+  scopePolicy?: HttpComponentOptions['scopePolicy']
   /** Override the tenant owner initializer. */
   tenantInitializer?: ConsoleComponentOptions['tenantInitializer']
   /** Standard capability profile; custom uses capabilities/tenant directly. */
@@ -75,7 +77,7 @@ export interface PortalPresetOptions {
 export interface PortalPreset {
   components: ComlinoComponentDefinition[]
   entities: Function[]
-  source: ReturnType<typeof consoleContributionSource>
+  source: ReturnType<typeof portalContributionSource>
 }
 
 /** Console services that must be ready before HTTP starts. */
@@ -89,13 +91,13 @@ function capabilitiesFor(profile: PortalProfile | undefined, overrides?: Console
   }
   const base: ConsoleCapabilities =
     profile === 'personal'
-      ? { tenantMode: 'personal', tenantProfile: true, organization: false, workspace: false, project: false }
+      ? { tenantMode: 'personal', tenantProfile: true, workspace: false, project: false }
       : profile === 'single'
-        ? { tenantMode: 'single', tenantProfile: true, organization: false, workspace: true, project: false }
+        ? { tenantMode: 'single', tenantProfile: true, workspace: true, project: false }
         : profile === 'saas'
-          ? { tenantMode: 'multi', tenantProfile: true, organization: false, workspace: true, project: true }
+          ? { tenantMode: 'multi', tenantProfile: true, workspace: true, project: true }
           : profile === 'custom'
-            ? { tenantProfile: false, organization: false, workspace: false, project: false }
+            ? { tenantProfile: false, workspace: false, project: false }
             : {}
   return { ...base, ...overrides }
 }
@@ -106,15 +108,12 @@ function requiredServices(capabilities: ResolvedConsoleCapabilities): string[] {
     'identity',
     'iam',
     'tenants',
-    'resources',
     'navigation',
     'dictionaries',
     'settings',
     'audit',
-    'files'
   ]
   if (capabilities.tenantProfile) services.push('tenantProfiles')
-  if (capabilities.organization) services.push('organizations')
   if (capabilities.workspace) services.push('workspaces')
   if (capabilities.project) services.push('projects')
   return services
@@ -135,16 +134,17 @@ export function createPortalPreset(options: PortalPresetOptions): PortalPreset {
   const resolved = resolveConsoleCapabilities(capabilities)
   return {
     components: [
-      ...createConsoleComponents({
+      ...createPortalComponents({
         applicationId: options.applicationId,
-        realm: 'portal',
         tenantInitializer: options.tenantInitializer,
+        ...(options.scopePolicy ? { scopePolicy: options.scopePolicy } : {}),
         capabilities,
         tenant: options.tenant
       }),
       apiComponent(),
       webComponent(
-        options.moduleDigests !== undefined ? { moduleDigests: options.moduleDigests } : {}
+        { ...(options.moduleDigests !== undefined ? { moduleDigests: options.moduleDigests } : {}),
+          ...(options.scopePolicy !== undefined ? { scopePolicy: options.scopePolicy } : {}) }
       ),
       httpComponent({
         listen: options.listen,
@@ -156,15 +156,20 @@ export function createPortalPreset(options: PortalPresetOptions): PortalPreset {
         ...(options.assets !== undefined ? { assets: options.assets } : {}),
         ...(options.middleware !== undefined ? { middleware: options.middleware } : {}),
         ...(options.csp !== undefined ? { csp: options.csp } : {}),
-        after: ['web', ...requiredServices(resolved)],
+        ...(options.scopePolicy !== undefined ? { scopePolicy: options.scopePolicy } : {}),
+        after: ['web', 'portalEndpoints', ...requiredServices(resolved)],
         authorizationService: 'iam',
         authService: 'identity',
         auditService: 'audit'
       })
     ],
-    entities: consoleEntities('portal', capabilities),
-    source: consoleContributionSource('portal', capabilities)
+    entities: consoleEntities('portal', portalRealmEntities, capabilities),
+    source: portalContributionSource(capabilities)
   }
 }
 
 export * from './bootstrap.js'
+
+export * from './entities.js'
+
+export * from './component.js'

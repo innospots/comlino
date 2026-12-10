@@ -10,7 +10,7 @@ import {
 } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
-import { DictionaryEntity, DictionaryItemEntity } from '../domain/entity/index.js'
+import { DictionaryEntity } from '../domain/entity/index.js'
 
 /** Safe dictionary view with active items. */
 export interface DictionaryView {
@@ -27,6 +27,8 @@ export interface DictionaryView {
  * Dictionary definitions come from contributions; values may be overridden per
  * tenant. User-editable values never change the stable dictionary code.
  */
+type DictionaryItem = DictionaryView['items'][number] & { labelKey?: string }
+
 export class DictionaryService {
   constructor(
     private readonly options: {
@@ -71,32 +73,21 @@ export class DictionaryService {
           dictionary.system = true
           updated++
         }
-        const existingItems = await em.find(DictionaryItemEntity, { dictionaryId: dictionary.dictionaryId } as never)
-        const byValue = new Map(existingItems.map((item) => [item.value, item]))
-        const declaredValues = new Set(definition.items.map((item) => item.value))
-        for (const item of definition.items) {
-          const active = item.status !== 'inactive'
-          const existingItem = byValue.get(item.value)
-          if (existingItem) {
-            existingItem.labelKey = item.labelKey
-            existingItem.sortOrder = item.sortOrder ?? existingItem.sortOrder
-            existingItem.status = active ? 'ACTIVE' : 'INACTIVE'
-          } else {
-            em.persist(
-              em.create(DictionaryItemEntity, {
-                dictionaryId: dictionary.dictionaryId,
-                value: item.value,
-                labelKey: item.labelKey,
-                labelI18n: {},
-                sortOrder: item.sortOrder ?? 0,
-                status: active ? 'ACTIVE' : 'INACTIVE'
-              } as never)
-            )
-          }
-        }
-        for (const item of existingItems) {
-          if (!declaredValues.has(item.value)) item.status = 'INACTIVE'
-        }
+        const items = JSON.parse(dictionary.items) as DictionaryItem[]
+        const existingByValue = new Map(items.map((item) => [item.value, item]))
+        const declared = definition.items.map((item): DictionaryItem => ({
+          id: existingByValue.get(item.value)?.id ?? randomUUID(),
+          value: item.value,
+          labelKey: item.labelKey,
+          labelI18n: existingByValue.get(item.value)?.labelI18n ?? {},
+          sortOrder: item.sortOrder ?? existingByValue.get(item.value)?.sortOrder ?? 0,
+          status: item.status === 'inactive' ? 'INACTIVE' : 'ACTIVE'
+        }))
+        const activeValues = new Set(declared.map(({ value }) => value))
+        dictionary.items = JSON.stringify([
+          ...declared,
+          ...items.filter(({ value }) => !activeValues.has(value)).map((item) => ({ ...item, status: 'INACTIVE' }))
+        ])
       }
       const systemDictionaries = await em.find(DictionaryEntity, {
         applicationId: this.options.applicationId,
@@ -129,11 +120,9 @@ export class DictionaryService {
     }
     const result: DictionaryView[] = []
     for (const dictionary of selected.values()) {
-      const items = await this.options.db.withEntityManager((em) =>
-        em.find(DictionaryItemEntity, { dictionaryId: dictionary.dictionaryId, status: 'ACTIVE' } as never, {
-          orderBy: { sortOrder: 'asc' } as never
-        })
-      )
+      const items = (JSON.parse(dictionary.items) as DictionaryItem[])
+        .filter((item) => item.status === 'ACTIVE')
+        .sort((a, b) => a.sortOrder - b.sortOrder)
       result.push({
         id: dictionary.dictionaryId,
         namespace: dictionary.namespace,
@@ -142,7 +131,7 @@ export class DictionaryService {
         scopeKey: dictionary.scopeKey,
         status: dictionary.status,
         items: items.map((item) => ({
-          id: item.dictionaryItemId,
+          id: item.id,
           value: item.value,
           labelI18n: item.labelI18n,
           sortOrder: item.sortOrder,
@@ -203,26 +192,19 @@ export class DictionaryService {
           code: input.code,
           labelKey: input.labelKey ?? `${input.namespace}.${input.code}`,
           status: 'ACTIVE',
-          system: false,
-          createdBy: input.actor.principal.id,
-          updatedBy: input.actor.principal.id
+          system: false
         } as never)
         em.persist(dictionary)
       } else if (dictionary.system) {
         throw new ConflictError(undefined, { reason: 'system dictionary values are managed by sync' })
       }
-      await em.nativeDelete(DictionaryItemEntity, { dictionaryId: dictionary.dictionaryId } as never)
-      for (const item of input.items) {
-        em.persist(
-          em.create(DictionaryItemEntity, {
-            dictionaryId: dictionary.dictionaryId,
-            value: item.value,
-            labelI18n: item.labelI18n,
-            sortOrder: item.sortOrder ?? 0,
-            status: 'ACTIVE'
-          } as never)
-        )
-      }
+      dictionary.items = JSON.stringify(input.items.map((item): DictionaryItem => ({
+        id: randomUUID(),
+        value: item.value,
+        labelI18n: item.labelI18n,
+        sortOrder: item.sortOrder ?? 0,
+        status: 'ACTIVE'
+      })))
       await em.flush()
       return { id: dictionary.dictionaryId }
     })

@@ -38,6 +38,3 @@ export class SettingEntity extends BaseEntity {
   @Property({ type: 'string', length: 64 })
   updatedBy = 'system'
 }
-
-/** All settings persistence entities. */
-export const SETTING_ENTITIES = [SettingEntity]

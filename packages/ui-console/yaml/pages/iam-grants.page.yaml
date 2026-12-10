@@ -6,9 +6,8 @@
 # 而不是增量勾选，因此接口是 `PUT /api/iam/roles/:id/grants`。页面先读后写，
 # 用户看到的勾选态就是下一次写入的完整集合。
 #
-# 页面本身由 `iam.role:list` 打开；读取授权需要 `iam.role:read`，写入需要
-# `iam.role:grant`。按钮用 `access.requests` 声明请求，服务端按接口的资源裁剪：
-# 只有列表权限的角色看不到保存按钮，且直接调用接口同样 403。
+# 页面、角色选项和授权查询使用 `iam.role:read`。写入需要 `iam.role:grant`，
+# 保存按钮通过 `access.requests` 与写入接口使用相同的权限。
 #
 # 选项与已选值都由服务端投影成 `{ label, value }` / `string[]`：DSL 表达式语言
 # 没有 `.map`，投影属于接口契约，不写在页面里。
@@ -18,7 +17,7 @@ page:
   title: 角色授权
 access:
   type: resource
-  resource: iam.role:list
+  resource: iam.role:read
 
 state:
   roleId: ''
@@ -116,7 +115,7 @@ body:
           children:
             - type: Button
               # 写授权需要的资源来自接口契约（PUT .../grants/keys → iam.role:grant），
-              # 与页面资源 `iam.role:list` 无关，因此这里显式声明。
+              # 页面读取权限不会授予写入权限。
               access:
                 requests:
                   - method: PUT

@@ -82,12 +82,6 @@ export interface SitemapResource {
   locale?: string
 }
 
-/** Optional permission provider; returns resource codes for the current principal/scope. */
-export interface PermissionPort {
-  /** Return effective resource codes for the current principal and scope. */
-  effectiveResourceCodes(principal: Principal, scope: RequestContext['scope']): Promise<ReadonlySet<string>>
-}
-
 /**
  * Filter a menu tree by page visibility and effective resources.
  *

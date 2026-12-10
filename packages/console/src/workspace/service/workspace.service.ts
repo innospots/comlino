@@ -5,12 +5,12 @@
  * the caller's authorization context and mandatory tenant scope. The service
  * never sees the EntityManager.
  */
+import { CODE_PATTERN } from '../domain/constant/workspace.constants.js'
 import { CommonCodes, ValidationError, type AuthorizationContext } from '@comlino/base'
 import { toWorkspaceModel } from '../domain/mapper/workspace.mapper.js'
 import type { WorkspaceModel } from '../domain/model/workspace.model.js'
 import type { WorkspaceRepository } from '../repository/workspace.repository.js'
 
-const CODE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}$/
 
 /** Tenant-scoped workspace operations. */
 export class WorkspaceService {
@@ -42,5 +42,16 @@ export class WorkspaceService {
   async list(context: AuthorizationContext): Promise<WorkspaceModel[]> {
     const rows = await this.repository.list(context)
     return rows.map(toWorkspaceModel)
+  }
+  async listMembers(context: AuthorizationContext, workspaceId: string) {
+    return this.repository.members.list(context, workspaceId)
+  }
+
+  async addMember(context: AuthorizationContext, workspaceId: string, userId: string): Promise<void> {
+    await this.repository.members.add(context, workspaceId, userId)
+  }
+
+  async removeMember(context: AuthorizationContext, workspaceId: string, userId: string): Promise<void> {
+    await this.repository.members.remove(context, workspaceId, userId)
   }
 }

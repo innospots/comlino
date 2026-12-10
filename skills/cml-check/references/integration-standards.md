@@ -130,7 +130,7 @@ registrar.resources([
   `project`, etc.).
 - `targets` must match the realm(s) that expose the resource.
 - Every `labelKey`/`descriptionKey` has entries in all supported locales.
-- Admin operations resources use system scope and must audit mutations.
+- Admin operations resources require system scope and audit mutations. Admin built-ins use their own catalog; legacy codes are an Admin-only compatibility input.
 - Core may define shared resource constants; realm packages declare which resources they
   expose.
 

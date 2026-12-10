@@ -17,7 +17,9 @@ import {
 import type { DatabaseService } from '@comlino/core/database'
 import type { EntityManager } from '@mikro-orm/core'
 import { ConsoleCodes } from '../../contracts.js'
-import { InvitationEntity, MembershipEntity, TenantRecord, type TenantType } from '../domain/entity/index.js'
+import { InvitationEntity, MembershipEntity, TenantRecord } from '../domain/entity/index.js'
+import { WorkspaceMemberEntity } from '../../workspace/domain/entity/workspace-member.entity.js'
+import type { TenantType } from '../domain/types/index.js'
 
 /** Domain hook invoked inside the tenant transaction (IAM owner role/binding). */
 export interface TenantInitializer {
@@ -234,6 +236,7 @@ export class TenantService {
         } as never)
         em.persist(membership)
       } else if (membership.status !== 'ACTIVE') {
+        await this.clearWorkspaceMemberships(em, tenantId, userId)
         membership.status = 'ACTIVE'
       }
       await em.flush()
@@ -298,6 +301,7 @@ export class TenantService {
       if (!tenant) throw new NotFoundError()
       if (tenant.status === 'DISABLED') return
       tenant.status = 'DISABLED'
+      tenant.updatedBy = actorId ?? 'system'
       await em.flush()
     })
     if (this.options.onDisabled) await this.options.onDisabled(tenantId)
@@ -368,6 +372,7 @@ export class TenantService {
       }
       membership.status = 'REMOVED'
       await em.flush()
+      await this.clearWorkspaceMemberships(em, tenantId, userId)
     })
     await this.options.onAuthorizationChanged?.()
     await this.audit({ action: 'MEMBER_REMOVED', tenantId, actorId, success: true, code: 'OK' })
@@ -430,6 +435,7 @@ export class TenantService {
         } as never)
         em.persist(membership)
       } else if (membership.status !== 'ACTIVE') {
+        await this.clearWorkspaceMemberships(em, invitation.tenantId, input.userId)
         membership.status = 'ACTIVE'
       }
       invitation.status = 'CONSUMED'
@@ -448,6 +454,12 @@ export class TenantService {
     })
     await this.options.onAuthorizationChanged?.()
     return result
+  }
+
+  private async clearWorkspaceMemberships(em: EntityManager, tenantId: string, userId: string): Promise<void> {
+    if (em.getMetadata().has(WorkspaceMemberEntity)) {
+      await em.nativeDelete(WorkspaceMemberEntity, { tenantId, userId })
+    }
   }
 
   private toView(row: TenantRecord): TenantView {

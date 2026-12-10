@@ -89,7 +89,7 @@ preset.source     // Portal contribution source
 `preset.entities` 包含 Portal 需要的 Console 实体：
 
 ```ts
-consoleEntities('portal', capabilities)
+consoleEntities('portal', portalRealmEntities, capabilities)
 ```
 
 基础能力包括：
@@ -108,7 +108,7 @@ consoleEntities('portal', capabilities)
 `preset.source` 来自：
 
 ```ts
-consoleContributionSource('portal')
+portalContributionSource()
 ```
 
 声明：

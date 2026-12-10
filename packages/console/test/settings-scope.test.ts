@@ -1,3 +1,4 @@
+import { portalRealmEntities } from '@comlino/portal'
 import { Context } from 'cordis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
@@ -46,7 +47,7 @@ beforeAll(async () => {
       connection: { filename: ':memory:' },
       options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
     },
-    entities: consoleEntities('portal', { tenantProfile: true }) as never,
+    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as never,
     memory: true
   })
   db = new DatabaseService(new Context(), orm)
@@ -139,4 +140,16 @@ describe('settings scope', () => {
       })
     ).rejects.toThrow(/security floor|cannot be overridden/)
   })
+})
+
+it('keeps one setting row and increments its version for concurrent saves', async () => {
+  const repository = new SettingRepository(db, { applicationId: 'app', realm: 'portal' })
+  const scopeKey = 'app'
+  const key = 'console.concurrent'
+  await Promise.all(Array.from({ length: 8 }, (_, i) =>
+    repository.save({ scopeKey, key, value: { i }, actorId: `actor-${i}` })
+  ))
+  const row = await repository.findOne(scopeKey, key)
+  expect(row?.version).toBe(8)
+  expect(row?.updatedBy).toBe(`actor-${(row?.valueJson as { i: number }).i}`)
 })

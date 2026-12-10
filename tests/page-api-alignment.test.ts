@@ -1,3 +1,25 @@
+import { ADMIN_RESOURCES } from '../packages/admin/src/resources.js'
+import { PORTAL_RESOURCES } from '../packages/portal/src/resources.js'
+import { registerWorkspaceEndpoints as portalregisterWorkspaceEndpoints } from '../packages/portal/src/workspace/endpoint/register-workspace-endpoints.js'
+import { registerWorkspaceEndpoints as adminregisterWorkspaceEndpoints } from '../packages/admin/src/workspace/endpoint/register-workspace-endpoints.js'
+import { registerTenantProfileEndpoints as portalregisterTenantProfileEndpoints } from '../packages/portal/src/tenant/endpoint/register-tenant-profile-endpoints.js'
+import { registerTenantProfileEndpoints as adminregisterTenantProfileEndpoints } from '../packages/admin/src/tenant/endpoint/register-tenant-profile-endpoints.js'
+import { registerTenantEndpoints as portalregisterTenantEndpoints } from '../packages/portal/src/tenant/endpoint/register-tenant-endpoints.js'
+import { registerTenantEndpoints as adminregisterTenantEndpoints } from '../packages/admin/src/tenant/endpoint/register-tenant-endpoints.js'
+import { registerSettingsEndpoints as portalregisterSettingsEndpoints } from '../packages/portal/src/settings/endpoint/register-settings-endpoints.js'
+import { registerSettingsEndpoints as adminregisterSettingsEndpoints } from '../packages/admin/src/settings/endpoint/register-settings-endpoints.js'
+import { registerProjectEndpoints as portalregisterProjectEndpoints } from '../packages/portal/src/project/endpoint/register-project-endpoints.js'
+import { registerProjectEndpoints as adminregisterProjectEndpoints } from '../packages/admin/src/project/endpoint/register-project-endpoints.js'
+import { registerNavigationEndpoints as portalregisterNavigationEndpoints } from '../packages/portal/src/navigation/endpoint/register-navigation-endpoints.js'
+import { registerNavigationEndpoints as adminregisterNavigationEndpoints } from '../packages/admin/src/navigation/endpoint/register-navigation-endpoints.js'
+import { registerIdentityEndpoints as portalregisterIdentityEndpoints } from '../packages/portal/src/identity/endpoint/register-identity-endpoints.js'
+import { registerIdentityEndpoints as adminregisterIdentityEndpoints } from '../packages/admin/src/identity/endpoint/register-identity-endpoints.js'
+import { registerIamEndpoints as portalregisterIamEndpoints } from '../packages/portal/src/iam/endpoint/register-iam-endpoints.js'
+import { registerIamEndpoints as adminregisterIamEndpoints } from '../packages/admin/src/iam/endpoint/register-iam-endpoints.js'
+import { registerDictionaryEndpoints as portalregisterDictionaryEndpoints } from '../packages/portal/src/dictionary/endpoint/register-dictionary-endpoints.js'
+import { registerDictionaryEndpoints as adminregisterDictionaryEndpoints } from '../packages/admin/src/dictionary/endpoint/register-dictionary-endpoints.js'
+import { registerAuditEndpoints as portalregisterAuditEndpoints } from '../packages/portal/src/audit/endpoint/register-audit-endpoints.js'
+import { registerAuditEndpoints as adminregisterAuditEndpoints } from '../packages/admin/src/audit/endpoint/register-audit-endpoints.js'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -5,19 +27,6 @@ import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { ApiRegistry } from '@comlino/service'
 import { registerOperationsEndpoints } from '@comlino/admin'
-import { registerAuditEndpoints } from '../packages/console/src/audit/endpoint/register-audit-endpoints.js'
-import { registerDictionaryEndpoints } from '../packages/console/src/dictionary/endpoint/register-dictionary-endpoints.js'
-import { registerFileEndpoints } from '../packages/console/src/file/endpoint/register-file-endpoints.js'
-import { registerIamEndpoints } from '../packages/console/src/iam/endpoint/register-iam-endpoints.js'
-import { registerIdentityEndpoints } from '../packages/console/src/identity/endpoint/register-identity-endpoints.js'
-import { registerNavigationEndpoints } from '../packages/console/src/navigation/endpoint/register-navigation-endpoints.js'
-import { registerOrganizationEndpoints } from '../packages/console/src/organization/endpoint/register-organization-endpoints.js'
-import { registerProjectEndpoints } from '../packages/console/src/project/endpoint/register-project-endpoints.js'
-import { registerResourceEndpoints } from '../packages/console/src/resource/endpoint/register-resource-endpoints.js'
-import { registerSettingsEndpoints } from '../packages/console/src/settings/endpoint/register-settings-endpoints.js'
-import { registerTenantEndpoints } from '../packages/console/src/tenant/endpoint/register-tenant-endpoints.js'
-import { registerTenantProfileEndpoints } from '../packages/console/src/tenant/endpoint/register-tenant-profile-endpoints.js'
-import { registerWorkspaceEndpoints } from '../packages/console/src/workspace/endpoint/register-workspace-endpoints.js'
 
 /**
  * Page ↔ API alignment.
@@ -38,26 +47,36 @@ const PAGE_ROOTS = [
 ]
 
 /** Every route the console package can register, in one registry. */
-function api(): ApiRegistry {
+function api(realm: 'admin' | 'portal'): ApiRegistry {
   const registry = new ApiRegistry()
   // Registration only reads the service objects it is handed, so empty stubs are
   // enough to declare the route table.
   const stub = {} as never
-  registerIdentityEndpoints(registry, stub, { iam: stub })
-  registerIamEndpoints(registry, stub)
-  registerResourceEndpoints(registry, stub)
-  registerNavigationEndpoints(registry, stub, stub)
-  registerDictionaryEndpoints(registry, stub)
-  registerSettingsEndpoints(registry, stub)
-  registerTenantEndpoints(registry, stub, stub, { allowCreate: true })
-  registerTenantProfileEndpoints(registry, stub)
-  registerOrganizationEndpoints(registry, stub)
-  registerWorkspaceEndpoints(registry, stub)
-  registerProjectEndpoints(registry, stub)
-  registerAuditEndpoints(registry, stub)
-  registerFileEndpoints(registry, stub)
-  // The Admin realm contributes the `/api/operations/*` routes its pages use.
-  registerOperationsEndpoints(registry, stub)
+  if (realm === 'admin') {
+    adminregisterIdentityEndpoints(registry, stub, { iam: stub })
+    adminregisterIamEndpoints(registry, stub, [])
+    adminregisterNavigationEndpoints(registry, stub, stub)
+    adminregisterDictionaryEndpoints(registry, stub)
+    adminregisterSettingsEndpoints(registry, stub)
+    adminregisterTenantEndpoints(registry, stub)
+    adminregisterTenantProfileEndpoints(registry, stub)
+    adminregisterWorkspaceEndpoints(registry, stub)
+    adminregisterProjectEndpoints(registry, stub)
+    adminregisterAuditEndpoints(registry, stub)
+    // The Admin realm contributes the `/api/operations/*` routes its pages use.
+    registerOperationsEndpoints(registry, stub)
+  } else {
+    portalregisterIdentityEndpoints(registry, stub, { iam: stub })
+    portalregisterIamEndpoints(registry, stub, [])
+    portalregisterNavigationEndpoints(registry, stub, stub)
+    portalregisterDictionaryEndpoints(registry, stub)
+    portalregisterSettingsEndpoints(registry, stub)
+    portalregisterTenantEndpoints(registry, stub, stub, { allowCreate: true })
+    portalregisterTenantProfileEndpoints(registry, stub)
+    portalregisterWorkspaceEndpoints(registry, stub)
+    portalregisterProjectEndpoints(registry, stub)
+    portalregisterAuditEndpoints(registry, stub)
+  }
   return registry
 }
 
@@ -130,17 +149,46 @@ function pageRequests(): RequestRef[] {
 
 describe('page endpoints resolve to declared routes', () => {
   it('declares a route for every URL a page mentions', () => {
-    const registry = api()
-    expect(registry.size).toBeGreaterThan(40)
+    const admin = api('admin')
+    const portal = api('portal')
+    expect(admin.size + portal.size).toBeGreaterThan(40)
     const unresolved: string[] = []
     for (const ref of pageRequests()) {
       // `accessOf` treats a DSL expression segment as a wildcard parameter, which
       // is exactly how a page names a row-specific endpoint.
-      if (registry.accessOf(ref.method, ref.url) === undefined) {
+      const inAdmin = !ref.file.startsWith('packages/ui-portal/') && admin.accessOf(ref.method, ref.url) !== undefined
+      const inPortal = !ref.file.startsWith('packages/ui-admin/') && portal.accessOf(ref.method, ref.url) !== undefined
+      if (!inAdmin && !inPortal) {
         unresolved.push(`${ref.file} ${ref.method} ${ref.url} (${ref.where})`)
       }
     }
     expect(unresolved).toEqual([])
+  })
+
+  it('registers realm-specific access contracts', () => {
+    const admin = api('admin')
+    const portal = api('portal')
+    expect(admin.accessOf('POST', '/api/auth/register')).toEqual({ type: 'authenticated' })
+    expect(portal.accessOf('POST', '/api/auth/register')).toEqual({ type: 'public' })
+    expect(admin.accessOf('POST', '/api/tenants')).toBeUndefined()
+    expect(portal.accessOf('POST', '/api/tenants')).toBeDefined()
+    expect(admin.accessOf('GET', '/api/operations/tenants')).toBeDefined()
+    expect(portal.accessOf('GET', '/api/operations/tenants')).toBeUndefined()
+    expect(admin.accessOf('GET', '/api/iam/roles')).toMatchObject({ resource: 'admin.iam.role:list', scope: 'system' })
+    expect(portal.accessOf('GET', '/api/iam/roles')).toMatchObject({ resource: 'iam.role:list', scope: 'tenant' })
+  })
+
+  it('declares every protected endpoint in its realm resource catalog', () => {
+    const admin = new Map(ADMIN_RESOURCES.map(({ code, scope }) => [code, scope]))
+    const portal = new Map(PORTAL_RESOURCES.map(({ code, scope }) => [code, scope]))
+    expect([...admin.keys()].filter((code) => portal.has(code))).toEqual([])
+    for (const [realm, catalog] of [['admin', admin], ['portal', portal]] as const) {
+      for (const route of api(realm).list()) {
+        if (route.access.type === 'resource') {
+          expect(catalog.get(route.access.resource), route.id).toBe(route.access.scope)
+        }
+      }
+    }
   })
 
   it('extracts every URL the YAML actually contains', () => {

@@ -62,30 +62,28 @@ export class SettingRepository {
     actorId: string
   }): Promise<void> {
     await this.db.withEntityManager(async (em) => {
-      const existing = await em.findOne(SettingEntity, {
-        applicationId: this.application.applicationId,
-        realm: this.application.realm,
-        scopeKey: input.scopeKey,
-        key: input.key
-      } as never)
-      if (existing) {
-        existing.valueJson = input.value
-        existing.version++
-        existing.updatedBy = input.actorId
-      } else {
-        em.persist(
-          em.create(SettingEntity, {
-            applicationId: this.application.applicationId,
-            realm: this.application.realm,
-            scopeKey: input.scopeKey,
-            key: input.key,
-            valueJson: input.value,
-            version: 1,
-            updatedBy: input.actorId
-          } as never)
-        )
-      }
-      await em.flush()
+      const row = new SettingEntity()
+      const quote = (name: string) => em.getPlatform().quoteIdentifier(name)
+      const table = quote('cm_setting')
+      const scope = ['application_id', 'realm', 'scope_key', 'key'].map(quote).join(', ')
+      const columns = ['setting_id', 'created_at', 'updated_at', 'application_id', 'realm', 'scope_key', 'key', 'value_json', 'version', 'updated_by']
+      const version = quote('version')
+      const update = `${quote('value_json')} = ?, ${quote('updated_by')} = ?, ${quote('updated_at')} = ?, ${version} = ${table}.${version} + 1`
+      const conflict = em.getDriver().constructor.name === 'MySqlDriver'
+        ? `on duplicate key update ${update}`
+        : `on conflict (${scope}) do update set ${update}`
+      const value = input.value == null ? null : JSON.stringify(input.value)
+
+      await em.getConnection().execute(
+        `insert into ${table} (${columns.map(quote).join(', ')}) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ${conflict}`,
+        [
+          row.settingId, row.createdAt, row.updatedAt, this.application.applicationId,
+          this.application.realm, input.scopeKey, input.key, value, row.version, input.actorId,
+          value, input.actorId, row.updatedAt
+        ],
+        'run',
+        em.getTransactionContext()
+      )
     })
   }
 }

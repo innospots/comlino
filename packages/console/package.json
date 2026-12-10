@@ -1,7 +1,7 @@
 {
   "name": "@comlino/console",
   "version": "0.1.0",
-  "description": "Comlino shared enterprise domains: identity, IAM, resources, navigation, dictionary, settings, tenant, audit and file",
+  "description": "Comlino shared enterprise domains: identity, IAM, navigation, dictionary, settings, tenant and audit",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -18,10 +18,6 @@
     "./iam": {
       "types": "./dist/iam/index.d.ts",
       "import": "./dist/iam/index.js"
-    },
-    "./resource": {
-      "types": "./dist/resource/index.d.ts",
-      "import": "./dist/resource/index.js"
     },
     "./navigation": {
       "types": "./dist/navigation/index.d.ts",
@@ -40,12 +36,8 @@
       "import": "./dist/tenant/index.js"
     },
     "./membership": {
-      "types": "./dist/membership/index.d.ts",
-      "import": "./dist/membership/index.js"
-    },
-    "./organization": {
-      "types": "./dist/organization/index.d.ts",
-      "import": "./dist/organization/index.js"
+      "types": "./dist/tenant/membership.d.ts",
+      "import": "./dist/tenant/membership.js"
     },
     "./workspace": {
       "types": "./dist/workspace/index.d.ts",
@@ -58,10 +50,6 @@
     "./audit": {
       "types": "./dist/audit/index.d.ts",
       "import": "./dist/audit/index.js"
-    },
-    "./file": {
-      "types": "./dist/file/index.d.ts",
-      "import": "./dist/file/index.js"
     }
   },
   "files": [

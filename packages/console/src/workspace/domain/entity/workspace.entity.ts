@@ -25,6 +25,3 @@ export class WorkspaceEntity extends TenantEntity {
   @Property({ type: 'string', length: 16 })
   status: 'ACTIVE' | 'DISABLED' = 'ACTIVE'
 }
-
-/** All workspace persistence entities. */
-export const WORKSPACE_ENTITIES = [WorkspaceEntity]

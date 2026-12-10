@@ -4,14 +4,13 @@
 
 它把 Admin 和 Portal 都要用的能力集中在一处：
 
-- 用户注册、登录、Session、API Key
+- 用户注册、登录、Session
 - 角色、授权、数据范围
 - 租户、成员、邀请
-- 组织、工作空间、项目
-- 菜单、资源目录
+- 工作空间、项目
+- 菜单、权限资源
 - 字典、设置
 - 审计日志
-- 文件上传下载
 
 Admin 和 Portal 复用同一套领域逻辑，但使用不同的 realm、不同的用户体系、
 不同的表和不同的授权数据。
@@ -22,8 +21,7 @@ Admin 和 Portal 复用同一套领域逻辑，但使用不同的 realm、不同
 
 > **Console 负责“企业后台的业务规则和权限”，不负责 HTTP 框架，也不负责页面渲染。**
 
-它提供的是服务（Service）和 Cordis 组件；HTTP 路由由 `endpoints.ts` 通过
-`ApiRegistry` 注册，页面由 `@comlino/web` 提供。
+它提供服务和 Cordis 组件。HTTP 路由与请求 Schema 由 Admin 和 Portal 分别定义，页面由 `@comlino/web` 提供。
 
 ---
 
@@ -38,14 +36,12 @@ Admin 和 Portal 复用同一套领域逻辑，但使用不同的 realm、不同
 | **Role** | 职位 | 例如 owner、auditor、operator |
 | **Grant** | 权限项 | 角色拥有某个资源，例如 `iam.role:list` |
 | **Binding** | 任命书 | 把角色授予某个主体，并限定 scope 和有效期 |
-| **Scope** | 数据边界 | 例如 tenant、organization、workspace、project |
+| **Scope** | 数据边界 | 例如 tenant、workspace、project |
 | **Resource** | 权限资源码 | 例如 `tenant.tenant:list`，用于 API/菜单/页面授权 |
-| **DataPolicy** | 数据过滤规则 | 限定能看哪些行、哪些字段 |
 | **Navigation** | 菜单 | 菜单可见性来自资源权限，但菜单隐藏不等于禁止访问 |
 | **Dictionary** | 下拉选项 | 状态、类型等稳定编码和多语言标签 |
 | **Settings** | 配置 | application / tenant / user 三层覆盖 |
 | **Audit** | 审计日志 | 谁在什么时候做了什么，结果如何 |
-| **File** | 文件元数据 | 文件内容在对象存储，元数据在数据库 |
 
 ### 2.1 为什么需要 Tenant？
 
@@ -55,8 +51,7 @@ Admin 和 Portal 复用同一套领域逻辑，但使用不同的 realm、不同
 
 - 用户属于哪个客户；
 - 角色授权在哪个租户生效；
-- 组织、工作空间、项目属于哪个租户；
-- 文件和审计记录属于哪个租户。
+- 工作空间、项目属于哪个租户；
 
 ### 2.2 Role、Grant、Binding 的区别
 
@@ -84,7 +79,6 @@ Scope 不是权限本身，而是“在哪个数据范围内操作”。
 
 ```text
 tenant:t1
-organization:t1:org1
 workspace:t1:w1
 project:t1:w1:p1
 ```
@@ -97,39 +91,32 @@ IAM 会把 RoleBinding 的 scope 和请求 scope 做匹配，并生成行级过�
 
 ```text
 packages/console/src/
-  identity/      用户注册、登录、Session、API Key
-  iam/           角色、Grant、Binding、DataPolicy、授权引擎
-  resource/      资源目录同步
+  identity/      用户注册、登录、Session
+  iam/           角色、Grant、Binding、授权引擎
   navigation/    菜单同步、覆盖、权限过滤
   dictionary/    字典同步、租户覆盖
   settings/      设置定义、优先级、校验
   tenant/        租户、成员、邀请、owner 初始化
-  organization/  组织树、成员
   workspace/     工作空间
   project/       项目
-  audit/         操作/登录/安全审计
-  file/          文件元数据与对象存储协调
-  endpoints.ts   HTTP 路由声明
-  component.ts   Cordis 组件装配
+  audit/         操作/登录审计
+  component.ts   Cordis 领域组件组合
   preset.ts      Admin/Portal 可复用的 preset
   contracts.ts   资源、导航、设置、字典、状态码、消息
 ```
 
 | 模块 | 服务 / `ctx` key | 主要能力 |
 |---|---|---|
-| `identity` | `IdentityService` / `ctx.identity` | 注册、登录、登出、Session、密码、API Key、AuthProvider |
-| `iam` | `IamService` / `ctx.iam` | 角色、Grant、Binding、DataPolicy、`AuthorizationPort` |
-| `resource` | `ResourceService` / `ctx.resources` | 从贡献快照同步资源，active/inactive/revision |
+| `identity` | `IdentityService` / `ctx.identity` | 注册、登录、登出、Session、密码、AuthProvider |
+| `iam` | `IamService` / `ctx.iam` | 角色、Grant、Binding、`AuthorizationPort` |
 | `navigation` | `NavigationService` / `ctx.navigation` | 菜单同步、覆盖、按资源过滤 |
 | `dictionary` | `DictionaryService` / `ctx.dictionaries` | 字典定义、租户覆盖、多语言 |
 | `settings` | `SettingsService` / `ctx.settings` | 定义、优先级、security floor |
 | `tenant` | `TenantService` / `ctx.tenants` | 租户、成员、邀请、转移、停用、personal/single provision |
 | `tenant profile` | `TenantProfileService` / `ctx.tenantProfiles` | 通用租户资料（个人/团队/组织/企业）；`ensure` 不覆盖已有值 |
-| `organization` | `OrganizationService` / `ctx.organizations` | 旧组织树兼容能力，可选 |
 | `workspace` | `WorkspaceService` / `ctx.workspaces` | 可选工作空间 |
 | `project` | `ProjectService` / `ctx.projects` | 可选项目 |
-| `audit` | `AuditService` / `ctx.audit` | 操作/登录/安全审计、CSV、AuditPort |
-| `file` | `FileService` / `ctx.files` | 上传、下载、删除、列表、对象隔离 |
+| `audit` | `AuditService` / `ctx.audit` | 操作/登录审计、CSV、AuditPort |
 
 ---
 
@@ -162,22 +149,22 @@ Repository/ORM     实体、租户过滤、事务
 
 两端使用不同 realm：
 
-- 用户、密码、Session、API Key 使用不同表；
+- 用户、密码、Session 使用不同表；
 - 角色和 RoleBinding 使用不同表；
-- 资源目录、设置、文件等共享表带有 `applicationId` / `realm` 条件；
+- 权限 Grant 和设置等共享表带有 `applicationId` / `realm` 条件；
 - Tenant 数据按 tenant scope 隔离；
 - Admin 的跨租户运营接口使用独立的 operations 资源，不混入普通租户权限。
 
-`consoleEntities(realm, capabilities)` 会选择对应 realm 和能力的实体集合；不传能力时保持完整兼容集合。
+`consoleEntities(realm, realmEntities, capabilities)` 会选择对应 realm 和能力的实体集合；不传能力时保持完整兼容集合。
 
 ### 4.3 组件装配
 
 `createConsoleComponents()` 返回一组 Cordis 组件：
 
 ```text
-audit → tenants → iam → identity → resources → navigation
-     → dictionaries → settings → files
-     → [tenantProfile] → [organizations] → [workspaces] → [projects]
+audit → tenants → iam → identity → navigation
+     → dictionaries → settings
+     → [tenantProfile] → [workspaces] → [projects]
 ```
 
 主要依赖：
@@ -186,7 +173,6 @@ audit → tenants → iam → identity → resources → navigation
 - identity 需要 `security`、`audit`；
 - iam 需要 `tenants`（成员查询）；
 - navigation 需要 `iam`（资源过滤）；
-- files 需要 `storage`；
 - 所有组件通过 `api` 注册路由。
 
 ---
@@ -199,7 +185,6 @@ audit → tenants → iam → identity → resources → navigation
 const capabilities = {
   tenantMode: 'single', // multi | single | personal
   tenantProfile: true,
-  organization: false,  // 旧兼容能力，默认目标不使用
   workspace: true,
   project: false
 }
@@ -210,9 +195,8 @@ const capabilities = {
 - `tenantMode: multi`：保留用户创建/加入租户的 SaaS 流程；
 - `tenantProfile`：注册 TenantProfile 实体/路由；
 - `workspace` / `project`：决定是否创建对应组件、实体和贡献；
-- `organization`：旧兼容能力，新 profile 默认关闭。
 
-`consoleContributionSource(realm, capabilities)` 会过滤未启用模块的资源、菜单和页面。
+Admin 和 Portal 分别通过 `adminContributionSource()` 和 `portalContributionSource()` 提供自己的资源清单，并按 capability 过滤可选模块。
 `createPortalPreset({ profile })` 会使用对应的能力组合。
 
 ## 5. 快速开始
@@ -238,41 +222,35 @@ const preset = createPortalPreset({
 - `httpComponent()`；
 - 对应的 entities 和 contribution source。
 
-### 5.2 只使用 Console 领域层
+### 5.2 自定义 Portal 应用装配
 
 ```ts
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent } from '@comlino/service'
-import {
-  consoleContributionSource,
-  consoleEntities,
-  createConsoleComponents
-} from '@comlino/console'
+import { createPortalComponents, portalContributionSource, portalRealmEntities } from '@comlino/portal'
+import { consoleEntities } from '@comlino/console'
 
 const app = new ComlinoApplication({
   applicationId: 'my-app',
   realm: 'portal',
   target: 'portal',
   config,
-  sources: [consoleContributionSource('portal')],
+  sources: [portalContributionSource()],
   components: [
-    ...createConsoleComponents({
-      applicationId: 'my-app',
-      realm: 'portal'
-    }),
+    ...createPortalComponents({ applicationId: 'my-app' }),
     apiComponent(),
     httpComponent({
       listen: true,
       after: [
-        'identity', 'iam', 'tenants', 'resources', 'navigation',
-        'dictionaries', 'settings', 'organizations', 'workspaces',
-        'projects', 'audit', 'files'
+        'portalEndpoints', 'identity', 'iam', 'tenants', 'navigation',
+        'dictionaries', 'settings', 'workspaces',
+        'projects', 'audit'
       ]
     })
   ],
   core: {
     database: {
-      entities: consoleEntities('portal')
+      entities: consoleEntities('portal', portalRealmEntities)
     },
     security: {
       keyProvider: { type: 'environment', reference: 'COMLINO_MASTER_KEY' },
@@ -286,7 +264,7 @@ const app = new ComlinoApplication({
 
 - `createConsoleComponents` 只提供领域组件；
 - 还需要 `apiComponent` 和 `httpComponent`；
-- `httpComponent.after` 要包含所有领域服务和 `web`；
+- `httpComponent.after` 要等待 `portalEndpoints`，使用 Web 时也要等待 `web`；
 - entities 必须注册到 ORM，否则服务启动后找不到表。
 
 ### 5.3 直接调用服务
@@ -378,11 +356,11 @@ owner RoleBinding，并激活新 owner membership 的绑定。自定义 initiali
 `IamService.authorize()` 的顺序：
 
 1. 校验请求 scope；
-2. 找 active resource；
+2. 校验贡献清单中声明的资源；
 3. 找 principal 的有效 membership（tenant 场景）；
 4. 找有效 RoleBinding（subject/scope/有效期/状态）；
 5. 找 role 的 ALLOW Grant；显式 DENY 优先；
-6. 加载 DataPolicy / FieldPolicy；
+6. 合并 Grant 的字段限制；
 7. 生成带 rowPredicate 和 fields 的 `AuthorizationContext`。
 
 默认拒绝：没有资源、没有 Grant、Binding 过期、membership 无效、scope 不匹配都会失败。
@@ -410,7 +388,7 @@ contribution 移除的系统菜单；用户通过 `update()` 产生的 label/ord
 user > tenant > application > definition default
 ```
 
-`securityFloor: true` 的设置不能被 tenant/user 覆盖，例如文件大小上限。
+`securityFloor: true` 的设置不能被 tenant/user 覆盖，。
 设置行按 `applicationId + realm + scopeKey + key` 唯一，Admin 与 Portal 的同名设置
 互不覆盖。`console.file.maxBytes` 由 FileService 在上传时读取，并在写入对象存储
 前用流式计数强制执行。
@@ -430,33 +408,16 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 `AuditService.asAuditPort()` 可以接入 `httpComponent.audit`，记录 HTTP 路由的
 `audit` 声明结果。
 
-### 6.7 文件
-
-上传：
-
-1. 校验 `cm.file:upload` 授权；
-2. 解析 `console.file.maxBytes`（security floor）；
-3. 生成框架对象 key；
-4. 以流式计数限制写入 Storage；
-5. 写 File 元数据；
-6. 元数据失败时删除已上传对象。
-
-下载/删除/列表都会检查授权 scope，并通过 `scopeKey` 隔离不同租户/空间的文件。
-超限上传返回 `CONSOLE.FILE_TOO_LARGE`（413）。
-
----
-
 ## 7. 内置 HTTP API
 
-所有路由通过 `ApiRegistry` 注册，不允许业务直接注册 Fastify 路由。
+Admin 和 Portal 在各自的 `<feature>/endpoint/` 中通过 `ApiRegistry` 注册接口。下表汇总两端涉及的接口。
 
 | 前缀 | 能力 |
 |---|---|
-| `/api/auth/*` | 注册、登录、登出、me、Session、密码、API Key |
+| `/api/auth/*` | 注册、登录、登出、me、Session、密码 |
 | `/api/iam/*` | 角色、Grant、Binding、资源目录 |
 | `/api/tenants/*` | 租户、成员、邀请、转移、停用 |
 | `/api/invitations/accept` | 接受邀请 |
-| `/api/organizations/*` | 组织树、成员 |
 | `/api/workspaces/*` | 工作空间 |
 | `/api/workspaces/:id/projects` | 项目 |
 | `/api/system/navigation` | 菜单 |
@@ -464,7 +425,6 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 | `/api/system/settings` | 系统设置 |
 | `/api/profile/preferences` | 用户偏好 |
 | `/api/audit/*` | 操作/登录审计、CSV |
-| `/api/files/*` | 上传、下载、删除、列表 |
 
 ### 7.1 主要接口
 
@@ -477,8 +437,6 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 | `GET /api/auth/sessions` | Session 列表 |
 | `DELETE /api/auth/sessions/:id` | 撤销 Session |
 | `POST /api/auth/password` | 修改密码 |
-| `POST /api/auth/api-keys` | 创建 API Key |
-| `DELETE /api/auth/api-keys/:id` | 撤销 API Key |
 | `GET /api/iam/users` | 租户成员用户列表 |
 | `GET /api/iam/users/:id` | 用户详情 |
 | `POST /api/iam/users/:id/disable` | 停用用户（Admin 资源） |
@@ -487,7 +445,7 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 | `GET/PUT /api/iam/roles/:id/grants` | 查看/设置 Grant |
 | `GET/POST /api/iam/bindings` | Binding 列表/创建 |
 | `DELETE /api/iam/bindings/:id` | 撤销 Binding |
-| `GET /api/iam/resources` | 资源目录 |
+| `GET /api/iam/resources/options` | 角色授权的资源选项 |
 | `GET/POST /api/tenants` | 租户列表/创建 |
 | `GET /api/tenants/:id` | 租户详情 |
 | `POST /api/tenants/:id/disable` | 停用租户 |
@@ -500,16 +458,11 @@ Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 
 `GET /api/tenants` 是登录后的自范围发现接口（`authenticated`），用户只能拿到自己的
 membership；租户详情及后续操作仍需要 tenant scope/resource 授权。
-| `GET/POST /api/organizations` | 组织列表/创建 |
-| `POST /api/organizations/:id/members` | 添加组织成员 |
 | `GET/POST /api/workspaces` | 工作空间列表/创建 |
 | `GET/POST /api/workspaces/:id/projects` | 项目列表/创建 |
 | `GET /api/audit/operations` | 操作审计 |
 | `GET /api/audit/logins` | 登录审计 |
 | `GET /api/audit/operations/export` | CSV 导出 |
-| `GET/POST /api/files` | 文件列表/上传 |
-| `GET /api/files/:id/download` | 下载 |
-| `DELETE /api/files/:id` | 删除 |
 
 ---
 
@@ -597,7 +550,7 @@ createConsoleComponents({
 ## 9. 安全设计
 
 - 密码只存 Argon2id 哈希；
-- Session/API Key 只存 digest，明文只返回一次；
+- Session 只存 digest，明文只返回一次；
 - IAM 默认拒绝，显式 DENY 优先；
 - RoleBinding 有 scope、有效期和状态；
 - 所有租户查询带 tenant/scope 条件；URL 中的 target tenant 必须与当前 scope 一致；
@@ -605,8 +558,6 @@ createConsoleComponents({
 - 设置按 application/realm/scope 唯一，security floor 不能被低优先级覆盖；
 - 密码 Credential 的唯一键包含 applicationId；
 - 审计事件 idempotent，详情脱敏；
-- 文件对象 key 由框架生成，不信任原始文件名；
-- 文件大小有上限，元数据失败会清理对象；
 - 菜单、页面、API 分别授权，不能只靠菜单隐藏；
 - Admin/Portal 使用不同 realm 和实体集合。
 
@@ -630,7 +581,6 @@ pnpm vitest run packages/console/test
 - 组织树、owner 转移后的 IAM 绑定；
 - 空间/项目唯一性；
 - 审计幂等；
-- 文件上传、下载、删除、大小上限。
 
 ---
 
@@ -642,11 +592,9 @@ pnpm vitest run packages/console/test
 4. 默认 owner initializer 会给 owner 授予所有 portal 资源，但排除 `operations.*`。
 5. `NavigationService.update()` 修改的是菜单显示属性，不会授予资源权限。
 6. `SettingsService` 不负责 Secret 明文存储；secret 设置应走 Secret 服务。
-7. 文件内容在 Storage，数据库只保存元数据；删除文件是软删除元数据 + 删除对象。
 8. `AuditService` 的 HTTP AuditPort 需要显式装配到 `httpComponent.audit`；不传时 HTTP 路由审计使用 Noop。
 9. 资源/导航/字典同步是幂等的；移除的系统资源/菜单/字典项会标记 inactive，不物理删除历史数据。
 10. Admin 跨租户运营接口是 Admin 专属，不应授权给普通 Portal 角色。
-11. `organization` 仍是兼容能力；新的 Portal profile 默认关闭，目标方向是不把 organization 作为隔离层。
 
 ---
 
@@ -667,7 +615,7 @@ HTTP 在 `@comlino/service`。
 
 ### “Tenant 只是一个字段吗？”
 
-不是。Tenant 是数据边界，影响成员、授权 scope、组织、空间、项目、文件、审计。
+不是。Tenant 是数据边界，影响成员、授权 scope、空间、项目、审计。
 
 ### “登录成功就有所有权限吗？”
 
@@ -686,19 +634,16 @@ HTTP 在 `@comlino/service`。
 | 子路径 | 能力 |
 |---|---|
 | `@comlino/console` | 全部公共导出 |
-| `@comlino/console/identity` | 身份、Session、API Key |
-| `@comlino/console/iam` | 角色、授权、数据策略 |
-| `@comlino/console/resource` | 资源目录 |
+| `@comlino/console/identity` | 身份、Session |
+| `@comlino/console/iam` | 角色、授权 |
 | `@comlino/console/navigation` | 菜单 |
 | `@comlino/console/dictionary` | 字典 |
 | `@comlino/console/settings` | 设置 |
 | `@comlino/console/tenant` | 租户、成员、邀请 |
-| `@comlino/console/membership` | 成员关系 |
-| `@comlino/console/organization` | 组织 |
+| `@comlino/console/membership` | 租户成员实体（兼容入口） |
 | `@comlino/console/workspace` | 工作空间 |
 | `@comlino/console/project` | 项目 |
 | `@comlino/console/audit` | 审计 |
-| `@comlino/console/file` | 文件 |
 
 ### 13.2 关键导出
 
@@ -707,11 +652,11 @@ HTTP 在 `@comlino/service`。
 | `createConsoleComponents()` | 组装 Console 领域组件 |
 | `resolveConsoleCapabilities()` | 解析能力配置 |
 | `TenantProfileService` | 通用 TenantProfile 读写 |
-| `createConsolePreset()` | 组件 + entities + contribution source |
+| `createAdminPreset()` / `createPortalPreset()` | 对应 realm 的服务、路由、实体与贡献（由各 realm 包导出） |
 | `consoleContributionSource()` | 资源、菜单、页面、设置、字典等贡献 |
 | `consoleEntities()` | 指定 realm 的 ORM 实体 |
-| `seedConsole()` | 同步资源、导航、字典 |
+| `seedConsole()` | 同步导航、字典 |
 | `createOwnerInitializer()` | 创建租户 owner 角色/授权/绑定 |
 | `ConsoleCodes` | Console 状态码 |
-| `CONSOLE_RESOURCES` / `CONSOLE_NAVIGATION` | 默认资源/菜单 |
+| `CONSOLE_NAVIGATION` | 默认导航，资源清单由各 realm 提供 |
 | `CONSOLE_SETTINGS` / `CONSOLE_DICTIONARIES` | 默认设置/字典 |

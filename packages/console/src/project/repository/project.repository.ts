@@ -1,7 +1,7 @@
 import type { AuthorizationContext } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import { TenantRepository, WorkspaceRepository } from '@comlino/core/database'
-import { PROJECT_CREATE, PROJECT_LIST } from '../domain/constants/project.constants.js'
+import { PROJECT_CREATE, PROJECT_LIST } from '../domain/constant/project.constants.js'
 import { ProjectEntity } from '../domain/entity/project.entity.js'
 import { WorkspaceEntity } from '../../workspace/domain/entity/index.js'
 

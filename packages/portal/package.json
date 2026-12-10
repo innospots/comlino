@@ -10,12 +10,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./persistence": {
+      "types": "./dist/persistence.d.ts",
+      "import": "./dist/persistence.js"
     }
   },
   "files": [
     "dist"
   ],
   "dependencies": {
+    "@comlino/base": "workspace:*",
+    "@mikro-orm/decorators": "^7.2.13",
     "@comlino/console": "workspace:*",
     "@comlino/core": "workspace:*",
     "@comlino/service": "workspace:*",

@@ -5,14 +5,14 @@ import { fileURLToPath } from 'node:url'
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url))
 const srcRoot = join(packageRoot, 'src')
+const realmRoots = ['admin', 'portal'].map((realm) => join(packageRoot, '..', realm, 'src'))
 
 /**
  * Code-standard gates for `@comlino/console`.
  *
  * These encode [code-standards.md](../../../skills/cml-check/references/code-standards.md)
  * so the refactor cannot silently regress: business code is feature-first, server
- * layers are `<feature>/{domain,repository,service,endpoint}`, one file has one
- * primary export, and one endpoint file registers exactly one route.
+ * layers are `<feature>/{domain,repository,service}`. HTTP routes live in Admin and Portal.
  */
 
 /** Directories that are not business features (package-wide composition). */
@@ -49,10 +49,10 @@ function featureDirs(): string[] {
 }
 
 describe('console follows the feature-first standard', () => {
-  it('has no root-level endpoints.ts bucket', () => {
-    // One route per file under `<feature>/endpoint/`; a single aggregator file is
-    // the anti-pattern this package is being migrated away from.
-    expect(walk(srcRoot).some((path) => path.endsWith(join('src', 'endpoints.ts')))).toBe(false)
+  it('keeps HTTP endpoint definitions and request schemas in the realms', () => {
+    expect(walk(srcRoot).filter((path) =>
+      path.endsWith('.endpoint.ts') || path.endsWith('endpoints.ts') || path.includes('/domain/request/')
+    )).toEqual([])
   })
 
   it('gives every feature the fixed server layers', () => {
@@ -60,7 +60,7 @@ describe('console follows the feature-first standard', () => {
     for (const feature of featureDirs()) {
       if (NON_FEATURE.has(feature)) continue
       const root = join(srcRoot, feature)
-      for (const layer of ['domain', 'service', 'endpoint']) {
+      for (const layer of ['domain', 'service']) {
         const target = join(root, layer)
         let ok = false
         try {
@@ -100,22 +100,9 @@ describe('console follows the feature-first standard', () => {
   })
 
   it('registers exactly one route per endpoint file', () => {
-    const problems: string[] = []
-    for (const feature of featureDirs()) {
-      if (NON_FEATURE.has(feature)) continue
-      const endpointRoot = join(srcRoot, feature, 'endpoint')
-      let files: string[] = []
-      try {
-        files = walk(endpointRoot)
-      } catch {
-        continue
-      }
-      for (const file of files) {
-        if (file.endsWith('.endpoint.ts') === false) continue
-        const count = (source(file).match(/api\.register\(/g) ?? []).length
-        if (count !== 1) problems.push(`${relative(srcRoot, file)} registers ${count} routes`)
-      }
-    }
+    const endpoints = realmRoots.flatMap(walk).filter((path) => path.endsWith('.endpoint.ts'))
+    expect(endpoints.length).toBeGreaterThan(0)
+    const problems = endpoints.filter((file) => (source(file).match(/api\.register\(/g) ?? []).length !== 1)
     expect(problems).toEqual([])
   })
 
@@ -143,20 +130,7 @@ describe('console follows the feature-first standard', () => {
   })
 
   it('keeps request JSON Schemas out of endpoint files', () => {
-    const problems: string[] = []
-    for (const feature of featureDirs()) {
-      if (NON_FEATURE.has(feature)) continue
-      const endpointRoot = join(srcRoot, feature, 'endpoint')
-      let files: string[] = []
-      try {
-        files = walk(endpointRoot)
-      } catch {
-        continue
-      }
-      for (const file of files) {
-        if (source(file).includes("type: 'object'")) problems.push(relative(srcRoot, file))
-      }
-    }
-    expect(problems).toEqual([])
+    const endpoints = realmRoots.flatMap(walk).filter((path) => path.includes('/endpoint/'))
+    expect(endpoints.filter((file) => source(file).includes("type: 'object'"))).toEqual([])
   })
 })

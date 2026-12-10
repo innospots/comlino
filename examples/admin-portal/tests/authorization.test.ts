@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ContributionRegistry, type ContributionSnapshot } from '@comlino/core/runtime'
-import { consoleContributionSource } from '@comlino/console'
+import { adminContributionSource } from '@comlino/admin'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -51,7 +51,7 @@ let catalog: Set<string>
 
 beforeAll(async () => {
   const registry = new ContributionRegistry('admin')
-  await registry.collect(consoleContributionSource('admin', { workspace: false, project: false }))
+  await registry.collect(adminContributionSource({ workspace: false, project: false }))
   await registry.collect({
     extensionId: 'example.profile.admin',
     componentId: 'profile-admin',
@@ -129,7 +129,9 @@ describe('admin page and menu resources', () => {
     for (const file of pages) {
       const access = pageAccessOf(file)
       if (access?.type !== 'resource' || access.resource === undefined) continue
-      if (!catalog.has(access.resource)) unknown.push(`${file.replace(root, '')}: ${access.resource}`)
+      const sharedUi = file.startsWith(join(root, '../../packages/ui-console/yaml/pages') + '/')
+      const declared = catalog.has(access.resource) || (sharedUi && catalog.has(`admin.${access.resource}`))
+      if (!declared) unknown.push(`${file.replace(root, '')}: ${access.resource}`)
     }
     expect(unknown).toEqual([])
   })

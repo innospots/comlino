@@ -1,10 +1,11 @@
 /**
  * Identity service.
  *
- * Registration, password login, sessions, password changes and API keys. Passwords
+ * Registration, password login, sessions, password changes. Passwords
  * and tokens are stored only as hashes/digests; the AuthProvider adapter is exposed
  * for the Service HTTP layer.
  */
+import { USERNAME, EMAIL } from '../domain/constant/identity.constants.js'
 import { randomUUID } from 'node:crypto'
 import {
   AuthCodes,
@@ -16,16 +17,16 @@ import {
   type ExecutionContext,
   type Principal
 } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
+import type { AppEntityManager, DatabaseService } from '@comlino/core/database'
 import type { PasswordHasher } from '@comlino/core/security'
 import type { TokenService } from '@comlino/core/security'
 import type { AuthProvider, AuthenticationRequest } from '@comlino/service'
-import type { IdentityEntitySet } from '../domain/entity/index.js'
+import type { IdentityEntitySet } from '../domain/types/index.js'
 import { MembershipEntity } from '../../tenant/domain/entity/index.js'
 
 /** Audit event emitted by identity operations. */
 export interface IdentityAuditEvent {
-  action: 'REGISTER' | 'LOGIN' | 'LOGIN_FAILED' | 'LOGOUT' | 'PASSWORD_CHANGED' | 'API_KEY_CREATED' | 'API_KEY_REVOKED' | 'USER_DISABLED'
+  action: 'REGISTER' | 'LOGIN' | 'LOGIN_FAILED' | 'LOGOUT' | 'PASSWORD_CHANGED' | 'USER_DISABLED'
   success: boolean
   code: string
   userId?: string
@@ -42,7 +43,6 @@ export interface IdentityServiceOptions {
   passwords: PasswordHasher
   tokens: TokenService
   sessionTtlMs?: number
-  apiKeyTtlMs?: number
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
   /** Called after registration/login; used for personal/single tenant provisioning. */
   onUserReady?: (user: SafeUser) => void | Promise<void>
@@ -76,18 +76,7 @@ export interface LoginResult {
   scope: string
 }
 
-/** API key creation result; token is returned only once. */
-export interface ApiKeyResult {
-  id: string
-  name: string
-  /** Plaintext is returned exactly once. */
-  token: string
-  prefix: string
-  expiresAt?: Date
-}
 
-const USERNAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,63}$/
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function normalizeUsername(value: string): string {
   return value.trim().toLowerCase()
@@ -107,9 +96,9 @@ function invalid(field: string, message: string): ValidationError {
 }
 
 /**
- * Identity domain: users, password credentials, sessions and API keys.
+ * Identity domain: users, password credentials, sessions.
  * Credentials are stored only as Argon2id hashes / keyed digests; plaintext
- * session tokens and API keys are returned once and never persisted.
+ * session tokens are returned once and never persisted.
  */
 export class IdentityService {
   private readonly options: IdentityServiceOptions
@@ -254,7 +243,7 @@ export class IdentityService {
     const digest = this.options.tokens.digestToken(sessionToken)
     await this.db.withEntityManager(async (em) => {
       const session = await em.findOne(this.options.entities.session, { sessionHash: digest } as never)
-      if (!session || session.revokedAt) return
+      if (!session || session.revokedAt || !(await this.findApplicationUser(em, session.userId))) return
       session.revokedAt = new Date()
       await em.flush()
       await this.audit({ action: 'LOGOUT', success: true, code: 'OK', userId: session.userId })
@@ -282,32 +271,6 @@ export class IdentityService {
       revokedAt: session.revokedAt,
       ip: session.ip,
       userAgent: session.userAgent
-    }))
-  }
-
-  /**
-   * List the caller's API keys.
-   *
-   * Only metadata: the plaintext exists nowhere after creation, and the digest is
-   * a bearer-equivalent secret, so it is never returned. The short `prefix` is what
-   * lets a person tell two keys apart.
-   */
-  async listApiKeys(principal: Principal): Promise<
-    Array<{ id: string; name: string; prefix: string; createdAt: Date; expiresAt?: Date; lastUsedAt?: Date; revokedAt?: Date }>
-  > {
-    const keys = await this.db.withEntityManager((em) =>
-      em.find(this.options.entities.apiKey, { userId: principal.id } as never, {
-        orderBy: { createdAt: 'desc' } as never
-      })
-    )
-    return keys.map((key) => ({
-      id: key.apiKeyId,
-      name: key.name,
-      prefix: key.prefix,
-      createdAt: key.createdAt,
-      expiresAt: key.expiresAt,
-      lastUsedAt: key.lastUsedAt,
-      revokedAt: key.revokedAt
     }))
   }
 
@@ -353,47 +316,6 @@ export class IdentityService {
     })
   }
 
-  /** Create an API key; the plaintext key is returned once. */
-  async createApiKey(
-    principal: Principal,
-    input: { name: string; ttlMs?: number }
-  ): Promise<ApiKeyResult> {
-    if (!input.name?.trim()) throw invalid('name', 'name is required')
-    if (input.ttlMs !== undefined && (!Number.isFinite(input.ttlMs) || input.ttlMs < 1000)) {
-      throw invalid('ttlMs', 'ttlMs must be at least 1000 milliseconds')
-    }
-    const token = `cmk_${this.options.tokens.randomToken(32)}`
-    const digest = this.options.tokens.digestToken(token)
-    const expiresAt = input.ttlMs ? new Date(Date.now() + input.ttlMs) : undefined
-    const key = await this.db.withEntityManager(async (em) => {
-      const entity = em.create(this.options.entities.apiKey, {
-        userId: principal.id,
-        name: input.name.trim(),
-        keyHash: digest,
-        prefix: token.slice(0, 12),
-        expiresAt
-      } as never)
-      em.persist(entity)
-      await em.flush()
-      await this.audit({ action: 'API_KEY_CREATED', success: true, code: 'OK', userId: principal.id })
-      return entity
-    })
-    return { id: key.apiKeyId, name: key.name, token, prefix: key.prefix, expiresAt }
-  }
-
-  /** Revoke one API key owned by the current user. */
-  async revokeApiKey(principal: Principal, id: string): Promise<boolean> {
-    return this.db.withEntityManager(async (em) => {
-      const key = await em.findOne(this.options.entities.apiKey, { apiKeyId: id, userId: principal.id } as never)
-      if (!key) throw new NotFoundError()
-      if (!key.revokedAt) {
-        key.revokedAt = new Date()
-        await em.flush()
-        await this.audit({ action: 'API_KEY_REVOKED', success: true, code: 'OK', userId: principal.id })
-      }
-      return true
-    })
-  }
 
   /** List users visible to the caller, optionally limited to one tenant membership. */
   async listUsers(tenantId?: string): Promise<SafeUser[]> {
@@ -451,8 +373,6 @@ export class IdentityService {
   private async authenticateRequest(request: AuthenticationRequest): Promise<Principal | undefined> {
     const authorization = request.headers.authorization
     const bearer = (Array.isArray(authorization) ? authorization[0] : authorization)?.replace(/^Bearer\s+/i, '')
-    const apiKeyHeader = request.headers['x-api-key']
-    const apiKey = Array.isArray(apiKeyHeader) ? apiKeyHeader[0] : apiKeyHeader
     const cookie = request.headers.cookie
     const cookieValue = Array.isArray(cookie) ? cookie[0] : cookie
     const sessionFromCookie = cookieValue?.split(';').map((part) => part.trim()).find((part) => part.startsWith('comlino_session='))?.split('=')[1]
@@ -463,27 +383,13 @@ export class IdentityService {
         em.findOne(this.options.entities.session, { sessionHash: digest } as never)
       )
       if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return undefined
-      const user = await this.db.withEntityManager((em) => em.findOne(this.options.entities.user, { userId: session.userId } as never))
+      const user = await this.db.withEntityManager((em) => this.findApplicationUser(em, session.userId))
       if (!user || user.status !== 'ACTIVE') return undefined
       return {
         id: user.userId,
         kind: 'user',
         realm: this.options.realm,
         displayName: user.displayName,
-        scopeKey: this.scopeCeiling()
-      }
-    }
-    if (apiKey) {
-      const digest = this.options.tokens.digestToken(apiKey)
-      const key = await this.db.withEntityManager((em) => em.findOne(this.options.entities.apiKey, { keyHash: digest } as never))
-      if (!key || key.revokedAt || (key.expiresAt && key.expiresAt.getTime() <= Date.now())) return undefined
-      const user = await this.db.withEntityManager((em) => em.findOne(this.options.entities.user, { userId: key.userId } as never))
-      if (!user || user.status !== 'ACTIVE') return undefined
-      return {
-        id: user.userId,
-        kind: 'user',
-        realm: this.options.realm,
-        purpose: `api-key:${key.apiKeyId}`,
         scopeKey: this.scopeCeiling()
       }
     }
@@ -515,15 +421,15 @@ export class IdentityService {
    *
    * Exemptions are deliberate:
    * - no session cookie: nothing to protect, the route answers 401 if it needs auth;
-   * - an explicit `authorization`/`x-api-key` credential: those are not ambient
-   *   browser credentials, so a cross-site page cannot attach them.
+   * - an explicit `authorization` credential: it is not an ambient
+   *   browser credential, so a cross-site page cannot attach it.
    */
   async verifyCsrf(headers: Record<string, string | string[] | undefined> = {}): Promise<boolean> {
     const header = (name: string): string | undefined => {
       const value = headers[name]
       return Array.isArray(value) ? value[0] : value
     }
-    if (header('authorization') || header('x-api-key')) return true
+    if (header('authorization')) return true
 
     const cookieValue = header('cookie')
     const sessionToken = cookieValue
@@ -533,9 +439,12 @@ export class IdentityService {
       ?.slice('comlino_session='.length)
     if (!sessionToken) return true
 
-    const session = await this.db.withEntityManager((em) =>
-      em.findOne(this.options.entities.session, { sessionHash: this.options.tokens.digestToken(sessionToken) } as never)
-    )
+    const session = await this.db.withEntityManager(async (em) => {
+      const candidate = await em.findOne(this.options.entities.session, {
+        sessionHash: this.options.tokens.digestToken(sessionToken)
+      } as never)
+      return candidate && await this.findApplicationUser(em, candidate.userId) ? candidate : null
+    })
     // No live session behind the cookie: there is no authority to protect, and
     // the route itself will answer 401 (or clear the cookies, for logout).
     // Denying here would make it impossible to recover from a stale cookie.
@@ -549,8 +458,15 @@ export class IdentityService {
 
   private async revalidate(principal: Principal): Promise<boolean> {
     if (principal.kind !== 'user') return true
-    const user = await this.db.withEntityManager((em) => em.findOne(this.options.entities.user, { userId: principal.id } as never))
+    const user = await this.db.withEntityManager((em) => this.findApplicationUser(em, principal.id))
     return !!user && user.status === 'ACTIVE'
+  }
+
+  private findApplicationUser(em: AppEntityManager, userId: string) {
+    return em.findOne(this.options.entities.user, {
+      userId,
+      applicationId: this.options.applicationId
+    } as never)
   }
 
   private toSafeUser(user: {

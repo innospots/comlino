@@ -19,6 +19,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createOrm } from '../packages/core/dist/database/index.js'
+import { adminRealmEntities } from '../packages/admin/dist/index.js'
+import { portalRealmEntities } from '../packages/portal/dist/index.js'
 import { consoleEntities } from '../packages/console/dist/index.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -32,10 +34,10 @@ const database = {
   options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
 }
 
-const schemaCapabilities = { tenantProfile: true, organization: true, workspace: true, project: true }
+const schemaCapabilities = { tenantProfile: true, workspace: true, project: true }
 const entities = [
-  ...consoleEntities('admin', schemaCapabilities),
-  ...consoleEntities('portal', schemaCapabilities)
+  ...consoleEntities('admin', adminRealmEntities, schemaCapabilities),
+  ...consoleEntities('portal', portalRealmEntities, schemaCapabilities)
 ]
 const orm = await createOrm({ database, entities, memory: true })
 const metadata = [...orm.getMetadata().getAll().values()]
@@ -163,23 +165,14 @@ function ddlFor(dialect) {
 }
 
 function dmlFor(dialect) {
-  const dictionary = (id, code, labelKey, system = 1) => {
+  const dictionary = (id, code, labelKey, items, system = 1) => {
     const conflict = dialect === 'sqlite'
       ? 'insert or ignore'
       : dialect === 'mysql'
         ? 'insert ignore'
         : 'insert'
     const tail = dialect === 'postgresql' ? ' on conflict do nothing' : ''
-    return `${conflict} into ${q(dialect, 'cm_dictionary')} (${q(dialect, 'dictionary_id')}, ${q(dialect, 'created_at')}, ${q(dialect, 'updated_at')}, ${q(dialect, 'application_id')}, ${q(dialect, 'scope_key')}, ${q(dialect, 'namespace')}, ${q(dialect, 'code')}, ${q(dialect, 'label_key')}, ${q(dialect, 'status')}, ${q(dialect, 'system')}) values ('${id}', ${now(dialect)}, ${now(dialect)}, '${APP_ID}', 'app', 'console', '${code}', '${labelKey}', 'ACTIVE', ${bool(dialect, system)})${tail};`
-  }
-  const item = (id, dictionaryId, value, labelKey, sortOrder) => {
-    const conflict = dialect === 'sqlite'
-      ? 'insert or ignore'
-      : dialect === 'mysql'
-        ? 'insert ignore'
-        : 'insert'
-    const tail = dialect === 'postgresql' ? ' on conflict do nothing' : ''
-    return `${conflict} into ${q(dialect, 'cm_dictionary_item')} (${q(dialect, 'dictionary_item_id')}, ${q(dialect, 'created_at')}, ${q(dialect, 'updated_at')}, ${q(dialect, 'dictionary_id')}, ${q(dialect, 'value')}, ${q(dialect, 'label_key')}, ${q(dialect, 'label_i18n')}, ${q(dialect, 'sort_order')}, ${q(dialect, 'status')}) values ('${id}', ${now(dialect)}, ${now(dialect)}, '${dictionaryId}', '${value}', '${labelKey}', ${json(dialect, '{}')}, ${sortOrder}, 'ACTIVE')${tail};`
+    return `${conflict} into ${q(dialect, 'cm_dictionary')} (${q(dialect, 'dictionary_id')}, ${q(dialect, 'created_at')}, ${q(dialect, 'updated_at')}, ${q(dialect, 'application_id')}, ${q(dialect, 'scope_key')}, ${q(dialect, 'namespace')}, ${q(dialect, 'code')}, ${q(dialect, 'label_key')}, ${q(dialect, 'status')}, ${q(dialect, 'system')}, ${q(dialect, 'items')}) values ('${id}', ${now(dialect)}, ${now(dialect)}, '${APP_ID}', 'app', 'console', '${code}', '${labelKey}', 'ACTIVE', ${bool(dialect, system)}, '${JSON.stringify(items).replaceAll("'", "''")}')${tail};`
   }
   const setting = (id, key, value, version = 1) => {
     const conflict = dialect === 'sqlite'
@@ -195,16 +188,17 @@ function dmlFor(dialect) {
     `-- application_id 使用示例应用 example-saas；实际应用可替换或删除本文件。`,
     `-- 运行时 DictionaryService/SettingsService 仍会按定义同步，重复执行是安全的。`,
     ``,
-    dictionary(seedId('dic', 1), 'record-status', 'console.dictionary.recordStatus'),
-    dictionary(seedId('dic', 2), 'member-status', 'console.dictionary.memberStatus'),
-    item(seedId('dit', 1), seedId('dic', 1), 'ACTIVE', 'console.dictionary.recordStatus.active', 1),
-    item(seedId('dit', 2), seedId('dic', 1), 'DISABLED', 'console.dictionary.recordStatus.disabled', 2),
-    item(seedId('dit', 3), seedId('dic', 1), 'ARCHIVED', 'console.dictionary.recordStatus.archived', 3),
-    item(seedId('dit', 4), seedId('dic', 2), 'ACTIVE', 'console.dictionary.memberStatus.active', 1),
-    item(seedId('dit', 5), seedId('dic', 2), 'INVITED', 'console.dictionary.memberStatus.invited', 2),
-    item(seedId('dit', 6), seedId('dic', 2), 'REMOVED', 'console.dictionary.memberStatus.removed', 3),
+    dictionary(seedId('dic', 1), 'record-status', 'console.dictionary.recordStatus', [
+      { id: seedId('dit', 1), value: 'ACTIVE', labelKey: 'console.dictionary.recordStatus.active', labelI18n: {}, sortOrder: 1, status: 'ACTIVE' },
+      { id: seedId('dit', 2), value: 'DISABLED', labelKey: 'console.dictionary.recordStatus.disabled', labelI18n: {}, sortOrder: 2, status: 'ACTIVE' },
+      { id: seedId('dit', 3), value: 'ARCHIVED', labelKey: 'console.dictionary.recordStatus.archived', labelI18n: {}, sortOrder: 3, status: 'ACTIVE' }
+    ]),
+    dictionary(seedId('dic', 2), 'member-status', 'console.dictionary.memberStatus', [
+      { id: seedId('dit', 4), value: 'ACTIVE', labelKey: 'console.dictionary.memberStatus.active', labelI18n: {}, sortOrder: 1, status: 'ACTIVE' },
+      { id: seedId('dit', 5), value: 'INVITED', labelKey: 'console.dictionary.memberStatus.invited', labelI18n: {}, sortOrder: 2, status: 'ACTIVE' },
+      { id: seedId('dit', 6), value: 'REMOVED', labelKey: 'console.dictionary.memberStatus.removed', labelI18n: {}, sortOrder: 3, status: 'ACTIVE' }
+    ]),
     setting(seedId('set', 1), 'console.pagination.pageSize', '20'),
-    setting(seedId('set', 2), 'console.file.maxBytes', '536870912'),
     setting(seedId('set', 3), 'console.locale.default', '"zh-CN"'),
     ``
   ].join('\n')

@@ -17,10 +17,10 @@ the implementation slice below; do not create or assume separate dev sub-skills.
 
 Reference: [code standards](../cml-check/references/code-standards.md).
 
-- Organize business code by feature: `<feature>/{domain,repository,service,endpoint}`.
-- Put entity/model/request/VO/mapper/store/constants in separate files under `domain/`.
+- Organize by feature. Shared packages own domain/services; Admin and Portal each own endpoint and request Schema.
+- Put stable domain constants in `domain/constant/`, type definitions in `domain/types/`, and HTTP request Schema in the owning realm.
 - Core owns domain/repository/service; portal/admin own endpoint/client/pages and depend
-  on core. Do not import one realm package from the other.
+  on core. Admin operations may read the explicit Portal persistence exports.
 - One endpoint file registers exactly one route; aggregate with
   `register-<feature>-endpoints.ts`.
 - `index.ts` only re-exports. Use kebab-case files, PascalCase types, `.js` server imports
@@ -41,8 +41,8 @@ Rules:
 
 - `bootstrapApplication` wires config -> application -> contributions -> components.
 - Presets export components/entities/sources; do not duplicate Console/Web/CLI logic.
-- Capability sets must consistently drive components, entities, resources and HTTP deps.
-- Admin and Portal are separate identity realms/processes; no cross-imports/tokens.
+- Place Cordis factories next to their feature. Root factories select capabilities and compose components. HTTP waits for the realm endpoint component.
+- Admin and Portal use separate identity realms, tokens and resource catalogs.
 - Portal personal/single provisioning is registration-time, idempotent and profile-safe.
 - Extension deployment is loaded before start with `verifyLock: true`.
 - Production never auto-creates schema, enables HMR or weak cookies.
@@ -121,7 +121,7 @@ Reference: [core](../cml-check/references/core.md),
 - App shell owns only preset/config/deployment, shell pages, menus, login and Pactor host.
 - Business domain packages: `<domain>-core` owns entity/DB/service/migrations;
   `<domain>-portal` and `<domain>-admin` own endpoint/pages/client and depend on core.
-- Portal/admin packages must not import each other. Endpoint layer is realm-specific.
+- Each realm owns its endpoint layer. For the controlled Admin persistence exception, follow the code standard.
 - Apps may reference package pages only through `sitemap.yaml`; without a menu entry the
   Pactor route is not reachable.
 - Optional bootstrap files: `config/bootstrap/{roles,users}.yaml`. Admin roles use system

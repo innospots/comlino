@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  OrganizationEntity,
-  OrganizationMemberEntity,
   ProjectEntity,
   TenantProfileEntity,
   WorkspaceEntity
@@ -16,9 +14,9 @@ describe('Portal capability profiles', () => {
   it('uses the full compatibility profile when no profile is supplied', () => {
     const preset = createPortalPreset({ applicationId: 'test-app', listen: false })
     const ids = preset.components.map((component) => component.id)
-    expect(ids).toEqual(expect.arrayContaining(['console.organizations', 'console.workspaces', 'console.projects']))
+    expect(ids).toEqual(expect.arrayContaining(['console.workspaces', 'console.projects']))
     expect(ids).not.toContain('console.tenant-profile')
-    expect(preset.entities).toEqual(expect.arrayContaining([OrganizationEntity, WorkspaceEntity, ProjectEntity]))
+    expect(preset.entities).toEqual(expect.arrayContaining([WorkspaceEntity, ProjectEntity]))
     expect(preset.entities).not.toContain(TenantProfileEntity)
   })
 
@@ -30,7 +28,6 @@ describe('Portal capability profiles', () => {
     expect(ids).not.toContain('console.workspaces')
     expect(ids).not.toContain('console.projects')
     expect(preset.entities).toContain(TenantProfileEntity)
-    expect(preset.entities).not.toContain(OrganizationEntity)
     expect(preset.entities).not.toContain(WorkspaceEntity)
     expect(preset.entities).not.toContain(ProjectEntity)
   })
@@ -70,7 +67,6 @@ describe('Portal capability profiles', () => {
       capabilities: {
         tenantMode: 'single',
         tenantProfile: true,
-        organization: false,
         workspace: true,
         project: true
       }
@@ -79,6 +75,5 @@ describe('Portal capability profiles', () => {
     expect(ids).toContain('console.tenant-profile')
     expect(ids).toContain('console.workspaces')
     expect(ids).toContain('console.projects')
-    expect(preset.entities).not.toContain(OrganizationMemberEntity)
   })
 })

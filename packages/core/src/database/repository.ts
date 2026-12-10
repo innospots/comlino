@@ -29,7 +29,6 @@ export interface ScopeFieldMap {
   tenantId?: string
   workspaceId?: string
   projectId?: string
-  organizationId?: string
 }
 
 /** Repository entity, resource and field-policy options. */
@@ -71,7 +70,6 @@ const PROTECTED_FIELDS = new Set([
   'tenantId',
   'workspaceId',
   'projectId',
-  'organizationId',
   'applicationId',
   'ownerType',
   'ownerId'
@@ -108,10 +106,6 @@ export function scopeFilter<T extends object>(scope: Scope, fields: ScopeFieldMa
       throw new AuthorizationError(undefined, { reason: 'tenant scope required' })
     }
     filter[fields.tenantId] = scope.tenantId
-  }
-  if (fields.organizationId) {
-    if (scope.type !== 'organization') throw new AuthorizationError(undefined, { reason: 'organization scope required' })
-    filter[fields.organizationId] = scope.organizationId
   }
   if (fields.workspaceId) {
     if (scope.type !== 'workspace' && scope.type !== 'project') {
@@ -387,7 +381,6 @@ export class BaseRepository<T extends object> {
     }
     const scope = context.scope
     if (this.scopeFields.tenantId && 'tenantId' in scope) payload[this.scopeFields.tenantId] = scope.tenantId
-    if (this.scopeFields.organizationId && scope.type === 'organization') payload[this.scopeFields.organizationId] = scope.organizationId
     if (this.scopeFields.workspaceId && (scope.type === 'workspace' || scope.type === 'project')) {
       payload[this.scopeFields.workspaceId] = scope.workspaceId
     }

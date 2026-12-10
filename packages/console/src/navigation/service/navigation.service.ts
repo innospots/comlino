@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { ConflictError, NotFoundError, buildTree, type ExecutionContext, type TreeNode } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
-import { AdminNavigationEntity, PortalNavigationEntity, type NavigationBase } from '../domain/entity/index.js'
+import type { NavigationBase } from '../domain/entity/index.js'
 
 /** Navigation tree node returned to callers. */
 export interface NavigationNode {
@@ -26,23 +26,22 @@ export interface NavigationNode {
   children?: NavigationNode[]
 }
 
-type NavEntity = typeof AdminNavigationEntity | typeof PortalNavigationEntity
-
 /**
  * Navigation is a projection of declared defaults plus editable overrides.
  * Menus never grant permissions; visibility is filtered by effective resources.
  */
 export class NavigationService {
-  private readonly entity: NavEntity
+  private readonly entity: typeof NavigationBase
   constructor(
     private readonly options: {
       applicationId: string
       realm: 'admin' | 'portal'
+      entity: typeof NavigationBase
       db: DatabaseService
       snapshot: ContributionSnapshot
     }
   ) {
-    this.entity = (options.realm === 'admin' ? AdminNavigationEntity : PortalNavigationEntity) as NavEntity
+    this.entity = options.entity
   }
 
   /** Sync declared navigation; existing label/order/enabled overrides survive. */
@@ -52,7 +51,7 @@ export class NavigationService {
         (entry) => !entry.targets || entry.targets.includes(this.options.realm)
       )
       const activeCodes = new Set(declared.map((entry) => entry.code))
-      const entities = new Map<string, AdminNavigationEntity | PortalNavigationEntity>()
+      const entities = new Map<string, NavigationBase>()
       let inserted = 0
       let updated = 0
       for (const entry of declared) {
@@ -135,7 +134,7 @@ export class NavigationService {
         if (input.parentCode === null) {
           row.parentId = undefined
         } else {
-          let parent: AdminNavigationEntity | PortalNavigationEntity | null = await em.findOne(
+          let parent: NavigationBase | null = await em.findOne(
             this.entity,
             { applicationId: this.options.applicationId, code: input.parentCode } as never
           )
@@ -144,7 +143,7 @@ export class NavigationService {
           while (parent.parentId) {
             if (seen.has(parent.navigationId)) throw new ConflictError(undefined, { reason: 'navigation parent cycle' })
             seen.add(parent.navigationId)
-            const next: AdminNavigationEntity | PortalNavigationEntity | null = await em.findOne(
+            const next: NavigationBase | null = await em.findOne(
               this.entity,
               { navigationId: parent.parentId } as never
             )
@@ -181,7 +180,7 @@ export class NavigationService {
     return children.length ? { ...node, children: children.map((child) => this.withChildren(child, byId)) } : { ...node }
   }
 
-  private toNode(row: AdminNavigationEntity | PortalNavigationEntity): NavigationNode {
+  private toNode(row: NavigationBase): NavigationNode {
     return {
       id: row.navigationId,
       code: row.code,

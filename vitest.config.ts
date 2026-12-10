@@ -22,6 +22,7 @@ export default defineConfig({
       { find: /^@comlino\/console\/(.*)$/, replacement: `${src('console')}/$1/index.ts` },
       { find: /^@comlino\/console$/, replacement: `${src('console')}/index.ts` },
       { find: /^@comlino\/admin$/, replacement: `${src('admin')}/index.ts` },
+      { find: /^@comlino\/portal\/persistence$/, replacement: `${src('portal')}/persistence.ts` },
       { find: /^@comlino\/portal$/, replacement: `${src('portal')}/index.ts` },
       { find: /^@comlino\/web\/(.*)$/, replacement: `${src('web')}/$1/index.ts` },
       { find: /^@comlino\/web$/, replacement: `${src('web')}/index.ts` },

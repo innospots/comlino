@@ -1,3 +1,5 @@
+import { ADMIN_RESOURCE_ALIASES } from './resources.js'
+import { AdminUserEntity } from './entities.js'
 /**
  * Optional Admin bootstrap pipeline.
  *
@@ -13,7 +15,6 @@ import { parse } from 'yaml'
 import type { Context } from 'cordis'
 import type { DatabaseService } from '@comlino/core/database'
 import {
-  AdminUserEntity,
   IdentityService,
   IamService,
   type BindingInput,
@@ -137,11 +138,12 @@ export async function bootstrapAdmin(
       role.administrator === true ? [...allResources] : [...(role.resources ?? role.grants ?? [])]
     const grants: GrantInput[] = []
     for (const resource of wanted) {
-      if (!resources.has(resource)) {
+      const resourceKey = ADMIN_RESOURCE_ALIASES.get(resource) ?? resource
+      if (!resources.has(resourceKey)) {
         summary.skipped.push(`role ${code}: unknown resource ${resource}`)
         continue
       }
-      grants.push({ resourceKey: resource })
+      if (!grants.some((grant) => grant.resourceKey === resourceKey)) grants.push({ resourceKey })
     }
     await iam.setGrants(roleId, grants)
   }

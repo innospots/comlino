@@ -340,7 +340,6 @@ export function secretScopeFromExecutionContext(context: ExecutionContext): Secr
   const tenantId = 'tenantId' in context.scope ? context.scope.tenantId : undefined
   const parts: string[] = [context.scope.type]
   if (tenantId) parts.push(tenantId)
-  if ('organizationId' in context.scope) parts.push(context.scope.organizationId)
   if ('workspaceId' in context.scope) parts.push(context.scope.workspaceId)
   if ('projectId' in context.scope) parts.push(context.scope.projectId)
   return {

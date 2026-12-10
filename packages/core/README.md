@@ -41,7 +41,7 @@ Core 不包含业务领域；Console/Admin/Portal 通过 Cordis 服务和贡献�
 | `runtime/application.ts` | 应用装配根：Cordis Context、贡献 freeze、组件图、ready/drain/dispose | `ComlinoApplication`、`ApplicationOptions`、`ApplicationDiagnostics`、`ApplicationPhase` |
 | `runtime/bootstrap.ts` | 一次性加载配置、创建应用、收集来源并启动 | `bootstrapApplication()`、`BootstrapOptions` |
 | `runtime/contributions.ts` | 启动前纯声明收集；重复/冲突检测；目标过滤；冻结快照 | `ContributionRegistry`、`ContributionRegistrar`、`ContributionSource`、`ContributionSnapshot`、`ResourceDefinition`、`SettingDefinition`、`DictionaryDefinition`、`ModuleContribution`、`NavigationContribution`、`PageContribution`、`MessageContribution` |
-| `runtime/core-components.ts` | 创建 logging/i18n/security/cache/storage/events/scheduler/database 标准组件 | `createCoreComponents()`、`ComlinoComponentDefinition`、`CoreComponentOptions` |
+| `runtime/core-components.ts` | 组合各技术模块的 `component.ts`，注入配置和已冻结贡献 | `createCoreComponents()`、`ComlinoComponentDefinition`、`CoreComponentOptions` |
 | `runtime/readiness.ts` | 显式 readiness 检查与 draining 标记；critical 失败 fail closed | `ReadinessService`、`ReadinessCheck`、`ReadinessReport` |
 | `runtime/context.ts` | Cordis `Context` 服务类型增强与 `comlino/*` 生命周期事件 | Context augmentation、事件类型 |
 | `runtime/index.ts` | Runtime 公共入口 | 上述 runtime 导出 |
@@ -77,7 +77,7 @@ Core 不包含业务领域；Console/Admin/Portal 通过 Cordis 服务和贡献�
 
 | 文件 | 用途 | 主要导出 |
 |---|---|---|
-| `database/entity.ts` | Mapped Superclass 实体基类；抽象类不建表；scope 字段索引 | `BaseEntity`、`AuditableEntity`、`AdminEntity`、`OwnedEntity`、`TenantEntity`、`WorkspaceEntity`、`ProjectEntity`、`SoftDeletableEntity`、`VersionedEntity`、`ENTITY_BASES` |
+| `database/entity.ts` | Mapped Superclass 实体基类；抽象类不建表；scope 字段索引 | `BaseEntity`、`AuditableEntity`、`ApplicationScopedEntity`、`OwnedEntity`、`TenantEntity`、`WorkspaceEntity`、`ProjectEntity`、`SoftDeletableEntity`、`VersionedEntity`、`ENTITY_BASES` |
 | `database/driver.ts` | SQLite/MySQL/PostgreSQL ORM 初始化与方言工具 | `createOrm()`、`Orm`、`AppEntityManager`、`EntityClassLike`、`OrmOptions`、`dialectOf()`、`quoteIdentifier()` |
 | `database/service.ts` | 进程级 ORM、请求级 EM、REQUIRED 事务、rollback-only | `DatabaseService`、`TransactionControl` |
 | `database/repository.ts` | Scope 强制、行谓词、字段白名单、乐观锁、软删除 | `BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`ScopeFieldMap`、`RepositoryOptions`、`predicateToFilter()`、`scopeFilter()` |

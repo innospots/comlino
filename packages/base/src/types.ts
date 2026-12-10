@@ -1,4 +1,6 @@
+/** 同时接受同步值和异步结果。 */
 export type MaybePromise<T> = T | Promise<T>
+/** 表示允许为 null 的值。 */
 export type Nullable<T> = T | null
 
 /** Explicit mapper between persistence entities and safe DTOs. */
@@ -13,15 +15,18 @@ export interface Codec<T> {
   decode(value: unknown): T
 }
 
+/** 只包含资源标识的请求。 */
 export interface IdRequest {
   id: string
 }
 
+/** 树节点，value 保存原始数据。 */
 export interface TreeNode<T> {
   value: T
   children: TreeNode<T>[]
 }
 
+/** 选项值及其本地化标签键。 */
 export interface SelectOption<V = string> {
   value: V
   labelKey: string

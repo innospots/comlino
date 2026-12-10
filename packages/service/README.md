@@ -837,9 +837,9 @@ const document = buildOpenApi(api.list(), {
 
 实现位置：
 
-- `packages/service/src/api/index.ts`：`ApiRegistry` 校验、freeze、`matchPath`。
+- `packages/service/src/api/api-registry.ts`：`ApiRegistry` 校验、freeze、`matchPath`。
 - `packages/service/src/security/index.ts`：`AccessGuard` 的认证/Scope/授权顺序。
-- `packages/service/src/http/index.ts`：`configureHooks()`、`registerRoute()`、`handle()`、`sendResult()`、`prepare()`。
+- `packages/service/src/http/http-server.ts`：`configureHooks()`、`registerRoute()`、`handle()`、`prepare()`。
 - `packages/service/src/validation/index.ts`：Ajv 编译/校验/字段错误。
 - `packages/service/src/exception/index.ts`：异常到安全 Result。
 

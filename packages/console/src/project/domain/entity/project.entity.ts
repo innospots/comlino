@@ -25,6 +25,3 @@ export class ProjectEntity extends WorkspaceEntity {
   @Property({ type: 'string', length: 16 })
   status: 'ACTIVE' | 'DISABLED' = 'ACTIVE'
 }
-
-/** All project persistence entities. */
-export const PROJECT_ENTITIES = [ProjectEntity]

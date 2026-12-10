@@ -1,6 +1,7 @@
 /** Deployment target / identity domain. Admin and portal are isolated. */
 export type Realm = 'admin' | 'portal' | 'standalone'
 
+/** 主体类别，用于区分匿名用户、登录用户和服务身份。 */
 export type PrincipalKind = 'anonymous' | 'user' | 'service' | 'system'
 
 /**
@@ -26,28 +27,34 @@ export interface Principal {
   readonly scopeKey?: string
 }
 
+/** 不可变的匿名主体，可在请求未认证时复用。 */
 export const ANONYMOUS_PRINCIPAL: Principal = Object.freeze({ id: 'anonymous', kind: 'anonymous' })
 
+/** 返回共享的匿名主体。 */
 export function anonymousPrincipal(): Principal {
   return ANONYMOUS_PRINCIPAL
 }
 
+/** 创建带用途标识的系统主体。 */
 export function systemPrincipal(purpose: string): Principal {
   return Object.freeze({ id: 'system', kind: 'system', purpose })
 }
 
+/** 创建服务主体；调用方须提供非空标识。 */
 export function servicePrincipal(id: string, purpose: string): Principal {
   if (!id) throw new TypeError('Service principal id is required')
   return Object.freeze({ id, kind: 'service', purpose })
 }
 
+/** 判断主体是否为用户、服务或系统身份。 */
 export function isAuthenticated(principal: Principal): boolean {
   return principal.kind === 'user' || principal.kind === 'service' || principal.kind === 'system'
 }
 
 /** Subject that can own a role binding. */
-export type SubjectType = 'user' | 'membership' | 'organization' | 'service'
+export type SubjectType = 'user' | 'membership' | 'service'
 
+/** 角色绑定的主体类型和标识。 */
 export interface Subject {
   type: SubjectType
   id: string

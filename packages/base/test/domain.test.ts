@@ -80,6 +80,7 @@ describe('scopes', () => {
     expect(scopeContains({ type: 'workspace', tenantId: 'a', workspaceId: 'w2' }, project)).toBe(false)
     expect(scopeContains({ type: 'system' }, project)).toBe(true)
     expect(scopeContains(project, tenantA)).toBe(false)
+    expect(scopeContains(project, { ...project, workspaceId: 'w2' })).toBe(false)
   })
 
   it('produces stable keys', () => {

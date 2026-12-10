@@ -42,13 +42,16 @@ export abstract class AuditableEntity extends BaseEntity {
   updatedBy = 'system'
 }
 
-/** Admin-owned operational data, always tied to an application. */
+/** Auditable entity associated with an application. */
 @Entity({ abstract: true })
-export abstract class AdminEntity extends AuditableEntity {
+export abstract class ApplicationScopedEntity extends AuditableEntity {
   @Property({ type: 'string', length: 128 })
   @Index()
   applicationId!: string
 }
+
+/** @deprecated Use ApplicationScopedEntity. */
+export { ApplicationScopedEntity as AdminEntity }
 
 /** Owner-based resources for SELF data scope. */
 @Entity({ abstract: true })
@@ -107,7 +110,7 @@ export abstract class VersionedEntity extends BaseEntity {
 export const ENTITY_BASES = [
   BaseEntity,
   AuditableEntity,
-  AdminEntity,
+  ApplicationScopedEntity,
   OwnedEntity,
   TenantEntity,
   WorkspaceEntity,

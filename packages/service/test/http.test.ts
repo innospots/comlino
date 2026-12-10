@@ -248,6 +248,35 @@ describe('http adapter', () => {
     await server.close()
   })
 
+  it('passes the scope narrowed by the authorization port to the handler', async () => {
+    const scope = { type: 'workspace', tenantId: 't1', workspaceId: 'w1' } as const
+    const { api, server } = await setup(undefined, {
+      authorizationPort: {
+        async authorize({ context, resource }) {
+          return issueAuthorizationContext({ context: { ...context, scope }, resource, policyVersion: '1' })
+        }
+      }
+    })
+    api.register({
+      id: 'test.narrowed-scope',
+      method: 'GET',
+      path: '/api/test/narrowed-scope',
+      access: { type: 'resource', resource: 'test.customer:list', scope: 'tenant' },
+      handler: ({ context }) => context.scope
+    })
+    try {
+      const response = await server.inject({
+        method: 'GET',
+        url: '/api/test/narrowed-scope',
+        headers: { authorization: 'Bearer user-1', 'x-comlino-tenant': 't1' }
+      })
+      expect(response.statusCode).toBe(200)
+      expect(response.json().data).toEqual(scope)
+    } finally {
+      await server.close()
+    }
+  })
+
   it('denies a scope the realm does not serve', async () => {
     // `defaultScopePolicy('portal')` clamps the *selected* scope: a portal token
     // cannot ask to be authorized in `system`, which is what would widen the set
@@ -297,6 +326,32 @@ describe('http adapter', () => {
     expect(platform.statusCode).toBe(403)
     expect(platform.json().code).toBe('SCOPE.ACCESS_DENIED')
     await server.close()
+  })
+
+  it('does not let a custom scope policy widen the realm policy', async () => {
+    const { api, server } = await setup(undefined, { scopePolicy: { allows: () => true } })
+    try {
+      api.register({
+        id: 'test.custom-scope',
+        method: 'GET',
+        path: '/api/test/custom-scope',
+        access: { type: 'resource', resource: 'test.customer:list', scope: 'tenant' },
+        handler: () => ({ reached: true })
+      })
+      const authorization = 'Bearer user-1'
+      for (const scope of ['system', 'platform']) {
+        const result = await server.inject({
+          method: 'GET', url: '/api/test/custom-scope', headers: { authorization, 'x-comlino-scope': scope }
+        })
+        expect(result.statusCode).toBe(403)
+      }
+      const allowed = await server.inject({
+        method: 'GET', url: '/api/test/custom-scope', headers: { authorization, 'x-comlino-tenant': 't1' }
+      })
+      expect(allowed.statusCode).toBe(200)
+    } finally {
+      await server.close()
+    }
   })
 
   it('clamps the selected scope to the ceiling bound to the credential', async () => {

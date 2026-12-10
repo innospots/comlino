@@ -1,5 +1,6 @@
+import { portalRealmEntities, PortalRoleBindingEntity } from '@comlino/portal'
 import { Context } from 'cordis'
-import { describe, expect, it, beforeAll, afterAll } from 'vitest'
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
 import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { createOrm, DatabaseService } from '@comlino/core/database'
@@ -7,11 +8,8 @@ import {
   DictionaryService,
   IamService,
   NavigationService,
-  OrganizationRepository,
-  OrganizationService,
   ProjectRepository,
   ProjectService,
-  ResourceService,
   SettingRepository,
   SettingsService,
   TenantProfileService,
@@ -20,8 +18,6 @@ import {
   WorkspaceService,
   consoleEntities,
   createOwnerInitializer,
-  iamEntitiesFor,
-  PortalRoleBindingEntity
 } from '@comlino/console'
 
 const snapshot = {
@@ -101,7 +97,7 @@ let db: DatabaseService
 beforeAll(async () => {
   orm = await createOrm({
     database: { driver: 'sqlite', connection: { filename: ':memory:' }, options: { journalMode: 'DELETE', busyTimeoutMs: 0 } },
-    entities: consoleEntities('portal', { tenantProfile: true }) as never,
+    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as never,
     memory: true
   })
   db = new DatabaseService(new Context(), orm)
@@ -140,41 +136,6 @@ function contextWithResource(
 }
 
 describe('console domain services', () => {
-  it('builds an organization tree and scope relationships', async () => {
-    const tenants = new TenantService({ applicationId: 'app', db })
-    const tenant = await tenants.create({ name: 'Org Tenant', code: 'org-tenant', ownerUserId: 'u1' })
-    const organizations = new OrganizationService(new OrganizationRepository(db), {
-      isActiveTenantMember: async (userId, tenantId) =>
-        (await tenants.findActiveMembership(userId, tenantId)) !== undefined
-    })
-    const listContext = contextWithResource('organization.organization:list', tenant.id)
-    const createContext = contextWithResource('organization.organization:create', tenant.id)
-    const memberContext = contextWithResource('organization.member:add', tenant.id)
-
-    const root = await organizations.create(createContext, { code: 'root', name: 'Root' })
-    const child = await organizations.create(createContext, {
-      code: 'child',
-      name: 'Child',
-      parentId: root.id
-    })
-    await expect(
-      organizations.create(createContext, { code: 'child', name: 'Duplicate', parentId: root.id })
-    ).rejects.toThrow(/CONFLICT/)
-
-    const tree = await organizations.tree(listContext)
-    expect(tree).toHaveLength(1)
-    expect(tree[0]?.children[0]?.value.id).toBe(child.id)
-
-    await organizations.addMember(memberContext, { organizationId: root.id, userId: 'u1' })
-    expect(await organizations.members(listContext, root.id)).toEqual([
-      { userId: 'u1', status: 'ACTIVE' }
-    ])
-
-    // A user outside the tenant cannot be added.
-    await expect(
-      organizations.addMember(memberContext, { organizationId: root.id, userId: 'stranger' })
-    ).rejects.toThrow(/NOT_FOUND/)
-  })
 
   it('keeps workspace and project codes unique within their parent scope', async () => {
     const workspaces = new WorkspaceService(new WorkspaceRepository(db))
@@ -221,7 +182,7 @@ describe('console domain services', () => {
     const tenants = new TenantService({
       applicationId: 'app',
       db,
-      initializer: createOwnerInitializer(snapshot, 'app')
+      initializer: createOwnerInitializer(snapshot, 'app', portalRealmEntities.iam)
     })
     const tenant = await tenants.create({ name: 'Transfer', code: 'transfer-owner', ownerUserId: 'u-owner' })
     await tenants.ensureMembership(tenant.id, 'u-next')
@@ -355,7 +316,7 @@ describe('console domain services', () => {
   })
 
   it('filters navigation by effective resources', async () => {
-    const navigation = new NavigationService({ applicationId: 'app', realm: 'portal', db, snapshot })
+    const navigation = new NavigationService({ applicationId: 'app', realm: 'portal', entity: portalRealmEntities.navigation, db, snapshot })
     await navigation.sync()
     const visible = await navigation.visible(new Set(['console.home:read']))
     expect(visible.map((node) => node.code)).toEqual(['console.home'])
@@ -380,6 +341,7 @@ describe('console domain services', () => {
       }
     ]
     const first = new NavigationService({
+      entity: portalRealmEntities.navigation,
       applicationId: 'app',
       realm: 'portal',
       db,
@@ -391,6 +353,7 @@ describe('console domain services', () => {
     const child = initial.find((node) => node.code === 'nav.child')
     expect(child?.parentId).toBe(parent?.id)
     const second = new NavigationService({
+      entity: portalRealmEntities.navigation,
       applicationId: 'app',
       realm: 'portal',
       db,
@@ -402,14 +365,43 @@ describe('console domain services', () => {
     expect(after.find((node) => node.code === 'nav.child')?.parentId).toBeFalsy()
   })
 
+  it('expires a cached authorization when its role binding expires', async () => {
+    const start = new Date('2026-01-01T00:00:00Z')
+    vi.setSystemTime(start)
+    try {
+      const iam = new IamService({
+        applicationId: 'app',
+        realm: 'portal',
+        db,
+        entities: portalRealmEntities.iam,
+        resources: new Set(['console.home:read']),
+        cacheTtlMs: 60_000
+      })
+      const role = await iam.createRole({ tenantId: 'timed-tenant', code: 'expiring-owner', name: 'Expiring owner' })
+      await iam.setGrants(role.id, [{ resourceKey: 'console.home:read' }])
+      await iam.createBinding({
+        roleId: role.id,
+        subjectType: 'user',
+        subjectId: 'u1',
+        scope: { type: 'tenant', tenantId: 'timed-tenant' },
+        validUntil: new Date(start.getTime() + 1000)
+      })
+      const request = { context: context('timed-tenant'), resource: 'console.home:read', requiredScope: 'tenant' as const }
+      await expect(iam.authorize(request)).resolves.toMatchObject({ resource: request.resource })
+      vi.setSystemTime(new Date(start.getTime() + 1000))
+      await expect(iam.authorize(request)).rejects.toThrow(/AUTH.FORBIDDEN/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('authorizes only active scoped bindings with an ALLOW grant', async () => {
-    const resources = new ResourceService({ applicationId: 'app', realm: 'portal', db, snapshot })
-    await resources.sync()
     const iam = new IamService({
       applicationId: 'app',
       realm: 'portal',
       db,
-      entities: iamEntitiesFor('portal'),
+      entities: portalRealmEntities.iam,
+      resources: new Set(snapshot.resources.map(({ code }) => code)),
       membership: { findActive: async (userId, tenantId) => (userId === 'u1' && tenantId === 't1' ? { id: 'm1' } : undefined) },
       cacheTtlMs: 0
     })

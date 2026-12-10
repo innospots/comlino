@@ -1,10 +1,9 @@
+import { portalRealmEntities } from '@comlino/portal'
 import { Context } from 'cordis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
 import { createOrm, DatabaseService, type Orm } from '@comlino/core/database'
 import {
-  OrganizationRepository,
-  OrganizationService,
   ProjectRepository,
   ProjectService,
   TenantService,
@@ -34,7 +33,7 @@ beforeAll(async () => {
       connection: { filename: ':memory:' },
       options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
     },
-    entities: consoleEntities('portal', { tenantProfile: true }) as never,
+    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as never,
     memory: true
   })
   db = new DatabaseService(new Context(), orm)
@@ -175,88 +174,5 @@ describe('project repository scope', () => {
       workspaceId: 'wsp_missing'
     })
     await expect(projects.create(bogus, { code: 'p-x', name: 'P X' })).rejects.toThrow(/NOT_FOUND/)
-  })
-})
-
-describe('organization repository scope', () => {
-  const memberPort = {
-    isActiveTenantMember: async (userId: string, tenantId: string) =>
-      (await tenants.findActiveMembership(userId, tenantId)) !== undefined
-  }
-
-  it('keeps trees separate per tenant and reports duplicate codes as conflicts', async () => {
-    const { a, b } = await twoTenants()
-    const organizations = new OrganizationService(new OrganizationRepository(db), memberPort)
-    const listA = contextFor('organization.organization:list', { type: 'tenant', tenantId: a })
-    const createA = contextFor('organization.organization:create', { type: 'tenant', tenantId: a })
-    const listB = contextFor('organization.organization:list', { type: 'tenant', tenantId: b })
-
-    const root = await organizations.create(createA, { code: 'root', name: 'Root' })
-    await organizations.create(createA, { code: 'child', name: 'Child', parentId: root.id })
-
-    await expect(
-      organizations.create(createA, { code: 'child', name: 'Duplicate', parentId: root.id })
-    ).rejects.toThrow(/CONFLICT/)
-
-    expect((await organizations.list(listA)).map((row) => row.code).sort()).toEqual(['child', 'root'])
-    expect(await organizations.list(listB)).toEqual([])
-  })
-
-  it('rejects a parent that does not exist in the tenant', async () => {
-    const { a } = await twoTenants()
-    const organizations = new OrganizationService(new OrganizationRepository(db), memberPort)
-    const createA = contextFor('organization.organization:create', { type: 'tenant', tenantId: a })
-    await expect(
-      organizations.create(createA, { code: 'orphan', name: 'Orphan', parentId: 'org_missing' })
-    ).rejects.toThrow(/NOT_FOUND/)
-  })
-
-  it('only adds members who belong to the tenant, and lists them back', async () => {
-    const { a } = await twoTenants()
-    const organizations = new OrganizationService(new OrganizationRepository(db), memberPort)
-    const createA = contextFor('organization.organization:create', { type: 'tenant', tenantId: a })
-    const memberA = contextFor('organization.member:add', { type: 'tenant', tenantId: a })
-    const listA = contextFor('organization.organization:list', { type: 'tenant', tenantId: a })
-
-    const node = await organizations.create(createA, { code: 'dept', name: 'Department' })
-
-    // The tenant owner is a member; an unknown id is not.
-    const owner = (await tenants.list({ includeDisabled: true })).find((row) => row.id === a)
-    expect(owner).toBeDefined()
-    const ownerUserId = (
-      await db.withEntityManager((em) =>
-        em.findOne('MembershipEntity' as never, { tenantId: a, status: 'ACTIVE' } as never)
-      )
-    ) as unknown as { userId: string }
-
-    await organizations.addMember(memberA, { organizationId: node.id, userId: ownerUserId.userId })
-    expect(await organizations.members(listA, node.id)).toEqual([
-      { userId: ownerUserId.userId, status: 'ACTIVE' }
-    ])
-
-    await expect(
-      organizations.addMember(memberA, { organizationId: node.id, userId: 'stranger' })
-    ).rejects.toThrow(/NOT_FOUND/)
-
-    // Node existence is checked under the member resource, so a list-only context
-    // cannot be used to write a member.
-    await expect(
-      organizations.addMember(listA, { organizationId: node.id, userId: ownerUserId.userId })
-    ).rejects.toThrow(/FORBIDDEN/)
-  })
-
-  it('builds a nested tree from the flat list', async () => {
-    const { a } = await twoTenants()
-    const organizations = new OrganizationService(new OrganizationRepository(db), memberPort)
-    const createA = contextFor('organization.organization:create', { type: 'tenant', tenantId: a })
-    const listA = contextFor('organization.organization:list', { type: 'tenant', tenantId: a })
-
-    const root = await organizations.create(createA, { code: 'root2', name: 'Root' })
-    const child = await organizations.create(createA, { code: 'child2', name: 'Child', parentId: root.id })
-
-    const tree = await organizations.tree(listA)
-    expect(tree).toHaveLength(1)
-    expect(tree[0]?.value.id).toBe(root.id)
-    expect(tree[0]?.children[0]?.value.id).toBe(child.id)
   })
 })

@@ -1,6 +1,7 @@
 import type { ErrorDetail } from './exception.js'
 import { OK, type StatusCode } from './status.js'
 
+/** 分页结果；total 表示过滤后的总记录数。 */
 export interface PageResult<T> {
   items: T[]
   total: number
@@ -8,6 +9,7 @@ export interface PageResult<T> {
   pageSize: number
 }
 
+/** 统一响应结构，success 区分成功数据和错误详情。 */
 export type Result<T> =
   | {
       success: true
@@ -50,10 +52,12 @@ export function pageResult<T>(items: T[], total: number, page: number, pageSize:
   return { items, total, page, pageSize }
 }
 
+/** 收窄结果类型到成功分支。 */
 export function isSuccess<T>(result: Result<T>): result is Extract<Result<T>, { success: true }> {
   return result.success
 }
 
+/** 收窄结果类型到失败分支。 */
 export function isFailure<T>(result: Result<T>): result is Extract<Result<T>, { success: false }> {
   return !result.success
 }

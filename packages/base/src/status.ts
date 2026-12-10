@@ -16,12 +16,14 @@ export interface StatusCode {
   readonly retryable?: boolean
 }
 
+/** 尚未附加命名空间和名称的状态定义。 */
 export type StatusDefinition = Omit<StatusCode, 'code'>
 
 /** Namespaces must be uppercase identifiers so public codes remain stable. */
 export const STATUS_NAMESPACE_PATTERN = /^[A-Z][A-Z0-9_]*$/
 export const STATUS_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/
 
+/** 将状态定义映射为带完整代码的类型。 */
 export type CodesOf<N extends string, M extends Record<string, StatusDefinition>> = {
   readonly [K in keyof M]: StatusCode & { readonly code: `${N}.${K & string}` }
 }
@@ -113,6 +115,7 @@ export const SystemCodes = defineCodes('SYSTEM', {
   INTERNAL_ERROR: { httpStatus: 500, messageKey: 'system.internalError' }
 })
 
+/** 框架内置状态码的联合类型。 */
 export type AnyStatusDefinition = typeof CommonCodes[keyof typeof CommonCodes]
   | typeof AuthCodes[keyof typeof AuthCodes]
   | typeof ScopeCodes[keyof typeof ScopeCodes]

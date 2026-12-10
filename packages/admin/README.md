@@ -45,24 +45,25 @@ adm_session / adm_api_key          ptl_session / ptl_api_key
 
 ## 2. 它包含什么
 
-### 2.1 Console Admin 领域
+### 2.1 Admin 接口和共享领域
+
+Admin 的路由、请求 Schema 和资源清单定义在本包。原 Console 内置权限使用 admin. 前缀，例如 admin.iam.role:list。Admin 运营接口继续使用 operations.*。已有 Admin 权限记录和启动配置中的旧资源码仍可识别，新的授权保存规范资源码。
+
+Admin 用户由受控启动流程创建，公开自助注册由 Portal 提供。
 
 `createAdminPreset()` 使用：
 
 ```ts
-createConsoleComponents({
-  applicationId,
-  realm: 'admin'
-})
+createAdminComponents({ applicationId })
 ```
 
 包括：
 
-- Admin 用户、凭证、Session、API Key
+- Admin 用户、凭证和会话
 - Admin 角色和 RoleBinding
 - 共享 Tenant、Membership 服务
-- Resource、Navigation、Dictionary、Setting
-- Audit、File
+- Admin 权限资源、导航、字典和设置
+- 审计
 - `organization` / `workspace` / `project` / `tenantProfile` 需要显式能力启用
 
 ### 2.2 Admin 运营服务
@@ -96,7 +97,7 @@ createConsoleComponents({
 
 ```ts
 [
-  ...consoleEntities('admin', capabilities),
+  ...consoleEntities('admin', adminRealmEntities, capabilities),
   ...ADMIN_OPERATION_ENTITIES
 ]
 ```
@@ -188,7 +189,6 @@ const preset = createAdminPreset({
 
 const app = new ComlinoApplication({
   applicationId: config.application.id,
-  realm: 'admin',
   target: 'admin',
   config: new ConfigService(config, appRoot),
   sources: [preset.source],

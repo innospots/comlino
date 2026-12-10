@@ -1,9 +1,11 @@
+import { portalContributionSource, createPortalComponents } from '@comlino/portal'
+import { portalRealmEntities } from '@comlino/portal'
 import { describe, expect, it } from 'vitest'
 import type { ApplicationConfig } from '@comlino/core/config'
 import { ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpServer } from '@comlino/service'
-import { consoleContributionSource, consoleEntities, createConsoleComponents } from '@comlino/console'
+import { consoleEntities } from '@comlino/console'
 import { TENANT_COOKIE, WORKSPACE_COOKIE, PROJECT_COOKIE, parseCookieHeader } from '@comlino/service/context'
 
 const KEY = Buffer.alloc(32, 5).toString('base64')
@@ -38,27 +40,25 @@ async function setup(): Promise<{ app: ComlinoApplication; server: HttpServer }>
     realm: 'portal',
     target: 'portal',
     config: config(),
-    sources: [consoleContributionSource('portal')],
+    sources: [portalContributionSource()],
     components: [
-      ...createConsoleComponents({ applicationId: 'test-app', realm: 'portal' }),
+      ...createPortalComponents({ applicationId: 'test-app', }),
       apiComponent(),
       httpComponent({
         listen: false,
         // Every console component that registers routes must settle before the
         // HTTP component freezes the registry.
         after: [
+          'portalEndpoints',
           'identity',
           'iam',
           'tenants',
-          'resources',
           'navigation',
           'dictionaries',
           'settings',
-          'organizations',
           'workspaces',
           'projects',
           'audit',
-          'files'
         ]
       })
     ],
@@ -68,7 +68,7 @@ async function setup(): Promise<{ app: ComlinoApplication; server: HttpServer }>
         authKeyRef: 'AUTH_KEY',
         env: { AUTH_KEY }
       },
-      database: { memory: true, createSchema: true, entities: consoleEntities('portal') }
+      database: { memory: true, createSchema: true, entities: consoleEntities('portal', portalRealmEntities) }
     }
   })
   await app.start()
@@ -193,6 +193,34 @@ describe('selected scope cookies', () => {
       })
       expect(workspace.statusCode).toBe(201)
       const workspaceId = workspace.json().data.id
+
+      const workspaceHeaders = { ...headers, 'x-comlino-workspace': workspaceId }
+      const roles = await server.inject({ method: 'GET', url: '/api/iam/roles', headers })
+      expect(roles.statusCode).toBe(200)
+      const ownerRole = roles.json().data.find((role: { code: string }) => role.code === 'owner')
+      expect(ownerRole).toBeDefined()
+      const profile = await server.inject({ method: 'GET', url: '/api/auth/me', headers })
+      const widerBinding = await server.inject({
+        method: 'POST',
+        url: '/api/iam/bindings',
+        headers: workspaceHeaders,
+        payload: {
+          roleId: ownerRole.id,
+          subjectType: 'user',
+          subjectId: profile.json().data.id,
+          scope: { type: 'tenant', tenantId }
+        }
+      })
+      expect(widerBinding.statusCode).toBe(403)
+      for (const method of ['GET', 'POST'] as const) {
+        const mismatch = await server.inject({
+          method,
+          url: '/api/workspaces/another/projects',
+          headers: workspaceHeaders,
+          ...(method === 'POST' ? { payload: { code: 'wrong-parent', name: 'Wrong parent' } } : {})
+        })
+        expect(mismatch.statusCode).toBe(404)
+      }
 
       const project = await server.inject({
         method: 'POST',

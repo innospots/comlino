@@ -1,3 +1,4 @@
+import { adminContributionSource, createAdminComponents } from './component.js'
 /**
  * Admin preset composition.
  *
@@ -5,13 +6,12 @@
  * native Pactor web routes and the declared HTTP adapter. Admin and Portal are
  * separate processes and identity domains; this preset never calls Portal HTTP.
  */
+import { adminRealmEntities } from './entities.js'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpComponentOptions } from '@comlino/service'
 import { webComponent, type WebComponentOptions } from '@comlino/web'
 import {
-  consoleContributionSource,
   consoleEntities,
-  createConsoleComponents,
   resolveConsoleCapabilities,
   type ConsoleCapabilities,
   type ConsoleComponentOptions,
@@ -48,6 +48,8 @@ export interface AdminPresetOptions {
   middleware?: HttpComponentOptions['middleware']
   /** Optional Content-Security-Policy header. */
   csp?: HttpComponentOptions['csp']
+  /** Additional scope restriction for both API and page authorization. */
+  scopePolicy?: HttpComponentOptions['scopePolicy']
   /** Override the tenant owner initializer for shared tenant services. */
   tenantInitializer?: ConsoleComponentOptions['tenantInitializer']
   /** Optional Console modules beyond the default full compatibility set. */
@@ -60,7 +62,7 @@ export interface AdminPresetOptions {
 export interface AdminPreset {
   components: ComlinoComponentDefinition[]
   entities: Function[]
-  source: ReturnType<typeof consoleContributionSource>
+  source: ReturnType<typeof adminContributionSource>
 }
 
 /** Console services that must be ready before HTTP starts. */
@@ -69,15 +71,12 @@ function requiredServices(capabilities: ResolvedConsoleCapabilities): string[] {
     'identity',
     'iam',
     'tenants',
-    'resources',
     'navigation',
     'dictionaries',
     'settings',
     'audit',
-    'files'
   ]
   if (capabilities.tenantProfile) services.push('tenantProfiles')
-  if (capabilities.organization) services.push('organizations')
   if (capabilities.workspace) services.push('workspaces')
   if (capabilities.project) services.push('projects')
   return services
@@ -89,10 +88,10 @@ function requiredServices(capabilities: ResolvedConsoleCapabilities): string[] {
  * the Portal HTTP service and never shares tokens/keys with Portal.
  */
 export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
-  const consoleComponents = createConsoleComponents({
+  const consoleComponents = createAdminComponents({
     applicationId: options.applicationId,
-    realm: 'admin',
     tenantInitializer: options.tenantInitializer,
+    ...(options.scopePolicy ? { scopePolicy: options.scopePolicy } : {}),
     capabilities: options.capabilities
   })
   const resolved = resolveConsoleCapabilities(options.capabilities)
@@ -102,7 +101,8 @@ export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
       ...createAdminOperationsComponents({ applicationId: options.applicationId }),
       apiComponent(),
       webComponent(
-        options.moduleDigests !== undefined ? { moduleDigests: options.moduleDigests } : {}
+        { ...(options.moduleDigests !== undefined ? { moduleDigests: options.moduleDigests } : {}),
+          ...(options.scopePolicy !== undefined ? { scopePolicy: options.scopePolicy } : {}) }
       ),
       httpComponent({
         listen: options.listen,
@@ -114,14 +114,15 @@ export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
         ...(options.assets !== undefined ? { assets: options.assets } : {}),
         ...(options.middleware !== undefined ? { middleware: options.middleware } : {}),
         ...(options.csp !== undefined ? { csp: options.csp } : {}),
-        after: ['web', ...requiredServices(resolved), 'operations'],
+        ...(options.scopePolicy !== undefined ? { scopePolicy: options.scopePolicy } : {}),
+        after: ['web', 'adminEndpoints', ...requiredServices(resolved), 'operations'],
         authorizationService: 'iam',
         authService: 'identity',
         auditService: 'audit'
       })
     ],
-    entities: [...consoleEntities('admin', options.capabilities), ...ADMIN_OPERATION_ENTITIES],
-    source: consoleContributionSource('admin', options.capabilities)
+    entities: [...consoleEntities('admin', adminRealmEntities, options.capabilities), ...ADMIN_OPERATION_ENTITIES],
+    source: adminContributionSource(options.capabilities)
   }
 }
 
@@ -129,3 +130,7 @@ export * from './operations.js'
 export { seedAdminSuperRole, AdminOperationsService } from './operations.js'
 
 export * from './bootstrap.js'
+
+export * from './entities.js'
+
+export * from './component.js'

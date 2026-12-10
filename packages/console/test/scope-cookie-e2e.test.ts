@@ -1,9 +1,11 @@
+import { portalContributionSource, createPortalComponents } from '@comlino/portal'
+import { portalRealmEntities } from '@comlino/portal'
 import { createServer } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { ConfigService, type ApplicationConfig } from '@comlino/core/config'
 import { apiComponent, httpComponent } from '@comlino/service'
-import { consoleContributionSource, consoleEntities, createConsoleComponents } from '@comlino/console'
+import { consoleEntities } from '@comlino/console'
 
 /**
  * The cookie scope flow over a **real socket**.
@@ -69,31 +71,29 @@ async function start(): Promise<{ app: ComlinoApplication; base: string }> {
     realm: 'portal',
     target: 'portal',
     config: config(port),
-    sources: [consoleContributionSource('portal')],
+    sources: [portalContributionSource()],
     components: [
-      ...createConsoleComponents({ applicationId: 'e2e', realm: 'portal' }),
+      ...createPortalComponents({ applicationId: 'e2e', }),
       apiComponent(),
       httpComponent({
         listen: true,
         after: [
+          'portalEndpoints',
           'identity',
           'iam',
           'tenants',
-          'resources',
           'navigation',
           'dictionaries',
           'settings',
-          'organizations',
           'workspaces',
           'projects',
           'audit',
-          'files'
         ]
       })
     ],
     core: {
       security: { staticKey: { keyId: 'e2e', version: 1, key: KEY }, authKeyRef: 'AUTH_KEY', env: { AUTH_KEY } },
-      database: { memory: true, createSchema: true, entities: consoleEntities('portal') }
+      database: { memory: true, createSchema: true, entities: consoleEntities('portal', portalRealmEntities) }
     }
   })
   await app.start()

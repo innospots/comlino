@@ -18,31 +18,31 @@ roles:
     system: true
     sortOrder: 20
     resources:
-      - iam.role:list
-      - iam.role:read
-      - iam.role:create
-      - iam.role:update
-      - iam.role:delete
-      - iam.role:grant
-      - iam.user:list
-      - iam.user:read
-      - iam.user:disable
-      - iam.binding:list
-      - iam.binding:create
-      - iam.binding:revoke
-      - iam.resource:list
-      - tenant.tenant:list
-      - tenant.tenant:read
-      - tenant.tenant:disable
-      - audit.operation:list
-      - audit.operation:export
-      - audit.login:list
-      - system.dictionary:list
-      - system.dictionary:manage
-      - system.setting:list
-      - system.setting:update
-      - system.navigation:list
-      - system.navigation:update
+      - admin.iam.role:list
+      - admin.iam.role:read
+      - admin.iam.role:create
+      - admin.iam.role:update
+      - admin.iam.role:delete
+      - admin.iam.role:grant
+      - admin.iam.user:list
+      - admin.iam.user:read
+      - admin.iam.user:disable
+      - admin.iam.binding:list
+      - admin.iam.binding:create
+      - admin.iam.binding:revoke
+      - admin.iam.resource:list
+      - admin.tenant.tenant:list
+      - admin.tenant.tenant:read
+      - admin.tenant.tenant:disable
+      - admin.audit.operation:list
+      - admin.audit.operation:export
+      - admin.audit.login:list
+      - admin.system.dictionary:list
+      - admin.system.dictionary:manage
+      - admin.system.setting:list
+      - admin.system.setting:update
+      - admin.system.navigation:list
+      - admin.system.navigation:update
       - operations.tenant:list
       - operations.tenant:read
       - operations.user:list

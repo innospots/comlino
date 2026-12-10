@@ -4,43 +4,14 @@
  * Creates the per-tenant owner role, grants all portal resources except operations,
  * and binds the owner membership inside the tenant creation transaction.
  */
+import { MEMBER_RESOURCES, DEFAULT_MEMBER_ROLE } from '../domain/constant/tenant.constants.js'
 import type { EntityManager } from '@mikro-orm/core'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
-import {
-  PermissionGrantEntity,
-  PortalRoleBindingEntity,
-  PortalRoleEntity
-} from '../../iam/domain/entity/index.js'
+import type { IamEntitySet } from '../../iam/domain/types/index.js'
 import { MembershipEntity } from '../domain/entity/index.js'
 import type { TenantInitializer } from './tenant.service.js'
 
-/**
- * Resources a plain tenant member receives.
- *
- * Deliberately small and read-mostly: joining a tenant through an invitation must
- * give the person a usable app (navigation, own profile, shared files) without
- * handing them administration. An inviter who needs more can name another role
- * through `roleTemplateRef`.
- */
-const MEMBER_RESOURCES: ReadonlyArray<string> = [
-  'console.home:read',
-  'system.navigation:list',
-  'system.dictionary:list',
-  'system.setting:list',
-  'profile.setting:read',
-  'profile.setting:update',
-  'tenant.tenant:list',
-  'tenant.tenant:read',
-  'tenant.profile:read',
-  'tenant.membership:list',
-  'cm.file:list',
-  'cm.file:upload',
-  'cm.file:download',
-  'cm.file:delete'
-]
 
-/** Role code a member receives when the invitation names no template. */
-export const DEFAULT_MEMBER_ROLE = 'member'
 
 /**
  * Required tenant initializer: create the per-tenant owner role, grant every
@@ -54,8 +25,10 @@ export const DEFAULT_MEMBER_ROLE = 'member'
  */
 export function createOwnerInitializer(
   snapshot: ContributionSnapshot,
-  applicationId: string
+  applicationId: string,
+  entities: IamEntitySet
 ): TenantInitializer {
+  const { role: PortalRoleEntity, roleBinding: PortalRoleBindingEntity, grant: PermissionGrantEntity } = entities
   return {
     required: async (em: EntityManager, input) => {
       let role = await em.findOne(PortalRoleEntity, {
@@ -95,7 +68,7 @@ export function createOwnerInitializer(
           } as never)
         )
       }
-      await ensureMemberRole(em, snapshot, applicationId, input.tenantId)
+      await ensureMemberRole(em, snapshot, applicationId, input.tenantId, entities)
       const membership = await em.findOne(MembershipEntity, {
         tenantId: input.tenantId,
         userId: input.ownerUserId
@@ -128,7 +101,7 @@ export function createOwnerInitializer(
      * falls back to `member` rather than leaving the person with no permissions.
      */
     memberJoined: async (em, input) => {
-      await ensureMemberRole(em, snapshot, applicationId, input.tenantId)
+      await ensureMemberRole(em, snapshot, applicationId, input.tenantId, entities)
       const requested = input.roleTemplateRef?.trim()
       const role =
         (requested
@@ -218,7 +191,8 @@ async function ensureMemberRole(
   em: EntityManager,
   snapshot: ContributionSnapshot,
   applicationId: string,
-  tenantId: string
+  tenantId: string,
+  { role: PortalRoleEntity, grant: PermissionGrantEntity }: IamEntitySet
 ): Promise<void> {
   let role = await em.findOne(PortalRoleEntity, { applicationId, tenantId, code: DEFAULT_MEMBER_ROLE } as never)
   if (!role) {
@@ -256,3 +230,5 @@ async function ensureMemberRole(
     )
   }
 }
+
+export { DEFAULT_MEMBER_ROLE } from '../domain/constant/tenant.constants.js'

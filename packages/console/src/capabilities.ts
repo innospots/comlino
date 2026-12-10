@@ -2,8 +2,7 @@
  * Console capability profiles.
  *
  * Capabilities choose which optional domain modules are mounted and which
- * persistence entities are registered. Tenant remains the stable isolation
- * boundary; organization is legacy and should not be used as a new scope.
+ * persistence entities are registered. Tenant remains the stable isolation boundary.
  */
 export type TenantMode = 'multi' | 'single' | 'personal'
 
@@ -13,8 +12,6 @@ export interface ConsoleCapabilities {
   tenantMode?: TenantMode
   /** Optional tenant profile (personal/team/organization metadata). */
   tenantProfile?: boolean
-  /** Legacy organization directory and organization scope. */
-  organization?: boolean
   /** Optional workspace module under a tenant. */
   workspace?: boolean
   /** Optional project module under a workspace. */
@@ -25,7 +22,6 @@ export interface ConsoleCapabilities {
 export interface ResolvedConsoleCapabilities {
   tenantMode: TenantMode
   tenantProfile: boolean
-  organization: boolean
   workspace: boolean
   project: boolean
 }
@@ -42,7 +38,6 @@ export function resolveConsoleCapabilities(input: ConsoleCapabilities = {}): Res
   return {
     tenantMode,
     tenantProfile: input.tenantProfile ?? false,
-    organization: input.organization ?? true,
     workspace,
     project
   }

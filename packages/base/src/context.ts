@@ -31,6 +31,7 @@ export interface ExecutionContext extends Omit<RequestContext, 'ip' | 'userAgent
   }
 }
 
+/** 字段读取策略，分别表示省略、脱敏和原样读取。 */
 export type FieldAccess = 'omit' | 'mask' | 'read'
 
 /** Predicate AST used for mandatory data scope and grant row rules. */
@@ -48,6 +49,7 @@ export type Predicate =
 /** Private brand; the authorization service is the only issuer. */
 export const AUTHORIZATION_CONTEXT_BRAND: unique symbol = Symbol('comlino.authorizationContext')
 
+/** 授权服务签发的请求上下文，携带资源、行过滤和字段访问规则。 */
 export interface AuthorizationContext extends RequestContext {
   readonly [AUTHORIZATION_CONTEXT_BRAND]: true
   readonly resource: string

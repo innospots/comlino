@@ -1,7 +1,8 @@
 import type { AuthorizationContext } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import { TenantRepository } from '@comlino/core/database'
-import { WORKSPACE_CREATE, WORKSPACE_LIST } from '../domain/constants/workspace.constants.js'
+import { WORKSPACE_CREATE, WORKSPACE_LIST } from '../domain/constant/workspace.constants.js'
+import { WorkspaceMemberRepository } from './workspace-member.repository.js'
 import { WorkspaceEntity } from '../domain/entity/workspace.entity.js'
 
 /**
@@ -11,10 +12,12 @@ import { WorkspaceEntity } from '../domain/entity/workspace.entity.js'
  * authorizes `workspace:list`. Sharing one would let a read grant create.
  */
 export class WorkspaceRepository {
+  readonly members: WorkspaceMemberRepository
   private readonly read: TenantRepository<WorkspaceEntity>
   private readonly create: TenantRepository<WorkspaceEntity>
 
   constructor(db: DatabaseService) {
+    this.members = new WorkspaceMemberRepository(db)
     this.read = new TenantRepository<WorkspaceEntity>(db, {
       entity: WorkspaceEntity,
       resource: WORKSPACE_LIST,

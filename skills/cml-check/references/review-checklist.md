@@ -6,8 +6,7 @@ coverage checklist, not a substitute for reading the code.
 
 ## Code structure and naming
 
-- business code is feature-first; server layers are
-  `<feature>/{domain,repository,service,endpoint}`;
+- business code is feature-first; shared domain/services and realm endpoint adapters follow the code standard;
 - entity/model/request/VO/mapper/store/constants are separate files;
 - one endpoint file registers exactly one route and uses `ApiRegistry`;
 - services return domain models; endpoint maps model to VO;
@@ -43,7 +42,8 @@ coverage checklist, not a substitute for reading the code.
 
 ### Runtime
 
-- unique component ids, truthful `provides`, complete `inject`;
+- feature-local component factories with unique IDs, truthful `provides` and complete `inject`;
+- HTTP waits for its realm endpoint component to complete registration;
 - async `apply` awaited; cleanup functions return;
 - target filtering and contribution freeze;
 - duplicate providers/cycles fail startup;

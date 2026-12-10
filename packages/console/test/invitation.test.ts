@@ -1,9 +1,11 @@
+import { portalContributionSource, createPortalComponents } from '@comlino/portal'
+import { portalRealmEntities } from '@comlino/portal'
 import { describe, expect, it } from 'vitest'
 import type { ApplicationConfig } from '@comlino/core/config'
 import { ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpServer } from '@comlino/service'
-import { consoleContributionSource, consoleEntities, createConsoleComponents } from '@comlino/console'
+import { consoleEntities } from '@comlino/console'
 
 /**
  * Invitation lifecycle, end to end over HTTP.
@@ -49,31 +51,29 @@ async function setup(): Promise<HttpServer> {
     realm: 'portal',
     target: 'portal',
     config: config(),
-    sources: [consoleContributionSource('portal')],
+    sources: [portalContributionSource()],
     components: [
-      ...createConsoleComponents({ applicationId: 'invite-app', realm: 'portal' }),
+      ...createPortalComponents({ applicationId: 'invite-app', }),
       apiComponent(),
       httpComponent({
         listen: false,
         after: [
+          'portalEndpoints',
           'identity',
           'iam',
           'tenants',
-          'resources',
           'navigation',
           'dictionaries',
           'settings',
-          'organizations',
           'workspaces',
           'projects',
           'audit',
-          'files'
         ]
       })
     ],
     core: {
       security: { staticKey: { keyId: 'invite', version: 1, key: KEY }, authKeyRef: 'AUTH_KEY', env: { AUTH_KEY } },
-      database: { memory: true, createSchema: true, entities: consoleEntities('portal') }
+      database: { memory: true, createSchema: true, entities: consoleEntities('portal', portalRealmEntities) }
     }
   })
   await app.start()
@@ -140,6 +140,46 @@ describe('tenant invitations', () => {
     }
   })
 
+  it('does not restore workspace memberships when a removed tenant member rejoins', async () => {
+    const server = await setup()
+    try {
+      const owner = await tenant(server, 'workspace-inviter')
+      const memberToken = await user(server, 'workspace-rejoining')
+      const memberHeaders = { authorization: `Bearer ${memberToken}` }
+      const profile = await server.inject({ method: 'GET', url: '/api/auth/me', headers: memberHeaders })
+      const userId = profile.json().data.id as string
+      const acceptInvitation = async () => {
+        const invitation = await invite(server, owner, 'workspace-rejoining')
+        expect(invitation.status).toBe(201)
+        const accepted = await server.inject({
+          method: 'POST', url: '/api/invitations/accept', headers: memberHeaders,
+          payload: { token: invitation.token }
+        })
+        expect(accepted.statusCode).toBe(200)
+      }
+      await acceptInvitation()
+      const tenantHeaders = { authorization: `Bearer ${owner.token}`, 'x-comlino-tenant': owner.tenantId }
+      const workspace = await server.inject({
+        method: 'POST', url: '/api/workspaces', headers: tenantHeaders,
+        payload: { code: 'members', name: 'Members' }
+      })
+      expect(workspace.statusCode).toBe(201)
+      const workspaceId = workspace.json().data.id as string
+      const headers = { ...tenantHeaders, 'x-comlino-workspace': workspaceId }
+      const url = `/api/workspaces/${workspaceId}/members`
+      expect((await server.inject({ method: 'PUT', url: `${url}/${userId}`, headers })).statusCode).toBe(200)
+      expect((await server.inject({ method: 'GET', url, headers })).json().data).toHaveLength(1)
+      const removed = await server.inject({
+        method: 'DELETE', url: `/api/tenants/${owner.tenantId}/members/${userId}`, headers: tenantHeaders
+      })
+      expect(removed.statusCode).toBe(200)
+      await acceptInvitation()
+      expect((await server.inject({ method: 'GET', url, headers })).json().data).toEqual([])
+    } finally {
+      await server.close()
+    }
+  })
+
   it('gives the accepted member the baseline role, not an empty account', async () => {
     const server = await setup()
     try {
@@ -174,7 +214,6 @@ describe('tenant invitations', () => {
       const permissions = me.json().data.permissions as string[]
       expect(permissions.length).toBeGreaterThan(0)
       // Baseline access: read the shared context, work with own files.
-      expect(permissions).toContain('cm.file:list')
       expect(permissions).toContain('console.home:read')
       // But not tenant administration.
       expect(permissions).not.toContain('iam.role:create')

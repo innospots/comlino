@@ -76,11 +76,15 @@ describe('cli scaffolding', () => {
       scope: 'system'
     })
     const repository = await readFile(
-      join(cwd, 'modules', 'customer', 'src', 'audit_log', 'audit_log.repository.ts'),
+      join(cwd, 'modules', 'customer', 'src', 'audit-log', 'repository', 'audit-log.repository.ts'),
       'utf8'
     )
     expect(repository).toContain('BaseRepository')
-    expect(repository).toContain("idField: 'audit_logId'")
+    expect(repository).toContain("idField: 'auditLogId'")
+    expect(repository).toContain("resource: 'acme.customer.audit-log:list'")
+    const entity = await readFile(join(cwd, 'modules', 'customer', 'src', 'audit-log', 'domain', 'entity', 'audit-log.entity.ts'), 'utf8')
+    expect(entity).toContain('extends ApplicationScopedEntity')
+    expect(entity).toContain("tableName: 'customer_audit_log'")
   })
 
   it('generates a fullstack extension and validates it', async () => {

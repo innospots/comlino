@@ -1,3 +1,5 @@
+import { adminContributionSource, createAdminComponents } from '@comlino/admin'
+import { adminRealmEntities } from '@comlino/admin'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +8,7 @@ import { bootstrapAdmin } from '../src/bootstrap.js'
 import { ConfigService, type ApplicationConfig } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type ApiRegistry, type HttpServer } from '@comlino/service'
-import { consoleContributionSource, consoleEntities, createConsoleComponents } from '@comlino/console'
+import { consoleEntities, type IamService } from '@comlino/console'
 import { webComponent } from '@comlino/web'
 
 const KEY = Buffer.alloc(32, 7).toString('base64')
@@ -189,21 +191,26 @@ function config(root: string): ConfigService {
   return new ConfigService(value, process.cwd())
 }
 
-async function startRealm() {
+async function startRealm(scopePolicy?: { allows: () => boolean }) {
   const root = await resourceRoot()
   const app = new ComlinoApplication({
     applicationId: 'admin-realm-test',
     realm: 'admin',
     target: 'admin',
     config: config(root),
-    sources: [consoleContributionSource('admin')],
+    sources: [adminContributionSource()],
     components: [
-      ...createConsoleComponents({ applicationId: 'admin-realm-test', realm: 'admin', capabilities: { workspace: false, project: false } }),
+      ...createAdminComponents({
+        applicationId: 'admin-realm-test',
+        capabilities: { workspace: false, project: false },
+        ...(scopePolicy ? { scopePolicy } : {})
+      }),
       apiComponent(),
-      webComponent({ root }),
+      webComponent({ root, ...(scopePolicy ? { scopePolicy } : {}) }),
       httpComponent({
         listen: false,
-        after: ['web', 'identity', 'iam', 'tenants', 'resources', 'navigation', 'dictionaries', 'settings', 'audit', 'files'],
+        ...(scopePolicy ? { scopePolicy } : {}),
+        after: ['adminEndpoints','web', 'identity', 'iam', 'tenants', 'navigation', 'dictionaries', 'settings', 'audit'],
         authorizationService: 'iam',
         authService: 'identity',
         auditService: 'audit'
@@ -214,7 +221,7 @@ async function startRealm() {
       database: {
         memory: true,
         createSchema: true,
-        entities: consoleEntities('admin', { workspace: false, project: false })
+        entities: consoleEntities('admin', adminRealmEntities, { workspace: false, project: false })
       }
     }
   })
@@ -235,6 +242,22 @@ async function login(server: HttpServer, username: string, password: string): Pr
 }
 
 describe('admin realm authorization', () => {
+  it('applies custom scope restrictions to both page resources and APIs', async () => {
+    const { app, server } = await startRealm({ allows: () => false })
+    try {
+      const token = await login(server, 'admin', 'Admin12345')
+      const headers = { authorization: `Bearer ${token}` }
+      const sitemap = (await server.inject({ method: 'GET', url: '/api/sitemap', headers })).json()
+      expect(sitemap.pages.map((page: { id: string }) => page.id)).not.toContain('admin.roles')
+      expect((await server.inject({ method: 'GET', url: '/api/pages/admin.roles', headers })).statusCode).toBe(403)
+      expect((await server.inject({ method: 'GET', url: '/api/iam/roles', headers })).statusCode).toBe(403)
+      const profile = await server.inject({ method: 'GET', url: '/api/auth/me', headers })
+      expect(profile.statusCode).toBe(200)
+      expect(profile.json().data.permissions).toEqual([])
+    } finally {
+      await app.stop()
+    }
+  })
   it('sends anonymous callers to the login page and hides every private menu', async () => {
     const { app, server } = await startRealm()
     try {
@@ -361,6 +384,32 @@ describe('admin realm authorization', () => {
     }
   })
 
+  it('requires role read access to show or open the role grants page', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const iam = app.ctx.get('iam') as IamService
+      const role = (await iam.listRoles()).find(({ code }) => code === 'operator')!
+      await iam.setGrants(role.id, [{ resourceKey: 'admin.iam.role:list' }])
+      const token = await login(server, 'opt01', 'Opt12345')
+      const headers = { authorization: `Bearer ${token}` }
+      const get = (url: string) => server.inject({ method: 'GET', url, headers })
+      const grantsPage = '/api/pages/comlino.console.iam-grants'
+      const sitemap = (await get('/api/sitemap')).json()
+      expect(sitemap.pages).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'comlino.console.iam' })]))
+      expect(sitemap.pages).not.toContainEqual(expect.objectContaining({ id: 'comlino.console.iam-grants' }))
+      expect(JSON.stringify(sitemap.menus)).not.toContain('"console-iam-grants"')
+      expect((await get(grantsPage)).statusCode).toBe(403)
+      expect((await get('/api/iam/roles/options')).statusCode).toBe(403)
+
+      await iam.setGrants(role.id, [{ resourceKey: 'admin.iam.role:read' }])
+      expect((await get(grantsPage)).statusCode).toBe(200)
+      expect((await get('/api/iam/roles/options')).statusCode).toBe(200)
+      expect(JSON.stringify((await get('/api/sitemap')).json().menus)).toContain('"console-iam-grants"')
+    } finally {
+      await app.stop()
+    }
+  })
+
   it('denies a page the operator cannot open even if the menu is guessed', async () => {
     const { app, server } = await startRealm()
     try {
@@ -408,7 +457,7 @@ describe('admin realm authorization', () => {
         url: `/api/iam/roles/${roleId}/grants/keys`,
         headers: adminHeaders
       })
-      expect(keys.json().data).toEqual(['iam.role:list'])
+      expect(keys.json().data).toEqual(['admin.iam.role:list'])
 
       // Bind the operator (who already has iam.role:list via `operator`) to a
       // *second* role that only adds nothing: proves the binding path works and
@@ -485,6 +534,37 @@ describe('admin realm authorization', () => {
     }
   })
 
+  it('refuses to bind a role with permissions the actor cannot delegate', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const token = await login(server, 'admin', 'Admin12345')
+      const headers = { authorization: `Bearer ${token}` }
+      const createRole = async (code: string, resourceKeys: string[]) => {
+        const created = await server.inject({ method: 'POST', url: '/api/iam/roles', headers, payload: { code, name: code } })
+        expect(created.statusCode).toBe(201)
+        const id = created.json().data.id as string
+        const granted = await server.inject({
+          method: 'PUT', url: `/api/iam/roles/${id}/grants/keys`, headers, payload: { resourceKeys }
+        })
+        expect(granted.statusCode).toBe(200)
+        return id
+      }
+      const binder = await createRole('limited_binder', ['iam.binding:create'])
+      const privileged = await createRole('privileged_binding_target', ['operations.tenant:disable'])
+      const userId = await createAdminUser(app, 'limited-binder', 'Binder12345', binder)
+      const limitedToken = await login(server, 'limited-binder', 'Binder12345')
+      const denied = await server.inject({
+        method: 'POST',
+        url: '/api/iam/bindings',
+        headers: { authorization: `Bearer ${limitedToken}` },
+        payload: { roleId: privileged, subjectType: 'user', subjectId: userId, scope: { type: 'system' } }
+      })
+      expect(denied.statusCode).toBe(403)
+    } finally {
+      await app.stop()
+    }
+  })
+
   it('refuses to delegate a resource the actor does not hold', async () => {
     // Holding `iam.role:grant` only means "may edit grants". Granting a resource
     // the actor does not hold themselves would be privilege escalation, so the
@@ -534,7 +614,7 @@ describe('admin realm authorization', () => {
       const grants = (
         await server.inject({ method: 'GET', url: `/api/iam/roles/${roleId}/grants/keys`, headers: adminHeaders })
       ).json().data
-      expect(grants.sort()).toEqual(['iam.role:grant', 'iam.role:list', 'iam.role:read'])
+      expect(grants.sort()).toEqual(['admin.iam.role:grant', 'admin.iam.role:list', 'admin.iam.role:read'])
       void limitedUser
     } finally {
       await app.stop()
@@ -590,17 +670,17 @@ describe('admin bootstrap persistence', () => {  it('writes the role grants and 
       const adminGrants = (await iam.listGrants(byCode.get('sys_admin')!.id)).map((grant) => grant.resourceKey)
       expect(adminGrants).toEqual(
         expect.arrayContaining([
-          'iam.role:list',
-          'iam.role:create',
+          'admin.iam.role:list',
+          'admin.iam.role:create',
           'operations.tenant:list',
           'operations.tenant:disable',
-          'audit.operation:list'
+          'admin.audit.operation:list'
         ])
       )
       // The operator only gets exactly what the file lists.
       const operatorGrants = (await iam.listGrants(byCode.get('operator')!.id)).map((grant) => grant.resourceKey)
       expect(operatorGrants.sort()).toEqual(
-        ['iam.role:list', 'iam.role:read', 'operations.tenant:list'].sort()
+        ['admin.iam.role:list', 'admin.iam.role:read', 'operations.tenant:list'].sort()
       )
 
       // Users are bound to their roles at system scope, once.
@@ -679,7 +759,6 @@ describe('route access declarations', () => {
     'GET /api/fragments/:id',
     // Credential exchange.
     'POST /api/auth/login',
-    'POST /api/auth/register',
     // Idempotent logout: an expired session must still be able to clear its
     // cookies, and revoking an unknown token is a no-op.
     'POST /api/auth/logout',

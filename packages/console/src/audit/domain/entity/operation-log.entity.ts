@@ -3,11 +3,13 @@
  */
 
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
-import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
+import { ApplicationScopedEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 
 @Entity({ abstract: true })
 /** Shared operation-audit columns for Admin/Portal tables. */
-export abstract class OperationLogBase extends AdminEntity {
+export abstract class OperationLogBase extends ApplicationScopedEntity {
+  abstract operationLogId: string
+
   @Property({ type: 'string', length: 256 })
   eventId!: string
 

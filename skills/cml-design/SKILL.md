@@ -46,7 +46,7 @@ A design should state, as applicable:
 
 ## Required rules
 
-- Business code is feature-first; server layers are `<feature>/{domain,repository,service,endpoint}`.
+- Feature folders own their Cordis wiring. Shared packages own domain/services; each realm owns endpoints, request schemas and its resource catalog.
 - One endpoint file registers one route; model/VO/request/constants are separate files.
 - Tenant remains the isolation boundary; no parallel grant-group layer.
 - `authenticated` means login only. Resource/permission requires `resource` access.

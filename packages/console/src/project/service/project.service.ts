@@ -4,12 +4,12 @@
  * The parent workspace is validated inside the repository so the check carries
  * the same tenant/workspace boundary as the write itself.
  */
+import { CODE_PATTERN } from '../domain/constant/project.constants.js'
 import { CommonCodes, NotFoundError, ValidationError, type AuthorizationContext } from '@comlino/base'
 import { toProjectModel } from '../domain/mapper/project.mapper.js'
 import type { ProjectModel } from '../domain/model/project.model.js'
 import type { ProjectRepository } from '../repository/project.repository.js'
 
-const CODE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}$/
 
 /** Tenant- and workspace-scoped project operations. */
 export class ProjectService {

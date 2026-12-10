@@ -1,3 +1,4 @@
+import { portalRealmEntities } from '@comlino/portal'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -14,7 +15,7 @@ beforeAll(async () => {
       connection: { filename: ':memory:' },
       options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
     },
-    entities: consoleEntities('portal', { tenantProfile: true }) as never,
+    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as never,
     memory: true
   })
 })
@@ -37,8 +38,9 @@ describe('database schema artifacts', () => {
     expect(names).toContain('adm_user')
     expect(names).toContain('ptl_user')
     expect(names).toContain('ptl_tenant')
+    expect(names).toContain('ptl_workspace_member')
     expect(names).toContain('cm_extension_migration')
-    expect(names).toHaveLength(35)
+    expect(names).toHaveLength(27)
   })
 
   it('executes the SQLite seed DML idempotently', async () => {
@@ -47,22 +49,23 @@ describe('database schema artifacts', () => {
     for (const statement of splitSqlStatements(dml)) await connection.execute(statement)
     for (const statement of splitSqlStatements(dml)) await connection.execute(statement)
     const dictionaries = (await connection.execute(
-      "select count(*) as count from cm_dictionary where application_id = 'example-saas'"
-    )) as Array<{ count: number }>
+      "select items from cm_dictionary where application_id = 'example-saas'"
+    )) as Array<{ items: string }>
     const settings = (await connection.execute(
       "select count(*) as count from cm_setting where application_id = 'example-saas'"
     )) as Array<{ count: number }>
-    expect(Number(dictionaries[0]?.count)).toBe(2)
-    expect(Number(settings[0]?.count)).toBe(3)
+    expect(dictionaries).toHaveLength(2)
+    for (const dictionary of dictionaries) expect(JSON.parse(dictionary.items)).toHaveLength(3)
+    expect(Number(settings[0]?.count)).toBe(2)
   })
 
   it('keeps MySQL/PostgreSQL DDL table and index catalogs in sync', async () => {
     for (const dialect of ['mysql', 'postgresql']) {
       const ddl = await readFile(join(schemaRoot, dialect, 'ddl', '001_console_schema.sql'), 'utf8')
       const tables = [...ddl.matchAll(/^create table [`"]([^`"]+)[`"]/gm)].map((match) => match[1]!)
-      expect(tables).toHaveLength(34)
+      expect(tables).toHaveLength(26)
       const indexes = [...ddl.matchAll(/^create (?:unique )?index [`"]([^`"]+)[`"]/gm)].map((match) => match[1]!)
-      expect(indexes).toHaveLength(80)
+      expect(indexes).toHaveLength(65)
       expect(indexes).toContain('adm_credential_application_id_type_identifier_unique')
       expect(indexes).toContain('ptl_credential_application_id_type_identifier_unique')
       expect(indexes).toContain('cm_setting_application_id_realm_scope_key_key_unique')

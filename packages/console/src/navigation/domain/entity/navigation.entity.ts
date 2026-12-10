@@ -4,12 +4,14 @@
  * Realm-specific menu projection with editable overrides; menus never grant access.
  */
 
-import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
-import { AdminEntity, FIELD_LENGTH } from '@comlino/core/database'
+import { Entity, Index, Property } from '@mikro-orm/decorators/legacy'
+import { ApplicationScopedEntity } from '@comlino/core/database'
 
 @Entity({ abstract: true })
 /** Shared navigation columns for realm-specific tables. */
-export abstract class NavigationBase extends AdminEntity {
+export abstract class NavigationBase extends ApplicationScopedEntity {
+  abstract navigationId: string
+
   @Property({ type: 'string', length: 32, nullable: true })
   parentId?: string
 

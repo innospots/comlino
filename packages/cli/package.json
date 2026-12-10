@@ -20,6 +20,8 @@
     "bin"
   ],
   "dependencies": {
+    "@comlino/admin": "workspace:*",
+    "@comlino/portal": "workspace:*",
     "@comlino/console": "workspace:*",
     "@comlino/core": "workspace:*",
     "@comlino/extensions": "workspace:*",

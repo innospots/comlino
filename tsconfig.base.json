@@ -93,6 +93,9 @@
       "@comlino/portal": [
         "packages/portal/src/index.ts"
       ],
+      "@comlino/portal/persistence": [
+        "packages/portal/src/persistence.ts"
+      ],
       "@comlino/web": [
         "packages/web/src/index.ts"
       ],

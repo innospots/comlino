@@ -35,6 +35,9 @@ export class DictionaryEntity extends BaseEntity {
   @Property({ type: 'string', length: 16 })
   status: 'ACTIVE' | 'DISABLED' = 'ACTIVE'
 
+  @Property({ type: 'text' })
+  items = '[]'
+
   @Property({ type: 'boolean' })
   system = true
 }

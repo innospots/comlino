@@ -14,14 +14,16 @@ buckets.
 packages/<package>/src/
 ├── <feature>/
 │   ├── domain/
-│   │   ├── constants/       # resource codes, API paths, fixed domain values
+│   │   ├── constant/        # resource codes, API paths, fixed domain values
 │   │   ├── entity/          # ORM entities (core/data package only)
 │   │   ├── model/           # realm-neutral domain models
-│   │   ├── request/         # domain input and HTTP request schemas
+│   │   ├── types/           # domain types and enums
+│   │   ├── request/         # HTTP request schemas in the owning realm
 │   │   ├── vo/              # transport views (realm package only)
 │   │   ├── mapper/          # entity -> model conversions
 │   │   ├── status/          # defineCodes namespace for business errors
 │   │   └── store/           # optional persistence port
+│   ├── component.ts         # feature Cordis wiring, when the feature provides a service
 │   ├── repository/          # scoped persistence adapters
 │   ├── service/             # aggregate domain rules
 │   ├── handler/             # optional write use cases (one operation per file)
@@ -42,24 +44,18 @@ packages/<package>/src/
     └── <feature>/*.page.yaml
 ```
 
-Fixed server layers are:
+Choose layers by ownership:
 
-```text
-<feature>/{domain,repository,service,endpoint}
-```
-
-Rules:
-
-- `<feature>` is singular, lower-case and kebab-case when multi-word: `contact`,
-  `preference`, `workspace-note`.
-- Core packages own `domain`, `repository`, `service`; they never contain `endpoint`,
-  `client` or `pages`.
-- Portal/admin packages own realm-specific `endpoint`, `client`, `pages` and `mapper`.
-- Portal and admin packages must not import each other.
-- A fullstack extension may own all layers for one feature, but still uses the same
-  feature-first layout.
-- `apps/<realm>` is a runtime shell only: process assembly, config, login/home/layout,
-  menus and Pactor host. No business feature code.
+- Shared Core and Console features own domain, persistence and services. Add a repository
+  when it owns a query/scope contract; avoid wrappers around simple ORM calls.
+- Admin and Portal each own HTTP endpoints, request schemas and resource catalogs.
+  Core/Console services can serve both realms through independent endpoint adapters.
+- Realm adapters and bootstraps do not depend on the other realm. Admin operations may
+  import the explicit `@comlino/portal/persistence` entity exports for application-scoped,
+  read-only queries, through audited system routes.
+- `<feature>` is singular, lower-case and kebab-case when multi-word.
+- Fullstack extensions use the same feature-first layout. App shells compose presets,
+  config, deployment, menus and the Pactor host.
 
 ### Sub-feature and use-case decomposition
 
@@ -164,7 +160,7 @@ Rules:
 ### Entity
 
 - Location: `<feature>/domain/entity/<feature>.entity.ts`.
-- Extend the narrowest base: `BaseEntity`, `AuditableEntity`, `TenantEntity`,
+- Extend the narrowest base: `BaseEntity`, `AuditableEntity`, `ApplicationScopedEntity`, `TenantEntity`,
   `WorkspaceEntity`, `ProjectEntity`, plus opt-in soft-delete/version bases.
 - Declare a business-named primary key (`contactId`, `noteId`) and override
   `static idPrefix()` with a unique 3-character prefix.
@@ -265,18 +261,23 @@ Rules:
 ### Constants
 
 - Resource codes, route paths, default page sizes and fixed enum-like values belong in
-  `<feature>/domain/constants/` or `<feature>/constants.ts`.
+  `<feature>/domain/constant/`.
 - Resource and path constants are contract values; do not duplicate literals in endpoints,
   pages, resources and bootstrap files.
-- Keep admin-only constants in a separate `*.admin.constants.ts` when the realm differs.
+- Each realm declares its own resource identifiers and scope. Admin built-ins use `admin.*`; existing `operations.*` codes are Admin-only. Portal built-ins use their Portal catalog codes.
 
-### Components and contributions
+### Component
 
-- Extension components only wire services and register feature endpoints; declare truthful
-  `inject`/`provide`.
-- `contributions` are declarative and side-effect free: entities, migrations, resources,
-  messages and frontend modules.
-- No business behavior in `apps` and no database calls in realm endpoint components.
+- Define a Cordis service or lifecycle concern in its feature's `component.ts`. Keep
+  the component ID, `provides`, `inject`, startup and disposal together.
+- Root factories return or compose feature components and apply capability selection.
+  Keep service construction out of the root factory and domain rules out of `apply`.
+- Put independent I/O, protocol serialization and route definition in their owning
+  modules. Extract by responsibility when a file owns several unrelated concerns.
+- For an HTTP realm, register endpoints through its own component and declare that
+  component as a dependency of the listener. The listener prepares and freezes the
+  API registry after registration completes.
+- Preserve stable component IDs and public imports when moving implementations.
 
 ### Client
 
@@ -312,7 +313,7 @@ Rules:
 ## 6. Review checklist
 
 - [ ] Feature-first directories; no global `endpoints/`, `components/` or `pages/` bucket.
-- [ ] Fixed server layers are `<feature>/{domain,repository,service,endpoint}`.
+- [ ] Shared services and realm endpoints follow the layer ownership above.
 - [ ] One primary export per file; related constants are grouped by feature, not mixed
       with classes/interfaces; `index.ts` only re-exports.
 - [ ] Entity/model/request/VO/mapper/repository/service/endpoint responsibilities are

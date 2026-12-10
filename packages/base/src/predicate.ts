@@ -2,8 +2,10 @@ import { CommonCodes } from './status.js'
 import { ValidationError } from './exception.js'
 import type { Predicate } from './context.js'
 
+/** 结构化谓词允许的标量值。 */
 export type PredicateValue = string | number | boolean
 
+/** 谓词的字段白名单和复杂度限制。 */
 export interface PredicateOptions {
   /** Maximum nesting depth; protects against adversarial policy trees. */
   maxDepth?: number

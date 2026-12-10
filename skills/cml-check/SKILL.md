@@ -72,7 +72,7 @@ For live DB changes:
 COMLINO_TEST_MYSQL_URL=... COMLINO_TEST_POSTGRES_URL=... pnpm test
 ```
 
-Record exactly what was run and what was skipped. A green happy-path suite is not a
+For realm, HTTP or UI changes, also apply [browser acceptance](references/testing.md#browser-acceptance-for-realm-and-permission-changes). Record exactly what was run and what was skipped. A green happy-path suite is not a
 completeness proof.
 
 ### 3. Inspect code and tests

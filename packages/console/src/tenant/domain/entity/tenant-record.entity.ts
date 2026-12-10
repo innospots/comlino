@@ -3,15 +3,15 @@
  */
 
 import { Entity, Index, Property, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
-import { AdminEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
+import { ApplicationScopedEntity, BaseEntity, FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
-import type { TenantType } from './tenant-type.types.js'
-import type { TenantStatus } from './tenant-status.types.js'
+import type { TenantType } from '../types/tenant-type.types.js'
+import type { TenantStatus } from '../types/tenant-status.types.js'
 
 @Entity({ tableName: 'ptl_tenant' })
 @Unique({ properties: ['applicationId', 'code'] })
 /** Tenant metadata and owner membership pointer. */
-export class TenantRecord extends AdminEntity {
+export class TenantRecord extends ApplicationScopedEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   tenantId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
 

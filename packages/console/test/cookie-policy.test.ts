@@ -1,9 +1,11 @@
+import { portalContributionSource, createPortalComponents } from '@comlino/portal'
+import { portalRealmEntities } from '@comlino/portal'
 import { describe, expect, it } from 'vitest'
 import type { ApplicationConfig } from '@comlino/core/config'
 import { ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpServer } from '@comlino/service'
-import { consoleContributionSource, consoleEntities, createConsoleComponents } from '@comlino/console'
+import { consoleEntities } from '@comlino/console'
 import { serializeCookie } from '@comlino/service/context'
 
 /**
@@ -47,31 +49,29 @@ async function setup(cookie: { secure: boolean; httpOnly: true; sameSite: 'lax' 
     realm: 'portal',
     target: 'portal',
     config: config(cookie),
-    sources: [consoleContributionSource('portal')],
+    sources: [portalContributionSource()],
     components: [
-      ...createConsoleComponents({ applicationId: 'cookie-app', realm: 'portal' }),
+      ...createPortalComponents({ applicationId: 'cookie-app', }),
       apiComponent(),
       httpComponent({
         listen: false,
         after: [
+          'portalEndpoints',
           'identity',
           'iam',
           'tenants',
-          'resources',
           'navigation',
           'dictionaries',
           'settings',
-          'organizations',
           'workspaces',
           'projects',
           'audit',
-          'files'
         ]
       })
     ],
     core: {
       security: { staticKey: { keyId: 'cookie', version: 1, key: KEY }, authKeyRef: 'AUTH_KEY', env: { AUTH_KEY } },
-      database: { memory: true, createSchema: true, entities: consoleEntities('portal') }
+      database: { memory: true, createSchema: true, entities: consoleEntities('portal', portalRealmEntities) }
     }
   })
   await app.start()

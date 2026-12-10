@@ -9,17 +9,17 @@ export type Scope =
   | { type: 'system' }
   | { type: 'platform' }
   | { type: 'tenant'; tenantId: string }
-  | { type: 'organization'; tenantId: string; organizationId: string }
   | { type: 'workspace'; tenantId: string; workspaceId: string }
   | { type: 'project'; tenantId: string; workspaceId: string; projectId: string }
 
+/** 可由请求选择的作用域类别。 */
 export type ScopeType = Scope['type']
 
+/** 用于运行时校验的作用域类别列表。 */
 export const SCOPE_TYPES: ReadonlyArray<ScopeType> = [
   'system',
   'platform',
   'tenant',
-  'organization',
   'workspace',
   'project'
 ]
@@ -34,8 +34,6 @@ export function scopeKey(scope: Scope): string {
       return 'platform'
     case 'tenant':
       return `tenant:${scope.tenantId}`
-    case 'organization':
-      return `organization:${scope.tenantId}:${scope.organizationId}`
     case 'workspace':
       return `workspace:${scope.tenantId}:${scope.workspaceId}`
     case 'project':
@@ -69,9 +67,6 @@ export function parseScopeKey(value: string): Scope {
     case 'tenant':
       expect(1)
       return parseScope({ type: 'tenant', tenantId: ids[0] })
-    case 'organization':
-      expect(2)
-      return parseScope({ type: 'organization', tenantId: ids[0], organizationId: ids[1] })
     case 'workspace':
       expect(2)
       return parseScope({ type: 'workspace', tenantId: ids[0], workspaceId: ids[1] })
@@ -83,14 +78,17 @@ export function parseScopeKey(value: string): Scope {
   }
 }
 
+/** 返回作用域携带的租户 ID；系统和平台范围返回 undefined。 */
 export function tenantIdOf(scope: Scope): string | undefined {
   return 'tenantId' in scope ? scope.tenantId : undefined
 }
 
+/** 返回工作空间或项目范围携带的工作空间 ID。 */
 export function workspaceIdOf(scope: Scope): string | undefined {
   return scope.type === 'workspace' || scope.type === 'project' ? scope.workspaceId : undefined
 }
 
+/** 返回项目范围携带的项目 ID。 */
 export function projectIdOf(scope: Scope): string | undefined {
   return scope.type === 'project' ? scope.projectId : undefined
 }
@@ -119,8 +117,6 @@ export function parseScope(input: unknown): Scope {
       return { type: 'platform' }
     case 'tenant':
       return { type: 'tenant', tenantId: requireId('tenantId') }
-    case 'organization':
-      return { type: 'organization', tenantId: requireId('tenantId'), organizationId: requireId('organizationId') }
     case 'workspace':
       return { type: 'workspace', tenantId: requireId('tenantId'), workspaceId: requireId('workspaceId') }
     case 'project':
@@ -148,15 +144,13 @@ export function scopeContains(parent: Scope, child: Scope): boolean {
   switch (parent.type) {
     case 'tenant':
       return true
-    case 'organization':
-      return child.type === 'organization' && child.organizationId === parent.organizationId
     case 'workspace':
       return (
         (child.type === 'workspace' && child.workspaceId === parent.workspaceId) ||
         (child.type === 'project' && child.workspaceId === parent.workspaceId)
       )
     case 'project':
-      return child.type === 'project' && child.projectId === parent.projectId
+      return child.type === 'project' && child.workspaceId === parent.workspaceId && child.projectId === parent.projectId
   }
 }
 
@@ -168,8 +162,6 @@ export function scopeDepth(scope: Scope): number {
     case 'platform':
       return 1
     case 'tenant':
-      return 2
-    case 'organization':
       return 2
     case 'workspace':
       return 3

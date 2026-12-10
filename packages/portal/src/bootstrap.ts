@@ -1,3 +1,4 @@
+import { PortalUserEntity } from './entities.js'
 /**
  * Optional Portal bootstrap pipeline.
  *
@@ -13,7 +14,6 @@ import type { DatabaseService } from '@comlino/core/database'
 import {
   IdentityService,
   IamService,
-  PortalUserEntity,
   TenantService,
   type BindingInput,
   type GrantInput,

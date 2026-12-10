@@ -7,7 +7,7 @@
 import type { Context } from 'cordis'
 import type { ConfigService } from '../config/index.js'
 import type { ContributionSnapshot } from '../runtime/contributions.js'
-import type { ComlinoComponentDefinition } from '../runtime/core-components.js'
+import type { ComlinoComponentDefinition } from '../runtime/component-definition.js'
 import { createOrm, type EntityClassLike, type Orm } from './driver.js'
 import { DatabaseService } from './service.js'
 

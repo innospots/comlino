@@ -109,3 +109,13 @@ If the URLs are absent, explicitly report `database-dialects` as skipped/unverif
 - Do not weaken an existing assertion to make a change pass.
 - Do not claim a live-database or browser flow was verified without evidence.
 - Update the implementation matrix and test counts when the suite changes.
+
+## Browser acceptance for realm and permission changes
+
+Use the browser skill selected for the task. Start Admin and Portal against isolated
+test data. With browser sessions, check login, visible navigation, page loading and
+at least one real data action per changed feature. Test both a permitted actor and a
+limited actor against the backing API rather than inferring authorization from a
+hidden menu. Check anonymous, cross-realm and cross-tenant requests, plus cookie CSRF
+on a write. Record which pages, actors and status codes were exercised and any
+database dialects that were skipped.

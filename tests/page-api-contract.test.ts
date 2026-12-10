@@ -1,3 +1,5 @@
+import { adminContributionSource, createAdminComponents } from '@comlino/admin'
+import { adminRealmEntities } from '@comlino/admin'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -7,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { ConfigService, type ApplicationConfig } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpServer } from '@comlino/service'
-import { consoleContributionSource, consoleEntities, createConsoleComponents } from '@comlino/console'
+import { consoleEntities } from '@comlino/console'
 import { webComponent } from '@comlino/web'
 
 /**
@@ -146,18 +148,17 @@ async function startRealm() {
     realm: 'admin',
     target: 'admin',
     config: config(root),
-    sources: [consoleContributionSource('admin')],
+    sources: [adminContributionSource()],
     components: [
-      ...createConsoleComponents({
+      ...createAdminComponents({
         applicationId: 'page-api',
-        realm: 'admin',
-        capabilities: { organization: false, workspace: false, project: false }
+        capabilities: { workspace: false, project: false }
       }),
       apiComponent(),
       webComponent({ root }),
       httpComponent({
         listen: false,
-        after: ['web', 'identity', 'iam', 'tenants', 'resources', 'navigation', 'dictionaries', 'settings', 'audit', 'files'],
+        after: ['adminEndpoints','web', 'identity', 'iam', 'tenants', 'navigation', 'dictionaries', 'settings', 'audit'],
         authorizationService: 'iam',
         authService: 'identity',
         auditService: 'audit'
@@ -168,7 +169,7 @@ async function startRealm() {
       database: {
         memory: true,
         createSchema: true,
-        entities: consoleEntities('admin', { organization: false, workspace: false, project: false })
+        entities: consoleEntities('admin', adminRealmEntities, { workspace: false, project: false })
       }
     }
   })
