@@ -49,7 +49,7 @@ export interface ResourceDefinition {
 /** Locale-keyed label used by the resource catalog. */
 export type ResourceText = Readonly<Record<string, string>>
 
-/** One resource entry in a plugin resource declaration. */
+/** One resource entry in a resource catalog declaration. */
 export interface ResourceCatalogEntry {
   /** Existing `<extension>.<entity>:<action>` resource code. */
   code: string
@@ -80,12 +80,12 @@ export interface ResourceCatalogDomain {
   modules: ReadonlyArray<ResourceCatalogModule>
 }
 
-/** Plugin-owned resource catalog declaration (`plugin-declaration.yaml`). */
+/** Resource catalog declaration (`resource-catalog.yaml`). */
 export interface ResourceCatalogDeclaration {
   apiVersion: 'comlino.resources/v1'
   kind: 'ResourceCatalog'
   metadata: {
-    pluginId: string
+    catalogId: string
     version: string
     displayName?: ResourceText
     description?: ResourceText
@@ -345,15 +345,15 @@ export class ContributionRegistry {
     if (declaration.apiVersion !== 'comlino.resources/v1' || declaration.kind !== 'ResourceCatalog') {
       throw new Error('Resource catalog requires apiVersion comlino.resources/v1 and kind ResourceCatalog')
     }
-    if (!declaration.metadata.pluginId || !declaration.metadata.version) {
-      throw new Error('Resource catalog requires metadata.pluginId and metadata.version')
+    if (!declaration.metadata.catalogId || !declaration.metadata.version) {
+      throw new Error('Resource catalog requires metadata.catalogId and metadata.version')
     }
     const conflict = this.resourceCatalogList.find(
       (entry) =>
-        entry.value.metadata.pluginId === declaration.metadata.pluginId &&
+        entry.value.metadata.catalogId === declaration.metadata.catalogId &&
         this.targetsOverlap(entry.targets, targets)
     )
-    if (conflict) throw new Error(`Duplicate resource catalog ${declaration.metadata.pluginId}`)
+    if (conflict) throw new Error(`Duplicate resource catalog ${declaration.metadata.catalogId}`)
     this.resourceCatalogList.push({ value: declaration, owner, targets })
   }
 
@@ -475,11 +475,11 @@ export class ContributionRegistry {
         for (const module of domain.modules) {
           for (const entry of module.resources) {
             if (seen.has(entry.code)) {
-              throw new Error(`Duplicate resource catalog entry ${entry.code} in ${catalog.metadata.pluginId}`)
+              throw new Error(`Duplicate resource catalog entry ${entry.code} in ${catalog.metadata.catalogId}`)
             }
             seen.add(entry.code)
             if (!declared.has(entry.code)) {
-              throw new Error(`Resource catalog ${catalog.metadata.pluginId} references unknown resource ${entry.code}`)
+              throw new Error(`Resource catalog ${catalog.metadata.catalogId} references unknown resource ${entry.code}`)
             }
           }
         }

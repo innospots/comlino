@@ -80,18 +80,18 @@ describe('admin-portal composition', () => {
     }
   })
 
-  it('keeps plugin resource declarations aligned with package resources', () => {
+  it('keeps resource catalog declarations aligned with package resources', () => {
     for (const name of ['profile-portal', 'profile-admin']) {
       const extension = readYaml<{ id: string }>(`packages/${name}/extension.yaml`)
       const declaration = readYaml<{
         apiVersion: string
         kind: string
-        metadata: { pluginId: string }
+        metadata: { catalogId: string }
         domains: Array<{ modules: Array<{ resources: Array<{ code: string }> }> }>
-      }>(`packages/${name}/plugin-declaration.yaml`)
+      }>(`packages/${name}/resource-catalog.yaml`)
       expect(declaration.apiVersion).toBe('comlino.resources/v1')
       expect(declaration.kind).toBe('ResourceCatalog')
-      expect(declaration.metadata.pluginId).toBe(extension.id)
+      expect(declaration.metadata.catalogId).toBe(extension.id)
       const codes = declaration.domains.flatMap((domain) =>
         domain.modules.flatMap((module) => module.resources.map((resource) => resource.code))
       )

@@ -1,4 +1,5 @@
 import type { ResourceDefinition } from '@comlino/core/runtime'
+import { createResourceCatalogDeclaration } from '@comlino/console'
 
 export const ADMIN_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'>> = [
   { code: 'admin.console.home:read', labelKey: 'console.resource.home.read', scope: 'system' },
@@ -43,3 +44,15 @@ export const ADMIN_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'>>
 export const ADMIN_RESOURCE_ALIASES = new Map(
   ADMIN_RESOURCES.filter(({ code }) => code.startsWith('admin.')).map(({ code }) => [code.slice('admin.'.length), code])
 )
+
+/** Frozen catalog metadata for the built-in Admin resource set. */
+export const ADMIN_RESOURCE_CATALOG = createResourceCatalogDeclaration({
+  catalogId: 'comlino.admin',
+  version: '0.1.0',
+  displayName: { 'zh-CN': 'Admin 平台', 'en-US': 'Admin Platform' },
+  description: {
+    'zh-CN': 'Admin realm 内置平台管理资源',
+    'en-US': 'Built-in Admin realm management resources'
+  },
+  resources: ADMIN_RESOURCES
+})

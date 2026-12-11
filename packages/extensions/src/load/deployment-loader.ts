@@ -188,15 +188,15 @@ export async function loadDeployment(options: {
   }
 }
 
-/** Load an optional `plugin-declaration.yaml` from the artifact root and expose it as a contribution. */
+/** Load an optional `resource-catalog.yaml` from the artifact root and expose it as a contribution. */
 async function loadResourceDeclaration(
   artifact: InstalledArtifact,
   target: Realm
 ): Promise<ContributionSource | undefined> {
   const path = [
-    join(artifact.path, 'plugin-declaration.yaml'),
-    join(artifact.path, 'resources', 'plugin-declaration.yaml'),
-    join(artifact.path, 'META-INF', 'innos-resources', 'plugin-declaration.yaml')
+    join(artifact.path, 'resource-catalog.yaml'),
+    join(artifact.path, 'resources', 'resource-catalog.yaml'),
+    join(artifact.path, 'META-INF', 'innos-resources', 'resource-catalog.yaml')
   ].find((candidate) => existsSync(candidate))
   if (path === undefined) return undefined
   const value = parseYaml(await readFile(path, 'utf8')) as unknown
@@ -204,7 +204,7 @@ async function loadResourceDeclaration(
     const details = (validateResourceDeclaration.errors ?? [])
       .map((error) => `${error.instancePath ?? '/'} ${error.message ?? 'invalid'}`)
       .join('; ')
-    throw new Error(`Invalid plugin-declaration.yaml for ${artifact.id}: ${details}`)
+    throw new Error(`Invalid resource-catalog.yaml for ${artifact.id}: ${details}`)
   }
   const declaration = value as ResourceCatalogDeclaration
   return {

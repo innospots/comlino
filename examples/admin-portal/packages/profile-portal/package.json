@@ -9,7 +9,7 @@
     "extension.yaml",
     "README.md",
     "CHANGELOG.md",
-    "plugin-declaration.yaml"
+    "resource-catalog.yaml"
   ],
   "exports": {
     "./manifest": "./dist-module/manifest.json",

@@ -12,10 +12,10 @@ import { registerNavigationEndpoints } from './navigation/endpoint/register-navi
 import { registerSettingsEndpoints } from './settings/endpoint/register-settings-endpoints.js'
 import { registerTenantEndpoints } from './tenant/endpoint/register-tenant-endpoints.js'
 import { registerTenantProfileEndpoints } from './tenant/endpoint/register-tenant-profile-endpoints.js'
-import { ADMIN_RESOURCE_ALIASES, ADMIN_RESOURCES } from './resources.js'
+import { ADMIN_RESOURCE_ALIASES, ADMIN_RESOURCES, ADMIN_RESOURCE_CATALOG } from './resources.js'
 
 export function adminContributionSource(capabilities?: ConsoleCapabilities) {
-  return consoleContributionSource('admin', ADMIN_RESOURCES, adminCapabilities(capabilities))
+  return consoleContributionSource('admin', ADMIN_RESOURCES, adminCapabilities(capabilities), ADMIN_RESOURCE_CATALOG)
 }
 
 /** Workspace and project operations belong to the tenant-facing Portal realm. */

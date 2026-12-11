@@ -7,10 +7,11 @@
  */
 import type { Context } from 'cordis'
 import type { Realm } from '@comlino/base'
-import type { ContributionSource, ResourceDefinition } from '@comlino/core/runtime'
+import type { ContributionSource, ResourceCatalogDeclaration, ResourceDefinition } from '@comlino/core/runtime'
 import type { ConsoleRealmEntities } from './component.js'
 export { createOwnerInitializer } from './tenant/service/tenant.initializer.js'
 import { resolveConsoleCapabilities, type ConsoleCapabilities } from './capabilities.js'
+import { filterResourceCatalog } from './iam/resource-catalog.js'
 import { ConsoleCodes, CONSOLE_DICTIONARIES, CONSOLE_MESSAGES, CONSOLE_NAVIGATION, CONSOLE_SETTINGS } from './contracts.js'
 import { DictionaryEntity } from './dictionary/domain/entity/index.js'
 import { ProjectEntity } from './project/domain/entity/project.entity.js'
@@ -19,7 +20,12 @@ import { InvitationEntity, MembershipEntity, TenantProfileEntity, TenantRecord }
 import { WORKSPACE_ENTITIES } from './workspace/domain/constant/workspace-entities.constants.js'
 
 /** Start-phase contributions for the shared Console preset. */
-export function consoleContributionSource(realm: Realm, resources: ReadonlyArray<Omit<ResourceDefinition, 'targets'>>, capabilities?: ConsoleCapabilities): ContributionSource {
+export function consoleContributionSource(
+  realm: Realm,
+  resources: ReadonlyArray<Omit<ResourceDefinition, 'targets'>>,
+  capabilities?: ConsoleCapabilities,
+  resourceCatalog?: ResourceCatalogDeclaration
+): ContributionSource {
   const caps = resolveConsoleCapabilities(capabilities)
   const target = realm === 'standalone' ? 'portal' : realm
   return {
@@ -30,12 +36,15 @@ export function consoleContributionSource(realm: Realm, resources: ReadonlyArray
     contribute(registrar) {
       registrar.statusCodes(Object.values(ConsoleCodes))
       registrar.messages('console', CONSOLE_MESSAGES)
-      registrar.resources(
-        resources.filter((resource) => capabilityResource(resource.code.replace(/^admin\./, ''), caps)).map((resource) => ({
-          ...resource,
-          targets: [target]
-        }))
-      )
+      const contributed = resources
+        .filter((resource) => capabilityResource(resource.code.replace(/^admin\./, ''), caps))
+        .map((resource) => ({ ...resource, targets: [target] as Realm[] }))
+      if (resourceCatalog !== undefined) {
+        registrar.resourceCatalog(
+          filterResourceCatalog(resourceCatalog, new Set(contributed.map((resource) => resource.code)))
+        )
+      }
+      registrar.resources(contributed)
       registrar.settings(CONSOLE_SETTINGS)
       registrar.dictionaries(CONSOLE_DICTIONARIES)
       registrar.navigation(CONSOLE_NAVIGATION.filter((nav) => (!nav.targets || nav.targets.includes(target)) && capabilityResource(nav.code, caps)))

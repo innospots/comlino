@@ -174,20 +174,17 @@ function declaredNodes(
   declarations: ReadonlyArray<ResourceCatalogDeclaration>,
   locale: string
 ): ResourceCatalogNode[] {
-  return declarations.map((declaration) => ({
-    resourceKey: `plugin:${declaration.metadata.pluginId}`,
-    resourceType: 'MODULE' as const,
-    displayName: pickText(declaration.metadata.displayName, locale, declaration.metadata.pluginId),
-    children: declaration.domains.map((domain) => ({
-      resourceKey: `domain:${declaration.metadata.pluginId}:${domain.key}`,
+  return declarations.flatMap((declaration) =>
+    declaration.domains.map((domain) => ({
+      resourceKey: `domain:${declaration.metadata.catalogId}:${domain.key}`,
       resourceType: 'MODULE' as const,
       displayName: pickText(domain.displayName, locale, domain.key),
       grants: { viewGroups: [], operationGroups: [] },
       children: domain.modules.map((module) => {
         const view = module.resources.filter((entry: ResourceCatalogEntry) => entry.group === 'view')
-        const operation = module.resources.filter((entry) => entry.group !== 'view')
+        const operation = module.resources.filter((entry: ResourceCatalogEntry) => entry.group !== 'view')
         return {
-          resourceKey: `module:${declaration.metadata.pluginId}:${domain.key}:${module.key}`,
+          resourceKey: `module:${declaration.metadata.catalogId}:${domain.key}:${module.key}`,
           resourceType: 'MODULE' as const,
           displayName: pickText(module.displayName, locale, module.key),
           grants: {
@@ -216,14 +213,13 @@ function declaredNodes(
           }
         }
       })
-    })),
-    grants: { viewGroups: [], operationGroups: [] }
-  }))
+    }))
+  )
 }
 
 /**
  * Build the permission catalog shown by Pactor's CatalogTree and
- * PermissionGrantPanel. Explicit plugin declarations win; the flat resource
+ * PermissionGrantPanel. Explicit catalog declarations win; the flat resource
  * list is grouped and localized as a compatibility fallback.
  */
 export function buildResourceCatalog(options: {
@@ -244,4 +240,93 @@ export function buildResourceCatalog(options: {
   )
   const remaining = options.resources.filter((resource) => !declaredCodes.has(resource.code))
   return [...declaredNodes(options.declarations, locale), ...legacyNodes(remaining, locale)]
+}
+
+/**
+ * Build an explicit catalog declaration for a framework module's resource set.
+ * Built-in Admin/Portal resources use this so their names and domains are part
+ * of the frozen contribution catalog instead of relying on UI fallbacks.
+ */
+export function createResourceCatalogDeclaration(options: {
+  catalogId: string
+  version: string
+  displayName: ResourceText
+  description?: ResourceText
+  resources: ReadonlyArray<Pick<ResourceDefinition, 'code'>>
+}): ResourceCatalogDeclaration {
+  const groups = new Map<string, Array<{ code: string; object: string; action: string }>>()
+  for (const { code } of options.resources) {
+    const [entityPath = code, action = 'view'] = code.split(':')
+    const parts = entityPath.split('.')
+    const object = parts.at(-1) ?? entityPath
+    const domain = parts.length > 1 ? parts.slice(0, -1).join('.') : entityPath
+    const list = groups.get(domain) ?? []
+    list.push({ code, object, action })
+    groups.set(domain, list)
+  }
+
+  return {
+    apiVersion: 'comlino.resources/v1',
+    kind: 'ResourceCatalog',
+    metadata: {
+      catalogId: options.catalogId,
+      version: options.version,
+      displayName: options.displayName,
+      ...(options.description !== undefined ? { description: options.description } : {})
+    },
+    domains: [...groups.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([domain, entries], domainIndex) => {
+        const byObject = new Map<string, typeof entries>()
+        for (const entry of entries) {
+          const list = byObject.get(entry.object) ?? []
+          list.push(entry)
+          byObject.set(entry.object, list)
+        }
+        return {
+          key: domain,
+          displayName: DOMAIN_NAMES[domain] ?? { 'zh-CN': humanize(domain), 'en-US': humanize(domain) },
+          orderIndex: (domainIndex + 1) * 10,
+          modules: [...byObject.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([object, objectEntries], moduleIndex) => ({
+              key: object,
+              displayName: OBJECT_NAMES[object] ?? { 'zh-CN': humanize(object), 'en-US': humanize(object) },
+              orderIndex: (moduleIndex + 1) * 10,
+              resources: objectEntries
+                .sort((a, b) => a.action.localeCompare(b.action))
+                .map(({ code, action }, resourceIndex) => ({
+                  code,
+                  displayName: {
+                    'zh-CN': itemName(object, action, 'zh-CN'),
+                    'en-US': itemName(object, action, 'en-US')
+                  },
+                  group: VIEW_ACTIONS.has(action) ? ('view' as const) : ('operation' as const),
+                  orderIndex: (resourceIndex + 1) * 10
+                }))
+            }))
+        }
+      })
+  }
+}
+
+/** Keep only catalog entries whose resource code is actually contributed for this realm. */
+export function filterResourceCatalog(
+  declaration: ResourceCatalogDeclaration,
+  codes: ReadonlySet<string>
+): ResourceCatalogDeclaration {
+  return {
+    ...declaration,
+    domains: declaration.domains
+      .map((domain) => ({
+        ...domain,
+        modules: domain.modules
+          .map((module) => ({
+            ...module,
+            resources: module.resources.filter((resource) => codes.has(resource.code))
+          }))
+          .filter((module) => module.resources.length > 0)
+      }))
+      .filter((domain) => domain.modules.length > 0)
+  }
 }

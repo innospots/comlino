@@ -10,10 +10,10 @@ export const resourceDeclarationSchema = {
     kind: { const: 'ResourceCatalog' },
     metadata: {
       type: 'object',
-      required: ['pluginId', 'version'],
+      required: ['catalogId', 'version'],
       additionalProperties: false,
       properties: {
-        pluginId: { type: 'string', minLength: 1, pattern: '^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$' },
+        catalogId: { type: 'string', minLength: 1, pattern: '^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$' },
         version: { type: 'string', minLength: 1 },
         displayName: { $ref: '#/$defs/text' },
         description: { $ref: '#/$defs/text' }

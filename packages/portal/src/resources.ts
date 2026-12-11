@@ -1,4 +1,5 @@
 import type { ResourceDefinition } from '@comlino/core/runtime'
+import { createResourceCatalogDeclaration } from '@comlino/console'
 
 export const PORTAL_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'>> = [
   { code: 'console.home:read', labelKey: 'console.resource.home.read', scope: 'tenant' },
@@ -37,3 +38,15 @@ export const PORTAL_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'>
   { code: 'project.project:create', labelKey: 'console.resource.project.create', scope: 'workspace' },
   { code: 'audit.operation:list', labelKey: 'console.resource.audit.operation.list', scope: 'tenant' },
 ]
+
+/** Frozen catalog metadata for the built-in Portal resource set. */
+export const PORTAL_RESOURCE_CATALOG = createResourceCatalogDeclaration({
+  catalogId: 'comlino.portal',
+  version: '0.1.0',
+  displayName: { 'zh-CN': 'Portal 门户', 'en-US': 'Portal' },
+  description: {
+    'zh-CN': 'Portal realm 内置门户与租户管理资源',
+    'en-US': 'Built-in Portal and tenant management resources'
+  },
+  resources: PORTAL_RESOURCES
+})

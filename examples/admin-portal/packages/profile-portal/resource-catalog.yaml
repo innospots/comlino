@@ -1,7 +1,7 @@
 apiVersion: comlino.resources/v1
 kind: ResourceCatalog
 metadata:
-  pluginId: example.profile.portal
+  catalogId: example.profile.portal
   version: 0.1.0
   displayName:
     zh-CN: 个人资料

@@ -33,11 +33,11 @@ Migrations are a separate database line and run in their own job.
 
 ### Resource catalog declaration
 
-An extension may ship `plugin-declaration.yaml` at its artifact root. The file is
+An extension may ship `resource-catalog.yaml` at its artifact root. The file is
 validated against `schemas/config/resource-declaration.schema.json` at startup and
 contributes the resource catalog metadata used by the role-permission UI:
 
-- `metadata.pluginId` / `version` identify the declaring plugin;
+- `metadata.catalogId` / `version` identify the declaring catalog owner;
 - domains group functional areas;
 - modules name the functional objects inside a domain;
 - resources map existing `<extension>.<entity>:<action>` codes to localized

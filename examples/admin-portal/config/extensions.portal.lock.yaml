@@ -1,5 +1,5 @@
 schemaVersion: "1.0"
-revision: rev-da40d1cc
+revision: rev-8b2b614f
 extensions:
   - id: example.profile.core
     version: 0.1.0
@@ -12,7 +12,7 @@ extensions:
     dependencies: {}
   - id: example.profile.portal
     version: 0.1.0
-    digest: sha256:3964088fe693d9cfbd95ba9ea3a384d9efb0aa8c38fed48ecafc9fecd91edf55
+    digest: sha256:46d64d44309e6bfdf7cba6b70514e7e4f992512f601df91e5980f1a4969ed38d
     source:
       type: tgz
       uri: example-profile-portal-0.1.0.tgz

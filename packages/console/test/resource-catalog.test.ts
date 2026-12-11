@@ -38,7 +38,7 @@ describe('resource catalog', () => {
           apiVersion: 'comlino.resources/v1',
           kind: 'ResourceCatalog',
           metadata: {
-            pluginId: 'example.profile.portal',
+            catalogId: 'example.profile.portal',
             version: '0.1.0',
             displayName: { 'en-US': 'Profile' }
           },
@@ -62,9 +62,7 @@ describe('resource catalog', () => {
       ]
     })
 
-    const plugin = catalog.find((node) => node.resourceKey === 'plugin:example.profile.portal')
-    expect(plugin?.displayName).toBe('Profile')
-    const domain = plugin?.children?.[0]
+    const domain = catalog.find((node) => node.resourceKey === 'domain:example.profile.portal:profile')
     expect(domain?.displayName).toBe('Profile')
     const preference = domain?.children?.[0]
     expect(preference?.displayName).toBe('Preference')

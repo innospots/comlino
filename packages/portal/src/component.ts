@@ -16,10 +16,10 @@ import { registerSettingsEndpoints } from './settings/endpoint/register-settings
 import { registerTenantEndpoints } from './tenant/endpoint/register-tenant-endpoints.js'
 import { registerWorkspaceEndpoints } from './workspace/endpoint/register-workspace-endpoints.js'
 import { registerTenantProfileEndpoints } from './tenant/endpoint/register-tenant-profile-endpoints.js'
-import { PORTAL_RESOURCES } from './resources.js'
+import { PORTAL_RESOURCES, PORTAL_RESOURCE_CATALOG } from './resources.js'
 
 export function portalContributionSource(capabilities?: ConsoleCapabilities) {
-  return consoleContributionSource('portal', PORTAL_RESOURCES, capabilities)
+  return consoleContributionSource('portal', PORTAL_RESOURCES, capabilities, PORTAL_RESOURCE_CATALOG)
 }
 
 export function createPortalComponents(options: Omit<ConsoleComponentOptions, 'realm' | 'entities' | 'resourceAliases'>): ComlinoComponentDefinition[] {
