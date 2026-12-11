@@ -88,17 +88,18 @@ pnpm typecheck
 
 ## 菜单
 
-菜单来自两处，最终由 WebHostService 合并：
+菜单只由应用定义：`apps/admin/src/server/yaml/sitemap.yaml`。
 
-- App shell 菜单：`apps/admin/src/server/yaml/sitemap.yaml`
-  - 首页
-  - 演示（`example.admin.demo:overview` / `:tenants`）
-  - 登录页挂载到 `/login`
-- `@comlino/ui-admin` 包菜单：`packages/ui-admin/yaml/sitemap.yaml`
-  - 运营管理：运营管理 / 租户管理 / Portal 用户 / Portal 操作审计
-  - 平台管理：用户账号 / 角色与权限 / 角色授权 / 角色绑定 / 租户 / 数据字典 /
-    系统设置 / 操作审计 / 登录审计
-  - 登录页由 App 的隐藏菜单挂到 `/login`；包内不重复声明登录菜单
+`@comlino/ui-admin` 是页面资源参考包，只提供 `yaml/pages/` 和页面路由，不提供菜单。
+
+当前菜单：
+
+- 首页
+- 演示：`example.admin.demo:overview` / `:tenants`
+- 运营管理：运营管理 / 租户管理 / Portal 用户 / Portal 操作审计
+- 平台管理：用户账号 / 角色与权限 / 角色授权 / 角色绑定 / 租户 / 数据字典 /
+  系统设置 / 操作审计 / 登录审计
+- 登录页：隐藏菜单，挂到 `/login`
 
 `apps/admin/test/pages.test.ts` 会校验 ui-admin 包内每一个页面都能在菜单中找到。
 

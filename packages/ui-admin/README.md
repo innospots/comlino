@@ -170,7 +170,7 @@ API 由 `@comlino/admin` 注册；页面资源校验和 API 资源校验是两�
 
 1. 只有服务端 YAML，没有 React/客户端 JS。
 2. 页面是运营示例，不是完整后台产品。
-3. 页面已带包内 sitemap；应用可扩展菜单/路径，但不能重复 id/path。
+3. 包内 sitemap 只声明页面路由，不声明菜单；导航由应用 sitemap 负责。
 4. 样式、图片、字体不由本包托管。
 5. 公共首页与错误页由 `@comlino/ui-shared` 提供，需同时加载该模块。
 6. 页面访问权限和 `/api/operations/*` 权限分别校验。

@@ -443,12 +443,11 @@ describe('admin realm authorization', () => {
           'comlino.console.settings'
         ])
       )
-      // The application's menus come first. `console` is the group the console
-      // module contributes for its own pages: it no longer has to be hand-copied
-      // into this application's sitemap.
+      // Navigation belongs to the application shell. The framework UI package
+      // ships pages, not menus, so only the fixture's own entries appear here.
       const menuIds = sitemap.menus.map((menu: { id: string }) => menu.id)
       expect(menuIds.slice(0, 3)).toEqual(['login', 'home', 'iam'])
-      expect(menuIds).toContain('console')
+      expect(menuIds).not.toContain('console')
       // Error pages are reachable routes but must stay out of the sidebar; the
       // login entry is hidden for the same reason (the client redirects to it
       // rather than listing it).
@@ -535,14 +534,15 @@ describe('admin realm authorization', () => {
       const sitemap = (await get('/api/sitemap')).json()
       expect(sitemap.pages).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'comlino.console.iam' })]))
       expect(sitemap.pages).not.toContainEqual(expect.objectContaining({ id: 'comlino.console.iam-grants' }))
-      expect(JSON.stringify(sitemap.menus)).not.toContain('"console-iam-grants"')
       expect((await get(grantsPage)).statusCode).toBe(403)
       expect((await get('/api/iam/roles/options')).statusCode).toBe(403)
 
       await iam.setGrants(role.id, [{ resourceKey: 'admin.iam.role:read' }])
       expect((await get(grantsPage)).statusCode).toBe(200)
       expect((await get('/api/iam/roles/options')).statusCode).toBe(200)
-      expect(JSON.stringify((await get('/api/sitemap')).json().menus)).toContain('"console-iam-grants"')
+      expect((await get('/api/sitemap')).json().pages).toContainEqual(
+        expect.objectContaining({ id: 'comlino.console.iam-grants' })
+      )
     } finally {
       await app.stop()
     }
