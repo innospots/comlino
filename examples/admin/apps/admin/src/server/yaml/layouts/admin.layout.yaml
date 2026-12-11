@@ -1,33 +1,44 @@
 dsl: '1.0'
-state:
-  railCollapsed: false
 body:
-  type: Layout
+  type: AppNavigation
   props:
     className: comlino-shell-root
+    items: ${data.session.menus}
+    navigation:
+      layout: rail
+      rail:
+        variant: full-height
+        item:
+          display: icon
+          direction: vertical
+      interaction:
+        behavior: expand-secondary
+        closeOnSelect: true
+      expanded:
+        presentation:
+          type: tree
+          tree:
+            style: line
+            expandMode: single-sibling
+            parentAction: expand
+            expandIcon: chevron
+        defaultExpanded: active-path
+      secondaryPanel:
+        variant: full-height
+        item:
+          display: icon-label
+          direction: horizontal
+      appearance:
+        display: icon-label
+        direction: horizontal
+        activeStyle: soft
+        density: normal
+        iconScope: all
+        indicatorSide: left
+  events:
+    onNavigate:
+      - action: navigate
+        params:
+          to: ${event}
   children:
-    - type: Sider
-      props:
-        width: 220
-        collapsedWidth: 64
-        collapsible: true
-        collapsed: ${state.railCollapsed}
-      events:
-        onCollapse:
-          - action: setState
-            params:
-              railCollapsed: ${event}
-      children:
-        - type: SitemapMenu
-          props:
-            items: ${data.session.menus}
-          events:
-            onSelect:
-              - action: navigate
-                params:
-                  to: ${event}
-    - type: Content
-      props:
-        className: comlino-shell-content
-      children:
-        - type: PageOutlet
+    - type: PageOutlet

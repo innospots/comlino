@@ -3,6 +3,7 @@ import { SitemapApp } from '@pactor-app/app'
 import { CatalogTree, Login, PermissionGrantPanel } from '@pactor-app/blocks'
 import { moduleExtensions } from 'virtual:comlino-modules'
 import { mergeModuleExtensions } from '@comlino/ui-modules'
+import { AppNavigation } from './app-navigation.js'
 import { createComlinoHttpAdapter } from './http-adapter.js'
 
 /** Stable across renders: the runtime reuses it as a page-factory input. */
@@ -24,7 +25,7 @@ export function App() {
     []
   )
   const components = useMemo(
-    () => ({ ...merged.components, Login, CatalogTree, PermissionGrantPanel }),
+    () => ({ ...merged.components, AppNavigation, Login, CatalogTree, PermissionGrantPanel }),
     [merged.components]
   )
 

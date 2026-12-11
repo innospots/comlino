@@ -104,10 +104,24 @@ pnpm typecheck
 
 `apps/admin/test/pages.test.ts` 会校验 ui-admin 包内每一个页面都能在菜单中找到。
 
+## 导航（Rail + 二级导航）
+
+- 后台布局使用 Pactor `Navigation` 的 `layout: rail`：
+  - 一级导航只显示 icon，hover 显示名称；
+  - 点击一级导航在当前页面内展开 `secondaryPanel`（全高面板）；
+  - 二级导航按 sitemap 菜单树渲染，选中二级页面后面板关闭。
+- 会话菜单（`session.context` 的 `menus`）使用 `key/label/children`，与
+  `NavigationItem` 的 `id/route` 不同。App 用
+  `apps/admin/src/web/host/app-navigation.tsx` 做适配：叶子项映射为 `route`，
+  分组项保持不可导航，只用于展开二级导航。
+- 布局文件：`apps/admin/src/server/yaml/layouts/admin.layout.yaml`。
+- 该导航依赖 `@pactor-app/*` 1.74.0；Vite 需要把 `@pactor-app/runtime` 等包加入
+  `resolve.dedupe`，避免 UI 包与 App 包各自打包一份 runtime。
+
 ## 公共首页与登录拦截
 
 - 首页 `example-admin-home` 是 `public` 页面，使用 `layouts/public.layout.yaml`。
-- 公共布局不渲染 Sider/SitemapMenu，只提供 PageOutlet；首页自身给出「登录管理台」入口。
+- 公共布局不渲染后台导航，只提供 PageOutlet；首页自身给出「登录管理台」入口。
 - 匿名用户访问受保护页面（如 `/demo/tenants`、`/users`）时，客户端 guard 会重定向到
   `/login`；首页本身不会被拦截。
 - 登录成功后回到 `/`，首页根据会话显示「进入管理台」按钮。

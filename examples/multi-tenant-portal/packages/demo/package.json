@@ -18,6 +18,6 @@
   },
   "devDependencies": {
     "@comlino/cli": "workspace:*",
-    "@pactor-app/cli": "^1.73.0"
+    "@pactor-app/cli": "^1.74.0"
   }
 }

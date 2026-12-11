@@ -13,38 +13,38 @@ packages:
 allowBuilds:
   esbuild: true
   better-sqlite3: true
-# 1.73.0 was published hours before this upgrade, so it still sits inside the
+# 1.74.0 was published hours before this upgrade, so it still sits inside the
 # minimum release age window. Listing it here is a deliberate acceptance of that
 # concrete version, not a blanket opt-out of the policy.
 minimumReleaseAgeExclude:
-  - '@pactor-app/app@1.73.0'
-  - '@pactor-app/blocks@1.73.0'
-  - '@pactor-app/cli@1.73.0'
-  - '@pactor-app/core@1.73.0'
-  - '@pactor-app/expression@1.73.0'
-  - '@pactor-app/markdown@1.73.0'
-  - '@pactor-app/module-pack@1.73.0'
-  - '@pactor-app/permission@1.73.0'
-  - '@pactor-app/resource@1.73.0'
-  - '@pactor-app/router@1.73.0'
-  - '@pactor-app/runtime@1.73.0'
-  - '@pactor-app/schema@1.73.0'
-  - '@pactor-app/ui@1.73.0'
-# The published 1.73.0 tarballs were packed with `workspace:*` specifiers for
+  - '@pactor-app/app@1.74.0'
+  - '@pactor-app/blocks@1.74.0'
+  - '@pactor-app/cli@1.74.0'
+  - '@pactor-app/core@1.74.0'
+  - '@pactor-app/expression@1.74.0'
+  - '@pactor-app/markdown@1.74.0'
+  - '@pactor-app/module-pack@1.74.0'
+  - '@pactor-app/permission@1.74.0'
+  - '@pactor-app/resource@1.74.0'
+  - '@pactor-app/router@1.74.0'
+  - '@pactor-app/runtime@1.74.0'
+  - '@pactor-app/schema@1.74.0'
+  - '@pactor-app/ui@1.74.0'
+# The published 1.74.0 tarballs were packed with `workspace:*` specifiers for
 # their sibling packages, which pnpm cannot resolve outside the Pactor monorepo.
 # Pinning every `@pactor-app/*` package to the same version restores a
 # resolvable graph. Drop these overrides once upstream ships valid manifests.
 overrides:
-  '@pactor-app/app': ^1.73.0
-  '@pactor-app/blocks': ^1.73.0
-  '@pactor-app/cli': ^1.73.0
-  '@pactor-app/core': ^1.73.0
-  '@pactor-app/expression': ^1.73.0
-  '@pactor-app/markdown': ^1.73.0
-  '@pactor-app/module-pack': ^1.73.0
-  '@pactor-app/permission': ^1.73.0
-  '@pactor-app/resource': ^1.73.0
-  '@pactor-app/router': ^1.73.0
-  '@pactor-app/runtime': ^1.73.0
-  '@pactor-app/schema': ^1.73.0
-  '@pactor-app/ui': ^1.73.0
+  '@pactor-app/app': ^1.74.0
+  '@pactor-app/blocks': ^1.74.0
+  '@pactor-app/cli': ^1.74.0
+  '@pactor-app/core': ^1.74.0
+  '@pactor-app/expression': ^1.74.0
+  '@pactor-app/markdown': ^1.74.0
+  '@pactor-app/module-pack': ^1.74.0
+  '@pactor-app/permission': ^1.74.0
+  '@pactor-app/resource': ^1.74.0
+  '@pactor-app/router': ^1.74.0
+  '@pactor-app/runtime': ^1.74.0
+  '@pactor-app/schema': ^1.74.0
+  '@pactor-app/ui': ^1.74.0

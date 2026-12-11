@@ -31,12 +31,6 @@ body {
   height: 100%;
 }
 
-.comlino-shell-content {
-  /* Page components already own their p-6 spacing; avoid double top padding. */
-  padding: 0;
-  overflow: auto;
-}
-
 .comlino-public-shell {
   min-height: 100%;
   background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);

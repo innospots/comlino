@@ -21,7 +21,21 @@ export default defineConfig({
     sourcemap: true
   },
   resolve: {
-    dedupe: ['react', 'react-dom', 'pactor-app', '@pactor-app/app', '@pactor-app/core', '@pactor-app/ui']
+    dedupe: [
+      'react',
+      'react-dom',
+      'pactor-app',
+      '@pactor-app/app',
+      '@pactor-app/blocks',
+      '@pactor-app/core',
+      '@pactor-app/expression',
+      '@pactor-app/permission',
+      '@pactor-app/resource',
+      '@pactor-app/router',
+      '@pactor-app/runtime',
+      '@pactor-app/schema',
+      '@pactor-app/ui'
+    ]
   },
   server: {
     port: 8091,

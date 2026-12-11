@@ -11,7 +11,7 @@ targets:
 compatibility:
   comlino: ^0.1.0
   cordis: '>=4.0.0-rc.0'
-  pactor: ^1.73.0
+  pactor: ^1.74.0
   databases:
     - sqlite
 dependencies:

@@ -20,9 +20,9 @@
     "@comlino/ui-portal": "workspace:*",
     "@comlino/example-workspace-demo": "workspace:*",
     "@comlino/ui-modules": "workspace:*",
-    "@pactor-app/app": "^1.73.0",
-    "@pactor-app/blocks": "^1.73.0",
-    "@pactor-app/ui": "^1.73.0",
+    "@pactor-app/app": "^1.74.0",
+    "@pactor-app/blocks": "^1.74.0",
+    "@pactor-app/ui": "^1.74.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
