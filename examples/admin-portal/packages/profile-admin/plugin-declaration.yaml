@@ -1,0 +1,36 @@
+apiVersion: comlino.resources/v1
+kind: ResourceCatalog
+metadata:
+  pluginId: example.profile.admin
+  version: 0.1.0
+  displayName:
+    zh-CN: 用户运营
+    en-US: User Operations
+  description:
+    zh-CN: Admin 用户资料运营资源
+    en-US: Admin user profile operations
+domains:
+  - key: operations
+    displayName:
+      zh-CN: 运营管理
+      en-US: Operations Management
+    orderIndex: 10
+    modules:
+      - key: preference
+        displayName:
+          zh-CN: 用户资料
+          en-US: User profile
+        orderIndex: 10
+        resources:
+          - code: example.profile.admin.preference:list
+            displayName:
+              zh-CN: 用户资料列表
+              en-US: List user profiles
+            group: view
+            orderIndex: 10
+          - code: example.profile.admin.preference:read
+            displayName:
+              zh-CN: 查看用户资料
+              en-US: View user profile
+            group: view
+            orderIndex: 20

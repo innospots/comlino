@@ -1,0 +1,54 @@
+apiVersion: comlino.resources/v1
+kind: ResourceCatalog
+metadata:
+  pluginId: example.profile.portal
+  version: 0.1.0
+  displayName:
+    zh-CN: 个人资料
+    en-US: Profile
+  description:
+    zh-CN: Portal 个人资料与联系方式
+    en-US: Portal profile and contact resources
+domains:
+  - key: profile
+    displayName:
+      zh-CN: 个人资料
+      en-US: Profile
+    orderIndex: 10
+    modules:
+      - key: preference
+        displayName:
+          zh-CN: 个人偏好
+          en-US: Preference
+        orderIndex: 10
+        resources:
+          - code: example.profile.preference:read
+            displayName:
+              zh-CN: 查看个人偏好
+              en-US: View preference
+            group: view
+            orderIndex: 10
+          - code: example.profile.preference:update
+            displayName:
+              zh-CN: 修改个人偏好
+              en-US: Update preference
+            group: operation
+            orderIndex: 20
+      - key: contact
+        displayName:
+          zh-CN: 联系方式
+          en-US: Contact
+        orderIndex: 20
+        resources:
+          - code: example.profile.contact:read
+            displayName:
+              zh-CN: 查看联系方式
+              en-US: View contact
+            group: view
+            orderIndex: 10
+          - code: example.profile.contact:update
+            displayName:
+              zh-CN: 修改联系方式
+              en-US: Update contact
+            group: operation
+            orderIndex: 20

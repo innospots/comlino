@@ -46,6 +46,53 @@ export interface ResourceDefinition {
   defaultDataPolicyId?: string
 }
 
+/** Locale-keyed label used by the resource catalog. */
+export type ResourceText = Readonly<Record<string, string>>
+
+/** One resource entry in a plugin resource declaration. */
+export interface ResourceCatalogEntry {
+  /** Existing `<extension>.<entity>:<action>` resource code. */
+  code: string
+  displayName: ResourceText
+  description?: ResourceText
+  /** `view` groups page/menu visibility; other values are operation groups. */
+  group: 'view' | 'operation' | string
+  orderIndex?: number
+}
+
+/** One functional object/module under a domain. */
+export interface ResourceCatalogModule {
+  key: string
+  displayName: ResourceText
+  description?: ResourceText
+  orderIndex?: number
+  icon?: string
+  entryPageKey?: string
+  resources: ReadonlyArray<ResourceCatalogEntry>
+}
+
+/** One domain grouping in the resource catalog. */
+export interface ResourceCatalogDomain {
+  key: string
+  displayName: ResourceText
+  description?: ResourceText
+  orderIndex?: number
+  modules: ReadonlyArray<ResourceCatalogModule>
+}
+
+/** Plugin-owned resource catalog declaration (`plugin-declaration.yaml`). */
+export interface ResourceCatalogDeclaration {
+  apiVersion: 'comlino.resources/v1'
+  kind: 'ResourceCatalog'
+  metadata: {
+    pluginId: string
+    version: string
+    displayName?: ResourceText
+    description?: ResourceText
+  }
+  domains: ReadonlyArray<ResourceCatalogDomain>
+}
+
 /** Supported setting scope. */
 export interface SettingScope {
   type: 'application' | 'tenant' | 'user'
@@ -140,6 +187,7 @@ export interface ContributionRegistrar {
   statusCodes(definitions: ReadonlyArray<StatusCode> | Readonly<Record<string, StatusCode>>): void
   messages(namespace: string, directoryOrMessages: string | Readonly<Record<string, Readonly<Record<string, string>>>>): void
   resources(definitions: ReadonlyArray<ResourceDefinition>): void
+  resourceCatalog(declaration: ResourceCatalogDeclaration): void
   settings(definitions: ReadonlyArray<SettingDefinition>): void
   dictionaries(definitions: ReadonlyArray<DictionaryDefinition>): void
   modules(references: ReadonlyArray<ModuleContribution>): void
@@ -165,6 +213,7 @@ export interface ContributionSnapshot {
   statusCodes: ReadonlyArray<{ status: StatusCode; owner: ContributionOwner }>
   messages: ReadonlyArray<MessageContribution & { owner: ContributionOwner }>
   resources: ReadonlyArray<ResourceDefinition & { owner: ContributionOwner }>
+  resourceCatalogs: ReadonlyArray<ResourceCatalogDeclaration & { owner: ContributionOwner }>
   settings: ReadonlyArray<SettingDefinition & { owner: ContributionOwner }>
   dictionaries: ReadonlyArray<DictionaryDefinition & { owner: ContributionOwner }>
   modules: ReadonlyArray<ModuleContribution & { owner: ContributionOwner }>
@@ -203,6 +252,7 @@ export class ContributionRegistry {
   private readonly statusList: Array<{ status: StatusCode; owner: ContributionOwner; targets?: ReadonlyArray<Realm> }> = []
   private readonly messageList: Owned<MessageContribution>[] = []
   private readonly resourceList: Owned<ResourceDefinition>[] = []
+  private readonly resourceCatalogList: Owned<ResourceCatalogDeclaration>[] = []
   private readonly settingList: Owned<SettingDefinition>[] = []
   private readonly dictionaryList: Owned<DictionaryDefinition>[] = []
   private readonly moduleList: Owned<ModuleContribution>[] = []
@@ -284,6 +334,27 @@ export class ContributionRegistry {
       throw new Error(`Duplicate resource ${resource.code} from ${conflict.owner.extensionId}`)
     }
     this.resourceList.push({ value: effective, owner })
+  }
+
+  /** @internal */
+  addResourceCatalog(
+    owner: ContributionOwner,
+    declaration: ResourceCatalogDeclaration,
+    targets?: ReadonlyArray<Realm>
+  ): void {
+    if (declaration.apiVersion !== 'comlino.resources/v1' || declaration.kind !== 'ResourceCatalog') {
+      throw new Error('Resource catalog requires apiVersion comlino.resources/v1 and kind ResourceCatalog')
+    }
+    if (!declaration.metadata.pluginId || !declaration.metadata.version) {
+      throw new Error('Resource catalog requires metadata.pluginId and metadata.version')
+    }
+    const conflict = this.resourceCatalogList.find(
+      (entry) =>
+        entry.value.metadata.pluginId === declaration.metadata.pluginId &&
+        this.targetsOverlap(entry.targets, targets)
+    )
+    if (conflict) throw new Error(`Duplicate resource catalog ${declaration.metadata.pluginId}`)
+    this.resourceCatalogList.push({ value: declaration, owner, targets })
   }
 
   /** @internal */
@@ -386,6 +457,9 @@ export class ContributionRegistry {
       resources: this.resourceList
         .filter((entry) => entry.value.targets.includes(this.target))
         .map((entry) => ({ ...entry.value, owner: entry.owner })),
+      resourceCatalogs: this.resourceCatalogList
+        .filter((entry) => this.targetMatches(entry.targets))
+        .map((entry) => ({ ...entry.value, owner: entry.owner })),
       settings: this.settingList.filter((entry) => matches(entry.targets)).map((entry) => ({ ...entry.value, owner: entry.owner })),
       dictionaries: this.dictionaryList.filter((entry) => matches(entry.targets)).map((entry) => ({ ...entry.value, owner: entry.owner })),
       modules: this.moduleList
@@ -394,6 +468,23 @@ export class ContributionRegistry {
       navigation: navigation.map((entry) => ({ ...entry.value, owner: entry.owner })),
       pages: pages.map((entry) => ({ ...entry.value, owner: entry.owner }))
     })
+    const declared = new Set(this.frozenSnapshot.resources.map((resource) => resource.code))
+    for (const catalog of this.frozenSnapshot.resourceCatalogs) {
+      const seen = new Set<string>()
+      for (const domain of catalog.domains) {
+        for (const module of domain.modules) {
+          for (const entry of module.resources) {
+            if (seen.has(entry.code)) {
+              throw new Error(`Duplicate resource catalog entry ${entry.code} in ${catalog.metadata.pluginId}`)
+            }
+            seen.add(entry.code)
+            if (!declared.has(entry.code)) {
+              throw new Error(`Resource catalog ${catalog.metadata.pluginId} references unknown resource ${entry.code}`)
+            }
+          }
+        }
+      }
+    }
     return this.frozenSnapshot
   }
 
@@ -467,6 +558,9 @@ class SourceRegistrar implements ContributionRegistrar {
   }
   resources(definitions: ReadonlyArray<ResourceDefinition>): void {
     for (const resource of definitions) this.registry.addResource(this.owner, resource, this.targets)
+  }
+  resourceCatalog(declaration: ResourceCatalogDeclaration): void {
+    this.registry.addResourceCatalog(this.owner, declaration, this.targets)
   }
   settings(definitions: ReadonlyArray<SettingDefinition>): void {
     for (const setting of definitions) this.registry.addSetting(this.owner, setting, this.targets)

@@ -5,7 +5,11 @@
  * Cordis components from the immutable store, and fails closed on missing or
  * incompatible artifacts. It does not migrate or execute activation hooks.
  */
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { Ajv2020 } from 'ajv/dist/2020.js'
+import { parse as parseYaml } from 'yaml'
 import type { Realm } from '@comlino/base'
 import type { ContributionSource, ComlinoComponentDefinition } from '@comlino/core/runtime'
 import { ArtifactStore } from '../store/index.js'
@@ -13,6 +17,13 @@ import { loadDesiredState, loadLock } from '../plan/state.js'
 import { resolveExtensions, type FrameworkCompatibility } from '../resolve/index.js'
 import { loadContributionSource, loadExtensionComponent } from '../contributions/index.js'
 import type { InstalledArtifact } from '../store/index.js'
+import { resourceDeclarationSchema } from '../manifest/resource-declaration.schema.js'
+import type { ResourceCatalogDeclaration } from '@comlino/core/runtime'
+
+const ajv: any = new (Ajv2020 as unknown as new (options: unknown) => unknown)({ allErrors: true, strict: false })
+const validateResourceDeclaration = ajv.compile(resourceDeclarationSchema) as ((value: unknown) => boolean) & {
+  errors?: Array<{ instancePath?: string; message?: string }> | null
+}
 
 /** Enabled extension graph prepared for ComlinoApplication startup. */
 export interface LoadedDeployment {
@@ -164,6 +175,8 @@ export async function loadDeployment(options: {
     if (artifact.manifest.backend?.components) {
       components.push(await loadExtensionComponent(artifact, options.target))
     }
+    const resources = await loadResourceDeclaration(artifact, options.target)
+    if (resources !== undefined) sources.push(resources)
   }
   return {
     artifacts: loaded,
@@ -172,6 +185,35 @@ export async function loadDeployment(options: {
     warnings: resolution.warnings,
     optionalMissing: resolution.optionalMissing,
     moduleDigests
+  }
+}
+
+/** Load an optional `plugin-declaration.yaml` from the artifact root and expose it as a contribution. */
+async function loadResourceDeclaration(
+  artifact: InstalledArtifact,
+  target: Realm
+): Promise<ContributionSource | undefined> {
+  const path = [
+    join(artifact.path, 'plugin-declaration.yaml'),
+    join(artifact.path, 'resources', 'plugin-declaration.yaml'),
+    join(artifact.path, 'META-INF', 'innos-resources', 'plugin-declaration.yaml')
+  ].find((candidate) => existsSync(candidate))
+  if (path === undefined) return undefined
+  const value = parseYaml(await readFile(path, 'utf8')) as unknown
+  if (!validateResourceDeclaration(value)) {
+    const details = (validateResourceDeclaration.errors ?? [])
+      .map((error) => `${error.instancePath ?? '/'} ${error.message ?? 'invalid'}`)
+      .join('; ')
+    throw new Error(`Invalid plugin-declaration.yaml for ${artifact.id}: ${details}`)
+  }
+  const declaration = value as ResourceCatalogDeclaration
+  return {
+    extensionId: artifact.id,
+    componentId: 'resources',
+    version: artifact.version,
+    targets: [target],
+    baseDirectory: artifact.path,
+    contribute: (registrar) => registrar.resourceCatalog(declaration)
   }
 }
 

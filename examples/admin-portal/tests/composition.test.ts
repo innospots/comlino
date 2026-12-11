@@ -80,6 +80,26 @@ describe('admin-portal composition', () => {
     }
   })
 
+  it('keeps plugin resource declarations aligned with package resources', () => {
+    for (const name of ['profile-portal', 'profile-admin']) {
+      const extension = readYaml<{ id: string }>(`packages/${name}/extension.yaml`)
+      const declaration = readYaml<{
+        apiVersion: string
+        kind: string
+        metadata: { pluginId: string }
+        domains: Array<{ modules: Array<{ resources: Array<{ code: string }> }> }>
+      }>(`packages/${name}/plugin-declaration.yaml`)
+      expect(declaration.apiVersion).toBe('comlino.resources/v1')
+      expect(declaration.kind).toBe('ResourceCatalog')
+      expect(declaration.metadata.pluginId).toBe(extension.id)
+      const codes = declaration.domains.flatMap((domain) =>
+        domain.modules.flatMap((module) => module.resources.map((resource) => resource.code))
+      )
+      expect(codes.length).toBeGreaterThan(0)
+      expect(new Set(codes).size).toBe(codes.length)
+    }
+  })
+
   it('enables portal and admin packages in their own desired state', () => {
     const portal = readYaml<{ extensions: Record<string, unknown> }>('config/extensions.portal.yaml')
     const admin = readYaml<{ extensions: Record<string, unknown> }>('config/extensions.admin.yaml')

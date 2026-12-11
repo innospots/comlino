@@ -48,7 +48,7 @@ export function createPortalComponents(options: Omit<ConsoleComponentOptions, 'r
       }
       registerAuditEndpoints(api, ctx.get('audit') as AuditService)
       registerDictionaryEndpoints(api, ctx.get('dictionaries') as DictionaryService)
-      registerIamEndpoints(api, ctx.get('iam') as IamService, snapshot.resources)
+      registerIamEndpoints(api, ctx.get('iam') as IamService, snapshot.resources, snapshot.resourceCatalogs)
       registerIdentityEndpoints(api, ctx.get('identity') as IdentityService, { iam: ctx.get('iam') as IamService, cookie, tenants: ctx.get('tenants') as TenantService, db: ctx.get('database') as DatabaseService })
       registerNavigationEndpoints(api, ctx.get('navigation') as NavigationService, ctx.get('iam') as IamService)
       registerSettingsEndpoints(api, ctx.get('settings') as SettingsService)

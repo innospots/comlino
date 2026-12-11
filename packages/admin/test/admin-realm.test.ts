@@ -536,7 +536,10 @@ describe('admin realm authorization', () => {
 
       const catalog = await server.inject({ method: 'GET', url: '/api/iam/resources/catalog', headers })
       expect(catalog.statusCode).toBe(200)
-      const roleModule = (catalog.json().data as Array<Record<string, any>>).find(
+      const domain = (catalog.json().data as Array<Record<string, any>>).find(
+        (node) => node.resourceKey === 'domain:admin.iam'
+      )
+      const roleModule = (domain?.children as Array<Record<string, any>> | undefined)?.find(
         (node) => node.resourceKey === 'admin.iam.role'
       )
       expect(roleModule?.grants?.viewGroups?.[0]?.items).toEqual(

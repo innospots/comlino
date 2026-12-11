@@ -8,7 +8,8 @@
     "dist-module",
     "extension.yaml",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "plugin-declaration.yaml"
   ],
   "exports": {
     "./manifest": "./dist-module/manifest.json",

@@ -31,6 +31,22 @@ It does not hot-load code, run business HTTP handlers or implement a sandbox.
 
 Migrations are a separate database line and run in their own job.
 
+### Resource catalog declaration
+
+An extension may ship `plugin-declaration.yaml` at its artifact root. The file is
+validated against `schemas/config/resource-declaration.schema.json` at startup and
+contributes the resource catalog metadata used by the role-permission UI:
+
+- `metadata.pluginId` / `version` identify the declaring plugin;
+- domains group functional areas;
+- modules name the functional objects inside a domain;
+- resources map existing `<extension>.<entity>:<action>` codes to localized
+  display names and `view` / `operation` groups.
+
+The declaration does not grant permissions by itself. Every referenced resource
+code must already be declared through `registrar.resources(...)`, and unknown or
+duplicate catalog entries fail startup.
+
 ## Multi-package domains
 
 A fullstack domain may ship as separate artifacts:

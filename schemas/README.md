@@ -11,6 +11,7 @@ schemas/
     extension-lock.schema.json
     access-policy.schema.json
     data-policy.schema.json
+    resource-declaration.schema.json
   database/               # 默认数据库 DDL/DML
     README.md
     sqlite/{ddl,dml}/
