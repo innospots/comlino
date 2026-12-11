@@ -7,7 +7,8 @@
 import { randomUUID } from 'node:crypto'
 import { sanitizeForLog } from '@comlino/core/logging'
 import { normalizePageQuery, type PageQuery, type PageResult } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
+import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { FilterQuery } from '@mikro-orm/core'
 import type { AuditPort, AuditRecordInput } from '@comlino/service'
 import type { LoginLogBase, OperationLogBase } from '../domain/entity/index.js'
 
@@ -43,14 +44,14 @@ export interface OperationAuditView {
  * ids are stable so retries do not duplicate records.
  */
 export class AuditService {
-  private readonly operationEntity: typeof OperationLogBase
-  private readonly loginEntity: typeof LoginLogBase
+  private readonly operationRows: ScopedRepository<OperationLogBase>
+  private readonly loginRows: ScopedRepository<LoginLogBase>
 
   constructor(
     private readonly options: AuditServiceOptions
   ) {
-    this.operationEntity = options.entities.operation
-    this.loginEntity = options.entities.login
+    this.operationRows = options.db.scoped(options.entities.operation, { applicationId: options.applicationId })
+    this.loginRows = options.db.scoped(options.entities.login, { applicationId: options.applicationId })
   }
 
   /** AuditPort adapter used by the HTTP adapter. */
@@ -80,32 +81,26 @@ export class AuditService {
   }): Promise<void> {
     const eventId = input.eventId ?? randomUUID()
     try {
-      await this.options.db.withEntityManager(async (em) => {
-        const existing = await em.findOne(this.operationEntity, { eventId } as never)
-        if (existing) return
-        em.persist(
-          em.create(this.operationEntity, {
-            applicationId: this.options.applicationId,
-            eventId,
-            actorId: input.actorId,
-            actorKind: input.actorKind ?? 'user',
-            action: input.action,
-            resource: input.resource,
-            targetId: input.targetId,
-            scopeKey: input.scopeKey,
-            tenantId: input.tenantId ?? '',
-            resultCode: input.code,
-            success: input.success,
-            requestId: input.requestId,
-            traceId: input.traceId,
-            durationMs: input.durationMs,
-            detailJson: input.detail ? (sanitizeForLog(input.detail) as Record<string, unknown>) : undefined,
-            occurredAt: input.occurredAt ?? new Date(),
-            createdBy: input.actorId,
-            updatedBy: input.actorId
-          } as never)
-        )
-        await em.flush()
+      const existing = await this.operationRows.findOne({ eventId })
+      if (existing) return
+      await this.operationRows.create({
+        eventId,
+        actorId: input.actorId,
+        actorKind: input.actorKind ?? 'user',
+        action: input.action,
+        resource: input.resource,
+        targetId: input.targetId,
+        scopeKey: input.scopeKey,
+        tenantId: input.tenantId ?? '',
+        resultCode: input.code,
+        success: input.success,
+        requestId: input.requestId,
+        traceId: input.traceId,
+        durationMs: input.durationMs,
+        detailJson: input.detail ? (sanitizeForLog(input.detail) as Record<string, unknown>) : undefined,
+        occurredAt: input.occurredAt ?? new Date(),
+        createdBy: input.actorId,
+        updatedBy: input.actorId
       })
     } catch (error) {
       // Duplicate event ids are idempotent; other failures are surfaced for
@@ -126,25 +121,19 @@ export class AuditService {
   }): Promise<void> {
     const eventId = input.eventId ?? randomUUID()
     try {
-      await this.options.db.withEntityManager(async (em) => {
-        const existing = await em.findOne(this.loginEntity, { eventId } as never)
-        if (existing) return
-        em.persist(
-          em.create(this.loginEntity, {
-            applicationId: this.options.applicationId,
-            eventId,
-            userId: input.userId,
-            username: input.username,
-            success: input.success,
-            code: input.code,
-            ip: input.ip,
-            userAgent: input.userAgent,
-            occurredAt: new Date(),
-            createdBy: input.userId ?? 'anonymous',
-            updatedBy: input.userId ?? 'anonymous'
-          } as never)
-        )
-        await em.flush()
+      const existing = await this.loginRows.findOne({ eventId })
+      if (existing) return
+      await this.loginRows.create({
+        eventId,
+        userId: input.userId,
+        username: input.username,
+        success: input.success,
+        code: input.code,
+        ip: input.ip,
+        userAgent: input.userAgent,
+        occurredAt: new Date(),
+        createdBy: input.userId ?? 'anonymous',
+        updatedBy: input.userId ?? 'anonymous'
       })
     } catch (error) {
       if (!/unique|duplicate/i.test((error as Error).message)) throw error
@@ -179,12 +168,9 @@ export class AuditService {
       }
     }
     const orderBy = Object.fromEntries(query.sort?.map((sort) => [sort.field, sort.direction]) ?? [])
-    const [items, total] = await this.options.db.withEntityManager((em) =>
-      em.findAndCount(this.operationEntity, where as never, {
-        limit: query.pageSize,
-        offset: (query.page - 1) * query.pageSize,
-        orderBy: orderBy as never
-      })
+    const [items, total] = await this.operationRows.findAndCount(
+      where as FilterQuery<OperationLogBase>,
+      { limit: query.pageSize, offset: (query.page - 1) * query.pageSize, orderBy }
     )
     return {
       items: items.map((row) => ({
@@ -219,12 +205,9 @@ export class AuditService {
     if (filter.userId) where.userId = filter.userId
     if (filter.success !== undefined) where.success = filter.success
     const orderBy = Object.fromEntries(query.sort?.map((sort) => [sort.field, sort.direction]) ?? [])
-    const [items, total] = await this.options.db.withEntityManager((em) =>
-      em.findAndCount(this.loginEntity, where as never, {
-        limit: query.pageSize,
-        offset: (query.page - 1) * query.pageSize,
-        orderBy: orderBy as never
-      })
+    const [items, total] = await this.loginRows.findAndCount(
+      where as FilterQuery<LoginLogBase>,
+      { limit: query.pageSize, offset: (query.page - 1) * query.pageSize, orderBy }
     )
     return {
       items: items.map((row) => ({

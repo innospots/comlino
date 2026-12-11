@@ -1,5 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
-import type { IdentityService } from '@comlino/console'
+import type { IdentityService, RegistrationInput } from '@comlino/console'
 import { REGISTER_SCHEMA } from '../domain/request/identity.schema.js'
 
 /**
@@ -16,6 +16,6 @@ export function registerCreateRegistrationEndpoint(api: ApiRegistry, identity: I
     access: { type: 'public' },
     schema: { body: REGISTER_SCHEMA },
     successStatus: 201,
-    handler: async (request) => identity.register(request.body as never)
+    handler: async (request) => identity.register(request.body as RegistrationInput)
   })
 }

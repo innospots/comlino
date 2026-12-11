@@ -1,4 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
+import type { PageQuery } from '@comlino/base'
 import type { AdminOperationsService } from '../service/operations.service.js'
 
 export function registerListUsersEndpoint(api: ApiRegistry, operations: AdminOperationsService): void {
@@ -13,7 +14,7 @@ export function registerListUsersEndpoint(api: ApiRegistry, operations: AdminOpe
       return operations.listPortalUsers({
         page: query.page as number,
         pageSize: query.pageSize as number,
-        sort: query.sort as never,
+        sort: query.sort as PageQuery['sort'],
         status: query.status as string | undefined
       })
     }

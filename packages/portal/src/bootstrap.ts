@@ -232,8 +232,8 @@ async function findPortalUser(
   username: string
 ): Promise<{ userId: string } | undefined> {
   const normalized = username.trim().toLowerCase()
-  const user = await database.withEntityManager((em) =>
-    em.findOne(PortalUserEntity, { applicationId, usernameNormalized: normalized } as never)
-  )
+  const user = await database
+    .scoped(PortalUserEntity, { applicationId })
+    .findOne({ usernameNormalized: normalized })
   return user ? { userId: (user as { userId: string }).userId } : undefined
 }

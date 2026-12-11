@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { ConflictError, NotFoundError, buildTree, type ExecutionContext, type TreeNode } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
+import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import type { NavigationBase } from '../domain/entity/index.js'
 
@@ -26,12 +26,21 @@ export interface NavigationNode {
   children?: NavigationNode[]
 }
 
+/** Editable navigation override fields. */
+export interface NavigationUpdateInput {
+  labelOverride?: string
+  sortOrder?: number
+  enabled?: boolean
+  parentCode?: string | null
+}
+
 /**
  * Navigation is a projection of declared defaults plus editable overrides.
  * Menus never grant permissions; visibility is filtered by effective resources.
  */
 export class NavigationService {
   private readonly entity: typeof NavigationBase
+  private readonly rows: ScopedRepository<NavigationBase>
   constructor(
     private readonly options: {
       applicationId: string
@@ -42,11 +51,12 @@ export class NavigationService {
     }
   ) {
     this.entity = options.entity
+    this.rows = options.db.scoped(options.entity, { applicationId: options.applicationId })
   }
 
   /** Sync declared navigation; existing label/order/enabled overrides survive. */
   async sync(): Promise<{ inserted: number; updated: number }> {
-    return this.options.db.transaction(this.systemContext(), async (em) => {
+    return this.options.db.transaction(this.systemContext(), async () => {
       const declared = this.options.snapshot.navigation.filter(
         (entry) => !entry.targets || entry.targets.includes(this.options.realm)
       )
@@ -55,22 +65,22 @@ export class NavigationService {
       let inserted = 0
       let updated = 0
       for (const entry of declared) {
-        const existing = await em.findOne(this.entity, { applicationId: this.options.applicationId, code: entry.code } as never)
+        const existing = await this.rows.findOne({ code: entry.code })
         if (existing) {
-          if (!existing.labelOverride) existing.labelKey = entry.labelKey
-          existing.icon = entry.icon
-          existing.path = entry.path
-          existing.pageId = entry.pageId
-          existing.resourceKey = entry.resource
-          if (existing.system) {
-            existing.sortOrder = entry.sortOrder ?? existing.sortOrder
-            existing.enabled = true
-          }
+          await this.rows.nativeUpdate({ code: entry.code }, {
+            ...(existing.labelOverride ? {} : { labelKey: entry.labelKey }),
+            icon: entry.icon,
+            path: entry.path,
+            pageId: entry.pageId,
+            resourceKey: entry.resource,
+            ...(existing.system
+              ? { sortOrder: entry.sortOrder ?? existing.sortOrder, enabled: true }
+              : {})
+          })
           entities.set(entry.code, existing)
           updated++
         } else {
-          const entity = em.create(this.entity, {
-            applicationId: this.options.applicationId,
+          const entity = await this.rows.create({
             code: entry.code,
             labelKey: entry.labelKey,
             icon: entry.icon,
@@ -80,8 +90,7 @@ export class NavigationService {
             sortOrder: entry.sortOrder ?? 0,
             enabled: true,
             system: true
-          } as never)
-          em.persist(entity)
+          })
           entities.set(entry.code, entity)
           inserted++
         }
@@ -89,24 +98,22 @@ export class NavigationService {
       for (const entry of declared) {
         const entity = entities.get(entry.code)
         if (!entity || !entity.system) continue
-        entity.parentId = entry.parentCode ? entities.get(entry.parentCode)?.navigationId : undefined
+        const parent = entry.parentCode ? entities.get(entry.parentCode) : undefined
+        await this.rows.nativeUpdate({ code: entry.code }, { parentId: parent?.navigationId })
       }
-      const all = await em.find(this.entity, { applicationId: this.options.applicationId } as never)
+      const all = await this.rows.find()
       for (const row of all) {
-        if (row.system && !activeCodes.has(row.code)) row.enabled = false
+        if (row.system && !activeCodes.has(row.code)) {
+          await this.rows.nativeUpdate({ code: row.code }, { enabled: false })
+        }
       }
-      await em.flush()
       return { inserted, updated }
     })
   }
 
   /** List navigation rows. */
   async list(): Promise<NavigationNode[]> {
-    const rows = await this.options.db.withEntityManager((em) =>
-      em.find(this.entity, { applicationId: this.options.applicationId } as never, {
-        orderBy: { sortOrder: 'asc' } as never
-      })
-    )
+    const rows = await this.rows.find(undefined, { orderBy: { sortOrder: 'asc' } })
     return rows.map((row) => this.toNode(row))
   }
 
@@ -123,39 +130,33 @@ export class NavigationService {
   }
 
   /** Update presentation/override fields for one navigation entry. */
-  async update(code: string, input: { labelOverride?: string; sortOrder?: number; enabled?: boolean; parentCode?: string | null }): Promise<void> {
-    await this.options.db.withEntityManager(async (em) => {
-      const row = await em.findOne(this.entity, { applicationId: this.options.applicationId, code } as never)
+  async update(code: string, input: NavigationUpdateInput): Promise<void> {
+    await this.options.db.transaction(this.systemContext(), async () => {
+      const row = await this.rows.findOne({ code })
       if (!row) throw new NotFoundError()
-      if (input.labelOverride !== undefined) row.labelOverride = input.labelOverride
-      if (input.sortOrder !== undefined) row.sortOrder = input.sortOrder
-      if (input.enabled !== undefined) row.enabled = input.enabled
+      const patch: Record<string, unknown> = { system: false }
+      if (input.labelOverride !== undefined) patch.labelOverride = input.labelOverride
+      if (input.sortOrder !== undefined) patch.sortOrder = input.sortOrder
+      if (input.enabled !== undefined) patch.enabled = input.enabled
       if (input.parentCode !== undefined) {
         if (input.parentCode === null) {
-          row.parentId = undefined
+          patch.parentId = undefined
         } else {
-          let parent: NavigationBase | null = await em.findOne(
-            this.entity,
-            { applicationId: this.options.applicationId, code: input.parentCode } as never
-          )
+          let parent = await this.rows.findOne({ code: input.parentCode })
           if (!parent) throw new NotFoundError()
           const seen = new Set<string>([row.navigationId])
           while (parent.parentId) {
             if (seen.has(parent.navigationId)) throw new ConflictError(undefined, { reason: 'navigation parent cycle' })
             seen.add(parent.navigationId)
-            const next: NavigationBase | null = await em.findOne(
-              this.entity,
-              { navigationId: parent.parentId } as never
-            )
+            const next = await this.rows.findOne({ navigationId: parent.parentId })
             if (!next) break
             parent = next
           }
           if (seen.has(parent.navigationId)) throw new ConflictError(undefined, { reason: 'navigation parent cycle' })
-          row.parentId = parent.navigationId
+          patch.parentId = parent.navigationId
         }
       }
-      row.system = false
-      await em.flush()
+      await this.rows.nativeUpdate({ code }, patch)
     })
   }
 

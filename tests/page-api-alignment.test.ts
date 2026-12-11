@@ -48,29 +48,29 @@ function api(realm: 'admin' | 'portal'): ApiRegistry {
   const registry = new ApiRegistry()
   // Registration only reads the service objects it is handed, so empty stubs are
   // enough to declare the route table.
-  const stub = {} as never
+  const stub = <T>(): T => ({} as T)
   if (realm === 'admin') {
-    adminregisterIdentityEndpoints(registry, stub, { iam: stub })
-    adminregisterIamEndpoints(registry, stub, [])
-    adminregisterNavigationEndpoints(registry, stub, stub)
-    adminregisterDictionaryEndpoints(registry, stub)
-    adminregisterSettingsEndpoints(registry, stub)
-    adminregisterTenantEndpoints(registry, stub)
-    adminregisterTenantProfileEndpoints(registry, stub)
-    adminregisterAuditEndpoints(registry, stub)
+    adminregisterIdentityEndpoints(registry, stub(), { iam: stub() })
+    adminregisterIamEndpoints(registry, stub(), [])
+    adminregisterNavigationEndpoints(registry, stub(), stub())
+    adminregisterDictionaryEndpoints(registry, stub())
+    adminregisterSettingsEndpoints(registry, stub())
+    adminregisterTenantEndpoints(registry, stub())
+    adminregisterTenantProfileEndpoints(registry, stub())
+    adminregisterAuditEndpoints(registry, stub())
     // The Admin realm contributes the `/api/operations/*` routes its pages use.
-    registerOperationsEndpoints(registry, stub)
+    registerOperationsEndpoints(registry, stub())
   } else {
-    portalregisterIdentityEndpoints(registry, stub, { iam: stub })
-    portalregisterIamEndpoints(registry, stub, [])
-    portalregisterNavigationEndpoints(registry, stub, stub)
-    portalregisterDictionaryEndpoints(registry, stub)
-    portalregisterSettingsEndpoints(registry, stub)
-    portalregisterTenantEndpoints(registry, stub, stub, { allowCreate: true })
-    portalregisterTenantProfileEndpoints(registry, stub)
-    portalregisterWorkspaceEndpoints(registry, stub)
-    portalregisterProjectEndpoints(registry, stub)
-    portalregisterAuditEndpoints(registry, stub)
+    portalregisterIdentityEndpoints(registry, stub(), { iam: stub() })
+    portalregisterIamEndpoints(registry, stub(), [])
+    portalregisterNavigationEndpoints(registry, stub(), stub())
+    portalregisterDictionaryEndpoints(registry, stub())
+    portalregisterSettingsEndpoints(registry, stub())
+    portalregisterTenantEndpoints(registry, stub(), stub(), { allowCreate: true })
+    portalregisterTenantProfileEndpoints(registry, stub())
+    portalregisterWorkspaceEndpoints(registry, stub())
+    portalregisterProjectEndpoints(registry, stub())
+    portalregisterAuditEndpoints(registry, stub())
   }
   return registry
 }

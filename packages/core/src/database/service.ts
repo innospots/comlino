@@ -8,7 +8,9 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { Service } from 'cordis'
 import type { Context } from 'cordis'
 import type { ExecutionContext, RequestContext } from '@comlino/base'
+import type { EntityClass } from '@mikro-orm/core'
 import type { Orm, AppEntityManager } from './driver.js'
+import { ScopedRepository, type ScopedRepositoryScope } from './repository.js'
 
 interface UnitOfWork {
   em: AppEntityManager
@@ -45,6 +47,17 @@ export class DatabaseService extends Service {
   /** Current unit of work, or a fresh fork when outside a managed scope. */
   em(): AppEntityManager {
     return this.storage.getStore()?.em ?? this.orm.em.fork()
+  }
+
+  /**
+   * Create a boundary-enforcing repository for system/application services.
+   *
+   * Business services receive this object instead of the EntityManager. Every
+   * query is ANDed with the configured application/tenant/workspace/project
+   * boundary. Request-level authorization-aware access stays in BaseRepository.
+   */
+  scoped<T extends object>(entity: EntityClass<T>, scope: ScopedRepositoryScope): ScopedRepository<T> {
+    return new ScopedRepository(this, entity, scope)
   }
 
   get inTransaction(): boolean {

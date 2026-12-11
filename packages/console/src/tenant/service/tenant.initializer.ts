@@ -5,13 +5,11 @@
  * and binds the owner membership inside the tenant creation transaction.
  */
 import { MEMBER_RESOURCES, DEFAULT_MEMBER_ROLE } from '../domain/constant/tenant.constants.js'
-import type { EntityManager } from '@mikro-orm/core'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
+import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
 import type { IamEntitySet } from '../../iam/domain/types/index.js'
 import { MembershipEntity } from '../domain/entity/index.js'
 import type { TenantInitializer } from './tenant.service.js'
-
-
 
 /**
  * Required tenant initializer: create the per-tenant owner role, grant every
@@ -26,71 +24,80 @@ import type { TenantInitializer } from './tenant.service.js'
 export function createOwnerInitializer(
   snapshot: ContributionSnapshot,
   applicationId: string,
-  entities: IamEntitySet
+  entities: IamEntitySet,
+  db: DatabaseService
 ): TenantInitializer {
   const { role: PortalRoleEntity, roleBinding: PortalRoleBindingEntity, grant: PermissionGrantEntity } = entities
+  const roles: ScopedRepository<InstanceType<typeof PortalRoleEntity>> = db.scoped(PortalRoleEntity, { applicationId })
+  const bindings: ScopedRepository<InstanceType<typeof PortalRoleBindingEntity>> = db.scoped(PortalRoleBindingEntity, { applicationId })
+  const grants: ScopedRepository<InstanceType<typeof PermissionGrantEntity>> = db.scoped(PermissionGrantEntity, { applicationId })
+  const memberships: ScopedRepository<MembershipEntity> = db.scoped(MembershipEntity, {})
+
+  const ensureMemberRole = async (tenantId: string): Promise<void> => {
+    let role = await roles.findOne({ tenantId, code: DEFAULT_MEMBER_ROLE })
+    if (!role) {
+      role = await roles.create({
+        tenantId,
+        code: DEFAULT_MEMBER_ROLE,
+        name: 'Member',
+        description: 'Tenant member (generated)',
+        status: 'ACTIVE',
+        system: true
+      })
+    }
+    const available = new Set(
+      snapshot.resources.filter((resource) => resource.targets.includes('portal')).map((resource) => resource.code)
+    )
+    for (const code of MEMBER_RESOURCES) {
+      if (!available.has(code)) continue
+      const existing = await grants.findOne({ realm: 'portal', roleId: role.roleId, resourceKey: code })
+      if (existing) continue
+      await grants.create({
+        realm: 'portal',
+        roleId: role.roleId,
+        resourceKey: code,
+        effect: 'ALLOW'
+      })
+    }
+  }
+
   return {
-    required: async (em: EntityManager, input) => {
-      let role = await em.findOne(PortalRoleEntity, {
-        applicationId,
-        tenantId: input.tenantId,
-        code: 'owner'
-      } as never)
+    required: async (_context, input) => {
+      let role = await roles.findOne({ tenantId: input.tenantId, code: 'owner' })
       if (!role) {
-        role = em.create(PortalRoleEntity, {
-          applicationId,
+        role = await roles.create({
           tenantId: input.tenantId,
           code: 'owner',
           name: 'Owner',
           description: 'Tenant owner (generated)',
           status: 'ACTIVE',
           system: true
-        } as never)
-        em.persist(role)
+        })
       }
       for (const resource of snapshot.resources) {
         if (!resource.targets.includes('portal')) continue
         if (resource.code.startsWith('operations.')) continue
-        const existing = await em.findOne(PermissionGrantEntity, {
-          applicationId,
-          realm: 'portal',
-          roleId: role.roleId,
-          resourceKey: resource.code
-        } as never)
+        const existing = await grants.findOne({ realm: 'portal', roleId: role.roleId, resourceKey: resource.code })
         if (existing) continue
-        em.persist(
-          em.create(PermissionGrantEntity, {
-            applicationId,
-            realm: 'portal',
-            roleId: role.roleId,
-            resourceKey: resource.code,
-            effect: 'ALLOW'
-          } as never)
-        )
+        await grants.create({ realm: 'portal', roleId: role.roleId, resourceKey: resource.code, effect: 'ALLOW' })
       }
-      await ensureMemberRole(em, snapshot, applicationId, input.tenantId, entities)
-      const membership = await em.findOne(MembershipEntity, {
-        tenantId: input.tenantId,
-        userId: input.ownerUserId
-      } as never)
+      await ensureMemberRole(input.tenantId)
+      const membership = await memberships.findOne({ tenantId: input.tenantId, userId: input.ownerUserId })
       if (!membership) throw new Error('Owner membership was not created')
-      const binding = await em.findOne(PortalRoleBindingEntity, {
+      const binding = await bindings.findOne({
         roleId: role.roleId,
         subjectType: 'membership',
         subjectId: membership.membershipId
-      } as never)
+      })
       if (!binding) {
-        em.persist(
-          em.create(PortalRoleBindingEntity, {
-            applicationId,
-            roleId: role.roleId,
-            subjectType: 'membership',
-            subjectId: membership.membershipId,
-            scopeType: 'tenant',
-            tenantId: input.tenantId,
-            status: 'ACTIVE'
-          } as never)
-        )
+        await bindings.create({
+          roleId: role.roleId,
+          subjectType: 'membership',
+          subjectId: membership.membershipId,
+          scopeType: 'tenant',
+          tenantId: input.tenantId,
+          status: 'ACTIVE'
+        })
       }
     },
     /**
@@ -100,134 +107,65 @@ export function createOwnerInitializer(
      * of another tenant because the lookup is always tenant-scoped. An unknown code
      * falls back to `member` rather than leaving the person with no permissions.
      */
-    memberJoined: async (em, input) => {
-      await ensureMemberRole(em, snapshot, applicationId, input.tenantId, entities)
+    memberJoined: async (_context, input) => {
+      await ensureMemberRole(input.tenantId)
       const requested = input.roleTemplateRef?.trim()
-      const role =
-        (requested
-          ? await em.findOne(PortalRoleEntity, {
-              applicationId,
-              tenantId: input.tenantId,
-              code: requested,
-              status: 'ACTIVE'
-            } as never)
-          : null) ??
-        (await em.findOne(PortalRoleEntity, {
-          applicationId,
-          tenantId: input.tenantId,
-          code: DEFAULT_MEMBER_ROLE
-        } as never))
+      let role = requested
+        ? await roles.findOne({ tenantId: input.tenantId, code: requested, status: 'ACTIVE' })
+        : null
+      role ??= await roles.findOne({ tenantId: input.tenantId, code: DEFAULT_MEMBER_ROLE })
       if (!role) return
-      const binding = await em.findOne(PortalRoleBindingEntity, {
-        applicationId,
+      const binding = await bindings.findOne({
         roleId: role.roleId,
         subjectType: 'membership',
         subjectId: input.membershipId
-      } as never)
+      })
       if (binding) {
-        if (binding.status !== 'ACTIVE') binding.status = 'ACTIVE'
+        if (binding.status !== 'ACTIVE') {
+          await bindings.nativeUpdate({ roleBindingId: binding.roleBindingId }, { status: 'ACTIVE' })
+        }
         return
       }
-      em.persist(
-        em.create(PortalRoleBindingEntity, {
-          applicationId,
-          roleId: role.roleId,
-          subjectType: 'membership',
-          subjectId: input.membershipId,
-          scopeType: 'tenant',
-          tenantId: input.tenantId,
-          status: 'ACTIVE'
-        } as never)
-      )
-    },
-    transferOwner: async (em, input) => {
-      const role = await em.findOne(PortalRoleEntity, {
-        applicationId,
+      await bindings.create({
+        roleId: role.roleId,
+        subjectType: 'membership',
+        subjectId: input.membershipId,
+        scopeType: 'tenant',
         tenantId: input.tenantId,
-        code: 'owner'
-      } as never)
+        status: 'ACTIVE'
+      })
+    },
+    transferOwner: async (_context, input) => {
+      const role = await roles.findOne({ tenantId: input.tenantId, code: 'owner' })
       if (!role) throw new Error('Owner role is missing')
       if (input.oldOwnerMembershipId) {
-        const previous = await em.findOne(PortalRoleBindingEntity, {
-          applicationId,
+        const previous = await bindings.findOne({
           roleId: role.roleId,
           subjectType: 'membership',
           subjectId: input.oldOwnerMembershipId
-        } as never)
-        if (previous) previous.status = 'REVOKED'
+        })
+        if (previous) {
+          await bindings.nativeUpdate({ roleBindingId: previous.roleBindingId }, { status: 'REVOKED' })
+        }
       }
-      const binding = await em.findOne(PortalRoleBindingEntity, {
-        applicationId,
+      const binding = await bindings.findOne({
         roleId: role.roleId,
         subjectType: 'membership',
         subjectId: input.newOwnerMembershipId
-      } as never)
+      })
       if (binding) {
-        binding.status = 'ACTIVE'
+        await bindings.nativeUpdate({ roleBindingId: binding.roleBindingId }, { status: 'ACTIVE' })
       } else {
-        em.persist(
-          em.create(PortalRoleBindingEntity, {
-            applicationId,
-            roleId: role.roleId,
-            subjectType: 'membership',
-            subjectId: input.newOwnerMembershipId,
-            scopeType: 'tenant',
-            tenantId: input.tenantId,
-            status: 'ACTIVE'
-          } as never)
-        )
+        await bindings.create({
+          roleId: role.roleId,
+          subjectType: 'membership',
+          subjectId: input.newOwnerMembershipId,
+          scopeType: 'tenant',
+          tenantId: input.tenantId,
+          status: 'ACTIVE'
+        })
       }
     }
-  }
-}
-
-/**
- * Create the tenant's `member` role with the baseline grants, idempotently.
- *
- * Only resources that exist in the snapshot for the portal realm are granted, so a
- * deployment that ships fewer features simply gets a smaller role.
- */
-async function ensureMemberRole(
-  em: EntityManager,
-  snapshot: ContributionSnapshot,
-  applicationId: string,
-  tenantId: string,
-  { role: PortalRoleEntity, grant: PermissionGrantEntity }: IamEntitySet
-): Promise<void> {
-  let role = await em.findOne(PortalRoleEntity, { applicationId, tenantId, code: DEFAULT_MEMBER_ROLE } as never)
-  if (!role) {
-    role = em.create(PortalRoleEntity, {
-      applicationId,
-      tenantId,
-      code: DEFAULT_MEMBER_ROLE,
-      name: 'Member',
-      description: 'Tenant member (generated)',
-      status: 'ACTIVE',
-      system: true
-    } as never)
-    em.persist(role)
-  }
-  const available = new Set(
-    snapshot.resources.filter((resource) => resource.targets.includes('portal')).map((resource) => resource.code)
-  )
-  for (const code of MEMBER_RESOURCES) {
-    if (!available.has(code)) continue
-    const existing = await em.findOne(PermissionGrantEntity, {
-      applicationId,
-      realm: 'portal',
-      roleId: role.roleId,
-      resourceKey: code
-    } as never)
-    if (existing) continue
-    em.persist(
-      em.create(PermissionGrantEntity, {
-        applicationId,
-        realm: 'portal',
-        roleId: role.roleId,
-        resourceKey: code,
-        effect: 'ALLOW'
-      } as never)
-    )
   }
 }
 

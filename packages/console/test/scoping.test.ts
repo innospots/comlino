@@ -2,7 +2,7 @@ import { portalRealmEntities } from '@comlino/portal'
 import { Context } from 'cordis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
-import { createOrm, DatabaseService, type Orm } from '@comlino/core/database'
+import { createOrm, DatabaseService, type EntityClassLike, type Orm } from '@comlino/core/database'
 import {
   ProjectRepository,
   ProjectService,
@@ -33,7 +33,7 @@ beforeAll(async () => {
       connection: { filename: ':memory:' },
       options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
     },
-    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as never,
+    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as EntityClassLike[],
     memory: true
   })
   db = new DatabaseService(new Context(), orm)

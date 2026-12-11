@@ -1,4 +1,5 @@
 import type { AuthorizationContext } from '@comlino/base'
+import type { FilterQuery } from '@mikro-orm/core'
 import type { DatabaseService } from '@comlino/core/database'
 import { TenantRepository, WorkspaceRepository } from '@comlino/core/database'
 import { PROJECT_CREATE, PROJECT_LIST } from '../domain/constant/project.constants.js'
@@ -41,13 +42,13 @@ export class ProjectRepository {
 
   /** Whether the parent workspace exists and is active in the caller's tenant. */
   async hasActiveWorkspace(context: AuthorizationContext, workspaceId: string): Promise<boolean> {
-    const row = await this.workspace.findOne(context, { workspaceId, status: 'ACTIVE' } as never)
+    const row = await this.workspace.findOne(context, { workspaceId, status: 'ACTIVE' } as FilterQuery<ProjectEntity>)
     return row !== null
   }
 
   /** Project by code inside the caller's tenant + workspace. */
   async findByCode(context: AuthorizationContext, code: string): Promise<ProjectEntity | null> {
-    return (await this.read.findOne(context, { code } as never)) as ProjectEntity | null
+    return (await this.read.findOne(context, { code } as FilterQuery<ProjectEntity>)) as ProjectEntity | null
   }
 
   /** List projects ordered by code. */

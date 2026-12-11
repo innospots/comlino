@@ -8,6 +8,7 @@
  */
 import semver from 'semver'
 import type { Realm } from '@comlino/base'
+import type { DatabaseDriver } from '@comlino/core/config'
 import type { InstalledArtifact } from '../store/index.js'
 import type { DesiredExtensions } from '../plan/state.js'
 
@@ -48,7 +49,7 @@ export class ResolutionError extends Error {
 }
 
 function databaseCompatible(artifact: InstalledArtifact, database: string): boolean {
-  return artifact.manifest.compatibility.databases.includes(database as never)
+  return artifact.manifest.compatibility.databases.includes(database as DatabaseDriver)
 }
 
 function rangeSatisfied(version: string, range: string): boolean {

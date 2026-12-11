@@ -144,7 +144,7 @@ ctx.get('api').register({
   },
   handler: async (request: RouteRequest) => {
     // authorization 已由 AccessGuard 签发；业务规则在领域 Service 中
-    return ctx.get('customers').page(request.authorization!, request.query as never)
+    return ctx.get('customers').page(request.authorization!, request.query as PageQuery)
   }
 })
 ```

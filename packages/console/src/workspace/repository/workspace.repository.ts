@@ -1,4 +1,5 @@
 import type { AuthorizationContext } from '@comlino/base'
+import type { FilterQuery } from '@mikro-orm/core'
 import type { DatabaseService } from '@comlino/core/database'
 import { TenantRepository } from '@comlino/core/database'
 import { WORKSPACE_CREATE, WORKSPACE_LIST } from '../domain/constant/workspace.constants.js'
@@ -39,12 +40,12 @@ export class WorkspaceRepository {
 
   /** Find one workspace by code inside the caller's tenant. */
   async findByCode(context: AuthorizationContext, code: string): Promise<WorkspaceEntity | null> {
-    return (await this.read.findOne(context, { code } as never)) as WorkspaceEntity | null
+    return (await this.read.findOne(context, { code } as FilterQuery<WorkspaceEntity>)) as WorkspaceEntity | null
   }
 
   /** Find an active workspace; used by parent-scope validation. */
   async findActive(context: AuthorizationContext, workspaceId: string): Promise<WorkspaceEntity | null> {
-    return (await this.read.findOne(context, { workspaceId, status: 'ACTIVE' } as never)) as WorkspaceEntity | null
+    return (await this.read.findOne(context, { workspaceId, status: 'ACTIVE' } as FilterQuery<WorkspaceEntity>)) as WorkspaceEntity | null
   }
 
   /** Create a workspace; a duplicate code surfaces as a conflict. */

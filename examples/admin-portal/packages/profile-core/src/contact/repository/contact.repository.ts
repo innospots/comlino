@@ -1,4 +1,5 @@
 import type { AuthorizationContext } from '@comlino/base'
+import type { FilterQuery } from '@mikro-orm/core'
 import { TenantRepository, type DatabaseService } from '@comlino/core/database'
 import { CONTACT_READ, CONTACT_UPDATE } from '../domain/constants/contact.constants.js'
 import { ContactEntity } from '../domain/entity/contact.entity.js'
@@ -26,14 +27,14 @@ export class ContactRepository implements ContactStore {
   }
 
   async find(context: AuthorizationContext, principalId: string): Promise<ContactEntity | null> {
-    return (await this.read.findOne(context, { principalId } as never)) as ContactEntity | null
+    return (await this.read.findOne(context, { principalId } as FilterQuery<ContactEntity>)) as ContactEntity | null
   }
 
   async findForUpdate(
     context: AuthorizationContext,
     principalId: string
   ): Promise<ContactEntity | null> {
-    return (await this.write.findOne(context, { principalId } as never)) as ContactEntity | null
+    return (await this.write.findOne(context, { principalId } as FilterQuery<ContactEntity>)) as ContactEntity | null
   }
 
   async save(

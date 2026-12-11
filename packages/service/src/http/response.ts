@@ -38,7 +38,7 @@ export async function sendHttpResult(
       return reply.send(streamResult.body)
     }
     if (result === undefined || result === null) return reply.status(204).send()
-    return reply.send(result as never)
+    return reply.send(result)
   }
   if (mode === 'native') {
     if (result && typeof result === 'object' && 'statusCode' in (result as Record<string, unknown>)) {
@@ -66,7 +66,7 @@ export async function sendHttpResult(
     }
     if (result === undefined || result === null) return reply.status(204).send()
     reply.header('cache-control', 'no-store')
-    return reply.send(result as never)
+    return reply.send(result)
   }
   if (result === undefined) return reply.status(204).send()
   reply.header('cache-control', 'no-store')

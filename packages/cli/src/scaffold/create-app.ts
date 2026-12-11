@@ -180,7 +180,7 @@ export async function createApp(context: CommandContext): Promise<void> {
     const appDir = join(root, 'apps', app.realm)
     const presetForApp = preset === 'admin-portal' ? (app.realm === 'admin' ? 'admin' : 'portal') : preset === 'console' ? 'console' : preset === 'service' ? 'service' : preset === 'minimal' ? 'minimal' : 'portal'
     await write(join(appDir, 'package.json'), `${JSON.stringify({ name: `${appId}-${app.realm}`, version: '0.1.0', private: true, type: 'module' }, null, 2)}\n`)
-    await write(join(appDir, 'src', 'server', 'main.ts'), APP_TEMPLATE(app.realm, presetForApp as never, appId))
+    await write(join(appDir, 'src', 'server', 'main.ts'), APP_TEMPLATE(app.realm, presetForApp as Parameters<typeof APP_TEMPLATE>[1], appId))
     const profile = context.profile || 'dev'
     await write(join(appDir, 'config', `application.${profile}.yaml`), configFor(appId, app.realm, app.port, preset, profile))
     await write(join(appDir, 'config', 'application.prod.yaml'), configFor(appId, app.realm, app.port, preset, 'prod'))

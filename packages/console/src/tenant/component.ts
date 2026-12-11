@@ -19,11 +19,12 @@ export function createTenantsComponent(options: ConsoleComponentOptions, capabil
     inject: ['database', 'contributions'],
     apply(ctx) {
       const snapshot = getSnapshot(ctx, options.snapshot)
+      const db = getDb(ctx)
       const tenants = new TenantService({
         applicationId: options.applicationId,
-        db: getDb(ctx),
+        db,
         initializer: options.tenantInitializer ?? (options.realm === 'portal'
-          ? createOwnerInitializer(snapshot, options.applicationId, options.entities.iam)
+          ? createOwnerInitializer(snapshot, options.applicationId, options.entities.iam, db)
           : undefined),
         onAuthorizationChanged: () => (ctx.get('iam') as IamService | undefined)?.invalidate()
       })

@@ -1,4 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
+import type { PageQuery } from '@comlino/base'
 import type { AdminOperationsService } from '../service/operations.service.js'
 
 export function registerListAuditEndpoint(api: ApiRegistry, operations: AdminOperationsService): void {
@@ -15,7 +16,7 @@ export function registerListAuditEndpoint(api: ApiRegistry, operations: AdminOpe
         actorId: query.actorId as string | undefined,
         action: query.action as string | undefined,
         success: query.success === undefined ? undefined : query.success === 'true',
-        query: { page: query.page as number, pageSize: query.pageSize as number, sort: query.sort as never }
+        query: { page: query.page as number, pageSize: query.pageSize as number, sort: query.sort as PageQuery['sort'] }
       })
     }
   })

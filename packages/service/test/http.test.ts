@@ -228,7 +228,7 @@ describe('http adapter', () => {
     const { api, server } = await setup(undefined, {
       authorizationPort: {
         async authorize({ context, resource }) {
-          return { ...context, resource, policyVersion: '1', rowPredicate: { op: 'and', children: [] }, fields: {} } as never
+          return { ...context, resource, policyVersion: '1', rowPredicate: { op: 'and', children: [] }, fields: {} } as unknown as AuthorizationContext
         }
       }
     })

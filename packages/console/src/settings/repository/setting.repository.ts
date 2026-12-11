@@ -1,4 +1,5 @@
 import type { DatabaseService } from '@comlino/core/database'
+import type { FilterQuery } from '@mikro-orm/core'
 import { SettingEntity } from '../domain/entity/settings.entity.js'
 
 /** The three scope keys one resolution reads, highest precedence last. */
@@ -38,7 +39,7 @@ export class SettingRepository {
         applicationId: this.application.applicationId,
         realm: this.application.realm,
         scopeKey: { $in: [...scopeKeys] }
-      } as never)
+      } as FilterQuery<SettingEntity>)
     ) as Promise<SettingEntity[]>
   }
 
@@ -50,7 +51,7 @@ export class SettingRepository {
         realm: this.application.realm,
         scopeKey,
         key
-      } as never)
+      } as FilterQuery<SettingEntity>)
     )) as SettingEntity | null
   }
 

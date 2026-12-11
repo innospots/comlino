@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir,readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { loadApplicationConfig } from '@comlino/core/config'
+import { loadApplicationConfig, type AppProfile } from '@comlino/core/config'
 import { ArtifactStore,diagnoseExtension } from '@comlino/extensions'
 import { validateResourceRoot } from '@comlino/web'
 import { CliError,type CommandContext,emit,rootOf,assertOneOf,write,TEST_DRIVERS } from '../shared/command-context.js'
@@ -19,7 +19,7 @@ export async function checkProject(context: CommandContext): Promise<void> {
     const appRoot = join(root, 'apps', app)
     if (!existsSync(join(appRoot, 'config'))) continue
     try {
-      await loadApplicationConfig({ root: appRoot, profile: context.profile as never })
+      await loadApplicationConfig({ root: appRoot, profile: context.profile as AppProfile })
     } catch (error) {
       issues.push({ severity: 'error', code: 'CONFIG', message: `apps/${app}: ${(error as Error).message}` })
     }
@@ -60,7 +60,7 @@ export async function doctor(context: CommandContext): Promise<void> {
   for (const app of ['admin', 'portal']) {
     if (!existsSync(join(root, 'apps', app, 'config'))) continue
     try {
-      await loadApplicationConfig({ root: join(root, 'apps', app), profile: context.profile as never })
+      await loadApplicationConfig({ root: join(root, 'apps', app), profile: context.profile as AppProfile })
       checks.push({ id: `config:${app}`, ok: true })
     } catch (error) {
       checks.push({ id: `config:${app}`, ok: false, detail: (error as Error).message })

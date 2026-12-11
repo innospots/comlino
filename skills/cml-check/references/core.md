@@ -109,6 +109,8 @@ base YAML -> profile overlay -> ${ENV} interpolation -> env overrides
 One process owns one MikroORM instance. Request/task work gets a forked EntityManager.
 
 - `DatabaseService` owns `withEntityManager()` and REQUIRED transactions.
+- System/startup services use `database.scoped(entity, scope)` and `ScopedRepository`;
+  business services never receive the EntityManager.
 - Nested transactions join the outer transaction; mark rollback-only explicitly when needed.
 - Repositories AND the mandatory scope filter, row predicate and caller filter.
 - A repository update uses an explicit `updatableFields` whitelist and protected fields.
@@ -128,7 +130,7 @@ One process owns one MikroORM instance. Request/task work gets a forked EntityMa
 @Entity({ tableName: 'crm_customer' })
 export class CustomerEntity extends TenantEntity {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
-  customerId: string = createEntityId(this.constructor as never)
+  customerId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
 
   static override idPrefix(): string {
     return 'cus'

@@ -1,5 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
-import type { TenantProfileService } from '@comlino/console'
+import type { TenantProfileInput, TenantProfileService } from '@comlino/console'
 import { assertTenant } from '../../request-context.js'
 import { PROFILE_UPDATE_SCHEMA } from '../domain/request/tenant.schema.js'
 
@@ -11,6 +11,6 @@ export function registerUpdateTenantProfileEndpoint(api: ApiRegistry, profiles: 
     path: '/api/tenants/:id/profile',
     access: { type: 'resource', resource: 'tenant.profile:update', scope: 'tenant' },
     schema: { body: PROFILE_UPDATE_SCHEMA },
-    handler: (request) => profiles.upsert(assertTenant(request.context, (request.params as { id: string }).id), request.body as never)
+    handler: (request) => profiles.upsert(assertTenant(request.context, (request.params as { id: string }).id), request.body as TenantProfileInput)
   })
 }

@@ -100,8 +100,8 @@ describe('entity inheritance and scoped repository', () => {
     const { orm, repo } = await setup()
     const created = await repo.create(authz('t1'), { name: 'Acme' })
     await expect(repo.findById(authz('t2'), created.customerId)).rejects.toThrow(/RESOURCE.NOT_FOUND/)
-    await expect(repo.update(authz('t1'), created.customerId, { tenantId: 't2' } as never)).rejects.toThrow(/RESOURCE.CONFLICT/)
-    await expect(repo.update(authz('t1'), created.customerId, { createdBy: 'x' } as never)).rejects.toThrow(/RESOURCE.CONFLICT/)
+    await expect(repo.update(authz('t1'), created.customerId, { tenantId: 't2' })).rejects.toThrow(/RESOURCE.CONFLICT/)
+    await expect(repo.update(authz('t1'), created.customerId, { createdBy: 'x' })).rejects.toThrow(/RESOURCE.CONFLICT/)
     const updated = await repo.update(authz('t1'), created.customerId, { name: 'Acme 2' })
     expect(updated.name).toBe('Acme 2')
     expect(updated.updatedBy).toBe('u1')
@@ -222,6 +222,21 @@ describe('migrations', () => {
 
     await writeFile(file, 'create table test_migration_customer (id varchar(36) primary key, name varchar(255));')
     await expect(runner.run({ dialect: 'sqlite' })).rejects.toThrow(/Checksum mismatch/)
+    await orm.close(true)
+  })
+})
+
+describe('scoped repository boundary', () => {
+  it('adds configured scope and never returns rows outside it', async () => {
+    const { orm, db } = await setup()
+    const t1 = db.scoped(CustomerEntity, { tenantId: 't1' })
+    const t2 = db.scoped(CustomerEntity, { tenantId: 't2' })
+    const row = await t1.create({ name: 'Scoped' })
+    expect(row.tenantId).toBe('t1')
+    expect(await t1.findOne({ customerId: row.customerId })).not.toBeNull()
+    expect(await t2.findOne({ customerId: row.customerId })).toBeNull()
+    expect(await t1.count()).toBe(1)
+    expect(await t2.count()).toBe(0)
     await orm.close(true)
   })
 })

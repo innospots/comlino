@@ -8,7 +8,7 @@ import {
   type AuthorizationContext,
   type ExecutionContext
 } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
+import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { DictionaryEntity } from '../domain/entity/index.js'
 
@@ -30,6 +30,8 @@ export interface DictionaryView {
 type DictionaryItem = DictionaryView['items'][number]
 
 export class DictionaryService {
+  private readonly dictionaries: ScopedRepository<DictionaryEntity>
+
   constructor(
     private readonly options: {
       applicationId: string
@@ -37,43 +39,45 @@ export class DictionaryService {
       snapshot: ContributionSnapshot
     }
   ) {
+    this.dictionaries = options.db.scoped(DictionaryEntity, { applicationId: options.applicationId })
   }
 
   /** Synchronize system dictionary definitions and items. */
   async sync(): Promise<{ inserted: number; updated: number }> {
-    return this.options.db.transaction(this.systemContext(), async (em) => {
+    return this.options.db.transaction(this.systemContext(), async () => {
       let inserted = 0
       let updated = 0
       const activeKeys = new Set(
         this.options.snapshot.dictionaries.map((definition) => `${definition.namespace}.${definition.code}`)
       )
       for (const definition of this.options.snapshot.dictionaries) {
-        const existing = await em.findOne(DictionaryEntity, {
-          applicationId: this.options.applicationId,
+        const existing = await this.dictionaries.findOne({
           scopeKey: 'app',
           namespace: definition.namespace,
           code: definition.code
-        } as never)
-        let dictionary = existing
-        if (!dictionary) {
-          dictionary = em.create(DictionaryEntity, {
-            applicationId: this.options.applicationId,
+        })
+        if (!existing) {
+          const declared = definition.items.map((item): DictionaryItem => ({
+            id: randomUUID(),
+            value: item.value,
+            labelKey: item.labelKey,
+            labelI18n: {},
+            sortOrder: item.sortOrder ?? 0,
+            status: item.status === 'inactive' ? 'INACTIVE' : 'ACTIVE'
+          }))
+          await this.dictionaries.create({
             scopeKey: 'app',
             namespace: definition.namespace,
             code: definition.code,
             labelKey: definition.labelKey,
             status: 'ACTIVE',
-            system: true
-          } as never)
-          em.persist(dictionary)
+            system: true,
+            items: JSON.stringify(declared)
+          })
           inserted++
-        } else {
-          dictionary.labelKey = definition.labelKey
-          dictionary.status = 'ACTIVE'
-          dictionary.system = true
-          updated++
+          continue
         }
-        const items = JSON.parse(dictionary.items) as DictionaryItem[]
+        const items = JSON.parse(existing.items) as DictionaryItem[]
         const existingByValue = new Map(items.map((item) => [item.value, item]))
         const declared = definition.items.map((item): DictionaryItem => ({
           id: existingByValue.get(item.value)?.id ?? randomUUID(),
@@ -84,20 +88,23 @@ export class DictionaryService {
           status: item.status === 'inactive' ? 'INACTIVE' : 'ACTIVE'
         }))
         const activeValues = new Set(declared.map(({ value }) => value))
-        dictionary.items = JSON.stringify([
-          ...declared,
-          ...items.filter(({ value }) => !activeValues.has(value)).map((item) => ({ ...item, status: 'INACTIVE' }))
-        ])
+        await this.dictionaries.nativeUpdate({ dictionaryId: existing.dictionaryId }, {
+          labelKey: definition.labelKey,
+          status: 'ACTIVE',
+          system: true,
+          items: JSON.stringify([
+            ...declared,
+            ...items.filter(({ value }) => !activeValues.has(value)).map((item) => ({ ...item, status: 'INACTIVE' }))
+          ])
+        })
+        updated++
       }
-      const systemDictionaries = await em.find(DictionaryEntity, {
-        applicationId: this.options.applicationId,
-        scopeKey: 'app',
-        system: true
-      } as never)
+      const systemDictionaries = await this.dictionaries.find({ scopeKey: 'app', system: true })
       for (const dictionary of systemDictionaries) {
-        if (!activeKeys.has(`${dictionary.namespace}.${dictionary.code}`)) dictionary.status = 'DISABLED'
+        if (!activeKeys.has(`${dictionary.namespace}.${dictionary.code}`)) {
+          await this.dictionaries.nativeUpdate({ dictionaryId: dictionary.dictionaryId }, { status: 'DISABLED' })
+        }
       }
-      await em.flush()
       return { inserted, updated }
     })
   }
@@ -105,12 +112,9 @@ export class DictionaryService {
   /** List application and optional tenant dictionaries. */
   async list(tenantId?: string): Promise<DictionaryView[]> {
     const scopeKey = tenantId ? `tenant:${tenantId}` : 'app'
-    const dictionaries = await this.options.db.withEntityManager((em) =>
-      em.find(DictionaryEntity, {
-        applicationId: this.options.applicationId,
-        status: 'ACTIVE',
-        $or: [{ scopeKey: 'app' }, { scopeKey }]
-      } as never, { orderBy: { namespace: 'asc', code: 'asc' } as never })
+    const dictionaries = await this.dictionaries.find(
+      { status: 'ACTIVE', $or: [{ scopeKey: 'app' }, { scopeKey }] },
+      { orderBy: { namespace: 'asc', code: 'asc' } }
     )
     const selected = new Map<string, DictionaryEntity>()
     for (const dictionary of dictionaries) {
@@ -178,37 +182,45 @@ export class DictionaryService {
       throw new AuthorizationError(undefined, { reason: 'tenant scope must match the selected tenant' })
     }
     const scopeKey = input.tenantId ? `tenant:${input.tenantId}` : 'app'
-    return this.options.db.transaction(this.systemContext(), async (em) => {
-      let dictionary = await em.findOne(DictionaryEntity, {
-        applicationId: this.options.applicationId,
+    const result = await this.options.db.transaction(this.systemContext(), async () => {
+      const dictionary = await this.dictionaries.findOne({
         scopeKey,
         namespace: input.namespace,
         code: input.code
-      } as never)
+      })
       if (!dictionary) {
-        dictionary = em.create(DictionaryEntity, {
-          applicationId: this.options.applicationId,
+        const created = await this.dictionaries.create({
           scopeKey,
           namespace: input.namespace,
           code: input.code,
           labelKey: input.labelKey ?? `${input.namespace}.${input.code}`,
           status: 'ACTIVE',
-          system: false
-        } as never)
-        em.persist(dictionary)
-      } else if (dictionary.system) {
+          system: false,
+          items: JSON.stringify(input.items.map((item): DictionaryItem => ({
+            id: randomUUID(),
+            value: item.value,
+            labelI18n: item.labelI18n,
+            sortOrder: item.sortOrder ?? 0,
+            status: 'ACTIVE'
+          })))
+        })
+        return { id: created.dictionaryId }
+      }
+      if (dictionary.system) {
         throw new ConflictError(undefined, { reason: 'system dictionary values are managed by sync' })
       }
-      dictionary.items = JSON.stringify(input.items.map((item): DictionaryItem => ({
-        id: randomUUID(),
-        value: item.value,
-        labelI18n: item.labelI18n,
-        sortOrder: item.sortOrder ?? 0,
-        status: 'ACTIVE'
-      })))
-      await em.flush()
+      await this.dictionaries.nativeUpdate({ dictionaryId: dictionary.dictionaryId }, {
+        items: JSON.stringify(input.items.map((item): DictionaryItem => ({
+          id: randomUUID(),
+          value: item.value,
+          labelI18n: item.labelI18n,
+          sortOrder: item.sortOrder ?? 0,
+          status: 'ACTIVE'
+        })))
+      })
       return { id: dictionary.dictionaryId }
     })
+    return result
   }
 
   private systemContext(): ExecutionContext {

@@ -1,4 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
+import type { PageQuery } from '@comlino/base'
 import type { AdminOperationsService } from '../service/operations.service.js'
 
 export function registerListTenantsEndpoint(api: ApiRegistry, operations: AdminOperationsService): void {
@@ -10,7 +11,7 @@ export function registerListTenantsEndpoint(api: ApiRegistry, operations: AdminO
     audit: { action: 'operations.tenants.list', resource: 'operations.tenant:list' },
     handler: (request) => {
       const query = (request.query ?? {}) as Record<string, unknown>
-      return operations.listTenants({ page: query.page as number, pageSize: query.pageSize as number, sort: query.sort as never })
+      return operations.listTenants({ page: query.page as number, pageSize: query.pageSize as number, sort: query.sort as PageQuery['sort'] })
     }
   })
 }

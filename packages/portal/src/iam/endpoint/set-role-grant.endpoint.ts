@@ -1,5 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
-import type { IamService } from '@comlino/console'
+import type { GrantInput, IamService } from '@comlino/console'
 import { assertCanDelegate } from '@comlino/console'
 import { tenantOf } from '../../request-context.js'
 import { GRANTS_SCHEMA } from '../domain/request/iam.schema.js'
@@ -16,7 +16,7 @@ export function registerSetRoleGrantEndpoint(api: ApiRegistry, iam: IamService):
       const grants = (request.body as { grants: Array<{ resourceKey: string; fieldPolicy?: Record<string, 'read' | 'mask' | 'omit'> }> }).grants ?? []
       await assertCanDelegate(iam, request.context, grants)
       const delegableResources = await iam.effectiveResourceCodes(request.context.principal, request.context.scope)
-      await iam.setGrants((request.params as { id: string }).id, grants as never, tenantOf(request.context), { delegableResources })
+      await iam.setGrants((request.params as { id: string }).id, grants as GrantInput[], tenantOf(request.context), { delegableResources })
       return { updated: true }
     }
   })

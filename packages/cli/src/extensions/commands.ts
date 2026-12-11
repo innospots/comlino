@@ -1,6 +1,7 @@
 import { readFile,stat } from 'node:fs/promises'
 import { join,resolve } from 'node:path'
 import { diagnoseExtension,packExtension,validateExtensionDirectory,type ExtensionPlan } from '@comlino/extensions'
+import type { Realm } from '@comlino/base'
 import { CliError,type CommandContext,emit,rootOf,assertOneOf,write } from '../shared/command-context.js'
 import { installerFor } from './installer.js'
 
@@ -88,7 +89,7 @@ export async function extensionDisable(context: CommandContext): Promise<void> {
     context.profile,
     target as 'admin' | 'portal' | 'standalone'
   )
-  await installer.disable(context.id as string, target as never)
+  await installer.disable(context.id as string, target as Realm)
   await emit(context, { disabled: context.id }, `Disabled ${context.id}`)
 }
 

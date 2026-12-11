@@ -3,7 +3,8 @@ import { Context } from 'cordis'
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
 import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
-import { createOrm, DatabaseService } from '@comlino/core/database'
+import type { FilterQuery } from '@mikro-orm/core'
+import { createOrm, DatabaseService, type EntityClassLike } from '@comlino/core/database'
 import {
   DictionaryService,
   IamService,
@@ -97,7 +98,7 @@ let db: DatabaseService
 beforeAll(async () => {
   orm = await createOrm({
     database: { driver: 'sqlite', connection: { filename: ':memory:' }, options: { journalMode: 'DELETE', busyTimeoutMs: 0 } },
-    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as never,
+    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as EntityClassLike[],
     memory: true
   })
   db = new DatabaseService(new Context(), orm)
@@ -182,14 +183,14 @@ describe('console domain services', () => {
     const tenants = new TenantService({
       applicationId: 'app',
       db,
-      initializer: createOwnerInitializer(snapshot, 'app', portalRealmEntities.iam)
+      initializer: createOwnerInitializer(snapshot, 'app', portalRealmEntities.iam, db)
     })
     const tenant = await tenants.create({ name: 'Transfer', code: 'transfer-owner', ownerUserId: 'u-owner' })
     await tenants.ensureMembership(tenant.id, 'u-next')
     await tenants.transferOwner(tenant.id, 'u-next', 'u-owner')
     const updated = await tenants.get(tenant.id)
     const bindings = await db.withEntityManager((em) =>
-      em.find(PortalRoleBindingEntity, { tenantId: tenant.id, subjectType: 'membership' } as never)
+      em.find(PortalRoleBindingEntity, { tenantId: tenant.id, subjectType: 'membership' } as FilterQuery<PortalRoleBindingEntity>)
     )
     expect(bindings.find((binding) => binding.subjectId === updated.ownerMembershipId)?.status).toBe('ACTIVE')
     const previous = bindings.find((binding) => binding.subjectId !== updated.ownerMembershipId)

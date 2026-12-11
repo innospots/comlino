@@ -1,6 +1,6 @@
 import { existsSync,readFileSync } from 'node:fs'
 import { dirname,join } from 'node:path'
-import { loadApplicationConfig } from '@comlino/core/config'
+import { loadApplicationConfig, type AppProfile } from '@comlino/core/config'
 import { ArtifactStore,ExtensionInstaller,OperationLog } from '@comlino/extensions'
 import { CLI_VERSION } from '../shared/command-context.js'
 
@@ -38,7 +38,7 @@ function installedVersion(appRoot: string, name: string): string | undefined {
  * `extensionsFile`, `lockFile`) whenever it declares them. Hardcoding
  * `<root>/config/extensions.yaml` made the CLI and the server read different
  * files as soon as a project moved that state elsewhere — the CLI reported
- * success while the lock the server verifies was never written.
+ * success while the lock the server verifies was not written.
  */
 export async function installerFor(
   root: string,
@@ -52,7 +52,7 @@ export async function installerFor(
   const realmRoot = existsSync(join(candidate, 'config')) ? candidate : portalRoot
   let config
   if (existsSync(join(realmRoot, 'config'))) {
-    config = await loadApplicationConfig({ root: realmRoot, profile: profile as never })
+    config = await loadApplicationConfig({ root: realmRoot, profile: profile as AppProfile })
   }
   const database = config?.database?.driver ?? 'sqlite'
   const allowUnsigned = profile !== 'prod'

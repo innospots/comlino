@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join,resolve } from 'node:path'
-import { loadApplicationConfig } from '@comlino/core/config'
-import { createOrm,DatabaseService } from '@comlino/core/database'
+import { loadApplicationConfig, type AppProfile } from '@comlino/core/config'
+import { createOrm,DatabaseService, type EntityClassLike } from '@comlino/core/database'
 import { adminRealmEntities } from '@comlino/admin'
 import { portalRealmEntities } from '@comlino/portal'
 import { consoleEntities } from '@comlino/console'
@@ -17,7 +17,7 @@ async function loadCliConfig(root: string, profile: string) {
   for (const app of ['portal', 'admin']) {
     const appRoot = join(root, 'apps', app)
     if (existsSync(join(appRoot, 'config'))) {
-      const config = await loadApplicationConfig({ root: appRoot, profile: profile as never })
+      const config = await loadApplicationConfig({ root: appRoot, profile: profile as AppProfile })
       return { config, appRoot, app }
     }
   }
@@ -63,7 +63,7 @@ export async function dbMigrate(context: CommandContext): Promise<void> {
   const { config } = await loadCliConfig(root, context.profile)
   if (!config.database) throw new CliError('No database configured', 2)
   const entities = [...new Set([...consoleEntities('admin', adminRealmEntities), ...consoleEntities('portal', portalRealmEntities)])]
-  const orm = await createOrm({ database: config.database, entities: entities as never })
+  const orm = await createOrm({ database: config.database, entities: entities as EntityClassLike[] })
   const db = new DatabaseService(new (await import('cordis')).Context(), orm)
   try {
     const installer = await installerFor(root, context.profile)

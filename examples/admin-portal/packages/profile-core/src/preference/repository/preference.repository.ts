@@ -1,4 +1,5 @@
 import type { AuthorizationContext } from '@comlino/base'
+import type { FilterQuery } from '@mikro-orm/core'
 import { TenantRepository, type DatabaseService } from '@comlino/core/database'
 import { PREFERENCE_READ, PREFERENCE_UPDATE } from '../domain/constants/preference.constants.js'
 import { PreferenceEntity } from '../domain/entity/preference.entity.js'
@@ -33,14 +34,14 @@ export class PreferenceRepository implements PreferenceStore {
   }
 
   async find(context: AuthorizationContext, principalId: string): Promise<PreferenceEntity | null> {
-    return (await this.read.findOne(context, { principalId } as never)) as PreferenceEntity | null
+    return (await this.read.findOne(context, { principalId } as FilterQuery<PreferenceEntity>)) as PreferenceEntity | null
   }
 
   async findForUpdate(
     context: AuthorizationContext,
     principalId: string
   ): Promise<PreferenceEntity | null> {
-    return (await this.write.findOne(context, { principalId } as never)) as PreferenceEntity | null
+    return (await this.write.findOne(context, { principalId } as FilterQuery<PreferenceEntity>)) as PreferenceEntity | null
   }
 
   async save(

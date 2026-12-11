@@ -1,4 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
+import type { PageQuery } from '@comlino/base'
 import { NotFoundError } from '@comlino/base'
 import type { AuditService } from '@comlino/console'
 import { tenantOf, queryOf } from '../../request-context.js'
@@ -20,7 +21,7 @@ export function registerListOperationLogEndpoint(api: ApiRegistry, audit: AuditS
         actorId: query.actorId as string | undefined,
         action: query.action as string | undefined,
         success: query.success === undefined ? undefined : query.success === 'true' || query.success === true,
-        query: { page: query.page as number, pageSize: query.pageSize as number, sort: query.sort as never }
+        query: { page: query.page as number, pageSize: query.pageSize as number, sort: query.sort as PageQuery['sort'] }
       })
     }
   })

@@ -28,7 +28,8 @@ import {
   type ScopeType,
   type SubjectType
 } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
+import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { FilterQuery } from '@mikro-orm/core'
 import { defaultScopePolicy, issueAuthorizationContext, type AuthorizationPort, type AuthorizationRequest, type ScopePolicy } from '@comlino/service'
 import { assertCanDelegate } from '../manager/grant-delegation.manager.js'
 import { ConsoleCodes } from '../../contracts.js'
@@ -67,6 +68,13 @@ export interface RoleInput {
   name: string
   description?: string
   system?: boolean
+}
+
+/** Role metadata/status update. */
+export interface RoleUpdateInput {
+  name?: string
+  description?: string
+  status?: 'ACTIVE' | 'DISABLED'
 }
 
 /** Input for one resource grant. */
@@ -188,12 +196,18 @@ function assertResourceScope(resourceScope: ScopeType, scope: Scope): void {
 export class IamService implements AuthorizationPort {
   private readonly options: IamServiceOptions
   private readonly db: DatabaseService
+  private readonly roles: ScopedRepository<InstanceType<IamServiceOptions['entities']['role']>>
+  private readonly bindings: ScopedRepository<InstanceType<IamServiceOptions['entities']['roleBinding']>>
+  private readonly grants: ScopedRepository<InstanceType<IamServiceOptions['entities']['grant']>>
   private readonly realmScopePolicy: ScopePolicy
   private readonly decisions = new Map<string, CachedDecision>()
 
   constructor(options: IamServiceOptions) {
     this.options = options
     this.db = options.db
+    this.roles = options.db.scoped(options.entities.role, { applicationId: options.applicationId })
+    this.bindings = options.db.scoped(options.entities.roleBinding, { applicationId: options.applicationId })
+    this.grants = options.db.scoped(options.entities.grant, { applicationId: options.applicationId })
     this.realmScopePolicy = defaultScopePolicy(options.realm)
   }
 
@@ -207,25 +221,15 @@ export class IamService implements AuthorizationPort {
       throw new ValidationError([{ field: 'tenantId', code: 'REQUIRED', message: 'tenantId is required' }], CommonCodes.INVALID_ARGUMENT)
     }
     try {
-      const role = await this.db.withEntityManager(async (em) => {
-        const existing = await em.findOne(this.options.entities.role, {
-          applicationId: this.options.applicationId,
-          tenantId,
-          code: input.code
-        } as never)
-        if (existing) throw new ConflictError(undefined, { field: 'code' })
-        const entity = em.create(this.options.entities.role, {
-          applicationId: this.options.applicationId,
-          tenantId,
-          code: input.code,
-          name: input.name,
-          description: input.description,
-          system: input.system ?? false,
-          status: 'ACTIVE'
-        } as never)
-        em.persist(entity)
-        await em.flush()
-        return entity
+      const existing = await this.roles.findOne({ tenantId, code: input.code })
+      if (existing) throw new ConflictError(undefined, { field: 'code' })
+      const role = await this.roles.create({
+        tenantId,
+        code: input.code,
+        name: input.name,
+        description: input.description,
+        system: input.system ?? false,
+        status: 'ACTIVE'
       })
       this.invalidate()
       return { id: role.roleId }
@@ -241,15 +245,9 @@ export class IamService implements AuthorizationPort {
     tenantId?: string,
     filter: { input?: string; status?: string } = {}
   ): Promise<Array<{ id: string; code: string; name: string; description?: string; tenantId: string; status: string; system: boolean }>> {
-    const rows = await this.db.withEntityManager((em) =>
-      em.find(
-        this.options.entities.role,
-        {
-          applicationId: this.options.applicationId,
-          ...(tenantId && this.options.realm === 'portal' ? { tenantId } : {})
-        } as never,
-        { orderBy: { code: 'asc' } as never }
-      )
+    const rows = await this.roles.find(
+      { ...(tenantId && this.options.realm === 'portal' ? { tenantId } : {}) },
+      { orderBy: { code: 'asc' } }
     )
     const input = filter.input?.trim().toLowerCase()
     const status = filter.status?.trim()
@@ -275,16 +273,7 @@ export class IamService implements AuthorizationPort {
     roleId: string,
     tenantId?: string
   ): Promise<{ id: string; code: string; name: string; description?: string; tenantId: string; status: string; system: boolean }> {
-    const role = await this.db.withEntityManager((em) =>
-      em.findOne(
-        this.options.entities.role,
-        {
-          roleId,
-          applicationId: this.options.applicationId,
-          ...this.tenantRoleFilter(tenantId)
-        } as never
-      )
-    )
+    const role = await this.roles.findOne({ roleId, ...this.tenantRoleFilter(tenantId) })
     if (!role) throw new NotFoundError()
     return {
       id: role.roleId,
@@ -298,41 +287,33 @@ export class IamService implements AuthorizationPort {
   }
 
   /** Update role metadata/status and invalidate cached decisions. */
-  async updateRole(roleId: string, input: { name?: string; description?: string; status?: 'ACTIVE' | 'DISABLED' }, tenantId?: string): Promise<void> {
+  async updateRole(roleId: string, input: RoleUpdateInput, tenantId?: string): Promise<void> {
     if (input.status !== undefined && input.status !== 'ACTIVE' && input.status !== 'DISABLED') {
       throw new ValidationError([{ field: 'status', code: 'INVALID', message: 'invalid role status' }], CommonCodes.INVALID_ARGUMENT)
     }
-    await this.db.withEntityManager(async (em) => {
-      const role = await em.findOne(this.options.entities.role, { roleId: roleId, applicationId: this.options.applicationId, ...this.tenantRoleFilter(tenantId) } as never)
-      if (!role) throw new NotFoundError()
-      if (role.system && input.status === 'DISABLED') {
-        throw new ConflictError(undefined, { reason: 'system role cannot be disabled' })
-      }
-      if (input.name !== undefined) role.name = input.name
-      if (input.description !== undefined) role.description = input.description
-      if (input.status !== undefined) role.status = input.status
-      await em.flush()
-    })
+    const role = await this.roles.findOne({ roleId, ...this.tenantRoleFilter(tenantId) })
+    if (!role) throw new NotFoundError()
+    if (role.system && input.status === 'DISABLED') {
+      throw new ConflictError(undefined, { reason: 'system role cannot be disabled' })
+    }
+    const patch: Record<string, unknown> = {}
+    if (input.name !== undefined) patch.name = input.name
+    if (input.description !== undefined) patch.description = input.description
+    if (input.status !== undefined) patch.status = input.status
+    if (Object.keys(patch).length > 0) await this.roles.nativeUpdate({ roleId }, patch)
     this.invalidate()
   }
 
   /** Delete a non-system role with no bindings. */
   async deleteRole(roleId: string, tenantId?: string): Promise<void> {
-    await this.db.withEntityManager(async (em) => {
-      const role = await em.findOne(this.options.entities.role, { roleId: roleId, applicationId: this.options.applicationId, ...this.tenantRoleFilter(tenantId) } as never)
-      if (!role) throw new NotFoundError()
-      if (role.system) throw new ConflictError(undefined, { reason: 'system role cannot be deleted' })
-      const bindings = await em.count(this.options.entities.roleBinding, { roleId } as never)
-      if (bindings > 0) throw new ConflictError(ConsoleCodes.ROLE_IN_USE)
-      await em.nativeDelete(this.options.entities.roleBinding, { roleId } as never)
-      await em.nativeDelete(this.options.entities.grant, {
-        roleId,
-        applicationId: this.options.applicationId,
-        realm: this.options.realm
-      })
-      em.remove(role)
-      await em.flush()
-    })
+    const role = await this.roles.findOne({ roleId, ...this.tenantRoleFilter(tenantId) })
+    if (!role) throw new NotFoundError()
+    if (role.system) throw new ConflictError(undefined, { reason: 'system role cannot be deleted' })
+    const bindings = await this.bindings.count({ roleId })
+    if (bindings > 0) throw new ConflictError(ConsoleCodes.ROLE_IN_USE)
+    await this.bindings.nativeDelete({ roleId })
+    await this.grants.nativeDelete({ roleId, realm: this.options.realm })
+    await this.roles.nativeDelete({ roleId })
     this.invalidate()
   }
 
@@ -341,18 +322,14 @@ export class IamService implements AuthorizationPort {
     if (!Array.isArray(grants)) {
       throw new ValidationError([{ field: 'grants', code: 'INVALID', message: 'grants must be an array' }], CommonCodes.INVALID_ARGUMENT)
     }
-    await this.db.transaction(this.systemContext(), async (em) => {
-      const role = await em.findOne(this.options.entities.role, { roleId: roleId, applicationId: this.options.applicationId, ...this.tenantRoleFilter(tenantId) } as never)
+    await this.db.transaction(this.systemContext(), async () => {
+      const role = await this.roles.findOne({ roleId, ...this.tenantRoleFilter(tenantId) })
       if (!role) throw new NotFoundError()
       if (role.system && this.options.realm === 'portal') {
         throw new ConflictError(undefined, { reason: 'system role grants cannot be replaced' })
       }
       if (options.simpleOnly || options.delegableResources) {
-        const current = await em.find(this.options.entities.grant, {
-          roleId,
-          applicationId: this.options.applicationId,
-          realm: this.options.realm
-        } as never)
+        const current = await this.grants.find({ roleId, realm: this.options.realm })
         if (options.simpleOnly && current.some((grant) => grant.effect !== 'ALLOW' || grant.fieldPolicy != null || grant.fieldPolicyId != null)) {
           throw new ConflictError(undefined, { reason: 'advanced grants cannot be replaced with resource keys' })
         }
@@ -364,11 +341,7 @@ export class IamService implements AuthorizationPort {
           throw new AuthorizationError(undefined, { reason: 'cannot remove a denial for an unheld resource' })
         }
       }
-      await em.nativeDelete(this.options.entities.grant, {
-        roleId,
-        applicationId: this.options.applicationId,
-        realm: this.options.realm
-      })
+      await this.grants.nativeDelete({ roleId, realm: this.options.realm })
       const seen = new Set<string>()
       for (const grant of grants) {
         const resourceKey = this.canonicalResource(grant.resourceKey)
@@ -389,40 +362,32 @@ export class IamService implements AuthorizationPort {
             CommonCodes.INVALID_ARGUMENT
           )
         }
-        const entity = em.create(this.options.entities.grant, {
-          applicationId: this.options.applicationId,
+        await this.grants.create({
           realm: this.options.realm,
           roleId,
           resourceKey,
           effect: grant.effect ?? 'ALLOW',
           fieldPolicy: grant.fieldPolicy
-        } as never)
-        em.persist(entity)
+        })
       }
-      await em.flush()
     })
     this.invalidate()
   }
 
   /** List grants for a role. */
   async listGrants(roleId: string, tenantId?: string): Promise<Array<{ id: string; resourceKey: string; effect: GrantEffect; fieldPolicy?: Record<string, FieldAccess>; fieldPolicyId?: string }>> {
-    const rows = await this.db.withEntityManager(async (em) => {
-      const role = await em.findOne(this.options.entities.role, { roleId, applicationId: this.options.applicationId, ...this.tenantRoleFilter(tenantId) } as never)
-      if (!role) throw new NotFoundError()
-      return em.find(this.options.entities.grant, {
-        roleId,
-        applicationId: this.options.applicationId,
-        realm: this.options.realm
-      }, {
-        orderBy: { resourceKey: 'asc' } as never
-      })
-    })
+    const role = await this.roles.findOne({ roleId, ...this.tenantRoleFilter(tenantId) })
+    if (!role) throw new NotFoundError()
+    const rows = await this.grants.find(
+      { roleId, realm: this.options.realm },
+      { orderBy: { resourceKey: 'asc' } }
+    )
     return rows.map((row) => ({
       id: row.grantId,
       resourceKey: this.canonicalResource(row.resourceKey),
       effect: row.effect,
       ...(row.fieldPolicy != null ? { fieldPolicy: row.fieldPolicy } : {}),
-      ...(row.fieldPolicyId != null ? { fieldPolicyId: row.fieldPolicyId } : {}),
+      ...(row.fieldPolicyId != null ? { fieldPolicyId: row.fieldPolicyId } : {})
     }))
   }
 
@@ -436,9 +401,7 @@ export class IamService implements AuthorizationPort {
       throw new ValidationError([{ field: 'subjectType', code: 'INVALID', message: 'invalid subject type' }], CommonCodes.INVALID_ARGUMENT)
     }
     if (!input.subjectId) throw new ValidationError([{ field: 'subjectId', code: 'REQUIRED', message: 'subjectId is required' }], CommonCodes.INVALID_ARGUMENT)
-    const role = await this.db.withEntityManager((em) =>
-      em.findOne(this.options.entities.role, { roleId: input.roleId, applicationId: this.options.applicationId, ...this.tenantRoleFilter(tenantId) } as never)
-    )
+    const role = await this.roles.findOne({ roleId: input.roleId, ...this.tenantRoleFilter(tenantId) })
     if (!role || role.status !== 'ACTIVE') throw new NotFoundError()
     const validFrom = input.validFrom ? new Date(input.validFrom) : undefined
     const validUntil = input.validUntil ? new Date(input.validUntil) : undefined
@@ -457,22 +420,15 @@ export class IamService implements AuthorizationPort {
     if ('tenantId' in scope && role.tenantId && role.tenantId !== scope.tenantId) {
       throw new AuthorizationError(AuthCodes.FORBIDDEN)
     }
-    const binding = await this.db.transaction(this.systemContext(), async (em) => {
+    const binding = await this.db.transaction(this.systemContext(), async () => {
       if (actor) {
-        const grants = await em.find(this.options.entities.grant, {
-          applicationId: this.options.applicationId,
-          realm: this.options.realm,
-          roleId: role.roleId,
-          effect: 'ALLOW'
-        })
+        const grants = await this.grants.find({ realm: this.options.realm, roleId: role.roleId, effect: 'ALLOW' })
         await assertCanDelegate(this, { ...actor, scope }, [
           'iam.binding:create',
           ...grants.map(({ resourceKey, fieldPolicy }) => ({ resourceKey, ...(fieldPolicy != null ? { fieldPolicy } : {}) }))
         ])
       }
-
-      const existing = await em.findOne(this.options.entities.roleBinding, {
-        applicationId: this.options.applicationId,
+      const existing = await this.bindings.findOne({
         roleId: input.roleId,
         subjectType: input.subjectType,
         subjectId: input.subjectId,
@@ -481,15 +437,15 @@ export class IamService implements AuthorizationPort {
         workspaceId: 'workspaceId' in scope ? scope.workspaceId : null,
         projectId: 'projectId' in scope ? scope.projectId : null,
         status: 'ACTIVE'
-      } as never)
+      } as FilterQuery<InstanceType<IamServiceOptions['entities']['roleBinding']>>)
       if (existing) {
-        existing.validFrom = validFrom
-        existing.validUntil = validUntil
-        await em.flush()
-        return existing
+        await this.bindings.nativeUpdate(
+          { roleBindingId: existing.roleBindingId },
+          { validFrom, validUntil }
+        )
+        return { id: existing.roleBindingId }
       }
-      const entity = em.create(this.options.entities.roleBinding, {
-        applicationId: this.options.applicationId,
+      const entity = await this.bindings.create({
         roleId: input.roleId,
         subjectType: input.subjectType,
         subjectId: input.subjectId,
@@ -500,34 +456,26 @@ export class IamService implements AuthorizationPort {
         validFrom,
         validUntil,
         status: 'ACTIVE'
-      } as never)
-      em.persist(entity)
-      await em.flush()
-      return entity
+      })
+      return { id: entity.roleBindingId }
     })
     this.invalidate()
-    return { id: binding.roleBindingId }
+    return binding
   }
 
   /** Revoke a role binding. */
   async revokeBinding(bindingId: string, tenantId?: string): Promise<void> {
-    await this.db.withEntityManager(async (em) => {
-      const binding = await em.findOne(this.options.entities.roleBinding, { roleBindingId: bindingId, applicationId: this.options.applicationId, ...this.tenantRoleFilter(tenantId) } as never)
-      if (!binding) throw new NotFoundError()
-      binding.status = 'REVOKED'
-      await em.flush()
-    })
+    const binding = await this.bindings.findOne({ roleBindingId: bindingId, ...this.tenantRoleFilter(tenantId) })
+    if (!binding) throw new NotFoundError()
+    await this.bindings.nativeUpdate({ roleBindingId: bindingId }, { status: 'REVOKED' })
     this.invalidate()
   }
 
   /** List bindings, optionally filtered by role. */
   async listBindings(roleId?: string, tenantId?: string): Promise<Array<{ id: string; roleId: string; subjectType: string; subjectId: string; scopeType: string; status: string }>> {
-    const rows = await this.db.withEntityManager((em) =>
-      em.find(
-        this.options.entities.roleBinding,
-        { applicationId: this.options.applicationId, ...(roleId ? { roleId } : {}), ...this.tenantRoleFilter(tenantId) } as never,
-        { orderBy: { createdAt: 'desc' } as never }
-      )
+    const rows = await this.bindings.find(
+      { ...(roleId ? { roleId } : {}), ...this.tenantRoleFilter(tenantId) },
+      { orderBy: { createdAt: 'desc' } }
     )
     return rows.map((row) => ({
       id: row.roleBindingId,
@@ -544,13 +492,10 @@ export class IamService implements AuthorizationPort {
     if (!this.allowsScope(principal, scope)) return new Set()
     const { roleIds } = await this.activeRoles(principal, scope)
     if (roleIds.length === 0) return new Set()
-    const grants = await this.db.withEntityManager((em) =>
-      em.find(this.options.entities.grant, {
-        applicationId: this.options.applicationId,
-        realm: this.options.realm,
-        roleId: { $in: roleIds }
-      } as never)
-    )
+    const grants = await this.grants.find({
+      realm: this.options.realm,
+      roleId: { $in: roleIds }
+    } as FilterQuery<InstanceType<IamServiceOptions['entities']['grant']>>)
     const allowed = new Set<string>()
     const denied = new Set<string>()
     for (const grant of grants) {
@@ -599,24 +544,18 @@ export class IamService implements AuthorizationPort {
     const { roleIds, nextChangeAt } = await this.activeRoles(context.principal, context.scope)
     if (roleIds.length === 0) throw new AuthorizationError(AuthCodes.FORBIDDEN)
 
-    const grants = await this.db.withEntityManager((em) =>
-      em.find(this.options.entities.grant, {
-        applicationId: this.options.applicationId,
-        realm: this.options.realm,
-        roleId: { $in: roleIds },
-        resourceKey: { $in: resourceKeys },
-        effect: 'ALLOW'
-      } as never)
-    )
-    const deny = await this.db.withEntityManager((em) =>
-      em.count(this.options.entities.grant, {
-        applicationId: this.options.applicationId,
-        realm: this.options.realm,
-        roleId: { $in: roleIds },
-        resourceKey: { $in: resourceKeys },
-        effect: 'DENY'
-      } as never)
-    )
+    const grants = await this.grants.find({
+      realm: this.options.realm,
+      roleId: { $in: roleIds },
+      resourceKey: { $in: resourceKeys },
+      effect: 'ALLOW'
+    } as FilterQuery<InstanceType<IamServiceOptions['entities']['grant']>>)
+    const deny = await this.grants.count({
+      realm: this.options.realm,
+      roleId: { $in: roleIds },
+      resourceKey: { $in: resourceKeys },
+      effect: 'DENY'
+    } as FilterQuery<InstanceType<IamServiceOptions['entities']['grant']>>)
     if (deny > 0 || grants.length === 0 || grants.some((grant) => grant.fieldPolicyId != null || invalidFieldPolicy(grant.fieldPolicy))) throw new AuthorizationError(AuthCodes.FORBIDDEN)
 
     const grantPolicy = grants.map((grant) => grant.fieldPolicy).filter((fields): fields is Record<string, FieldAccess> => !!fields)
@@ -673,13 +612,10 @@ export class IamService implements AuthorizationPort {
         ]
       : [{ subjectType: 'service', subjectId: principal.id }]
     const now = new Date()
-    const bindings = await this.db.withEntityManager((em) =>
-      em.find(this.options.entities.roleBinding, {
-        applicationId: this.options.applicationId,
-        status: 'ACTIVE',
-        $or: subjects
-      } as never)
-    )
+    const bindings = await this.bindings.find({
+      status: 'ACTIVE',
+      $or: subjects
+    } as FilterQuery<InstanceType<IamServiceOptions['entities']['roleBinding']>>)
     const roleIds = new Set<string>()
     for (const binding of bindings) {
       const target = bindingScope(binding as unknown as PersistedBinding)
@@ -694,13 +630,10 @@ export class IamService implements AuthorizationPort {
       roleIds.add(binding.roleId)
     }
     if (roleIds.size === 0) return { roleIds: [], nextChangeAt }
-    const roles = await this.db.withEntityManager((em) =>
-      em.find(this.options.entities.role, {
-        applicationId: this.options.applicationId,
-        status: 'ACTIVE',
-        roleId: { $in: [...roleIds] }
-      })
-    )
+    const roles = await this.roles.find({
+      status: 'ACTIVE',
+      roleId: { $in: [...roleIds] }
+    } as FilterQuery<InstanceType<IamServiceOptions['entities']['role']>>)
     return { roleIds: roles.map(({ roleId }) => roleId), nextChangeAt }
   }
 

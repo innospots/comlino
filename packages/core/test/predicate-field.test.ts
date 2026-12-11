@@ -9,7 +9,8 @@ import {
   TenantEntity,
   TenantRepository,
   predicateToFilter,
-  type Orm
+  type Orm,
+  type EntityClassLike
 } from '@comlino/core/database'
 
 /**
@@ -45,7 +46,7 @@ async function setup(): Promise<{ repository: TenantRepository<ProbeEntity>; con
       connection: { filename: ':memory:' },
       options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
     },
-    entities: [ProbeEntity] as never,
+    entities: [ProbeEntity] as EntityClassLike[],
     memory: true
   })
   const db = new DatabaseService(new Context(), orm)

@@ -10,7 +10,7 @@ import { MikroORM as MySqlORM } from '@mikro-orm/mysql'
 import { MikroORM as PostgreSqlORM } from '@mikro-orm/postgresql'
 import type { DatabaseConfig } from '../config/index.js'
 import { assertEntityIdPrefixes } from '../id/index.js'
-import { assertPowerOfTwoLengths } from './length.js'
+import { assertPowerOfTwoLengths, type LengthMetadata } from './length.js'
 
 /** Process-wide MikroORM instance type. */
 export type Orm = CoreMikroORM<any, EntityManager<any>>
@@ -51,7 +51,7 @@ export async function createOrm(options: OrmOptions): Promise<Orm> {
         // SQLite is single-writer; one connection avoids lock storms.
         pool: { min: 1, max: 1 },
         ...options.overrides
-      } as never)
+      } as Parameters<typeof SqliteORM.init>[0])
       if (!options.memory && options.database.options.journalMode === 'WAL') {
         await orm.em.getConnection().execute('PRAGMA journal_mode = WAL')
       }
@@ -79,7 +79,7 @@ export async function createOrm(options: OrmOptions): Promise<Orm> {
           acquireTimeoutMillis: options.database.pool.connectTimeoutMs ?? 5_000
         },
         ...options.overrides
-      } as never)
+      } as Parameters<typeof MySqlORM.init>[0])
       await finalizeOrm(orm)
       return orm as unknown as Orm
     }
@@ -100,7 +100,7 @@ export async function createOrm(options: OrmOptions): Promise<Orm> {
           acquireTimeoutMillis: options.database.pool.connectTimeoutMs ?? 5_000
         },
         ...options.overrides
-      } as never)
+      } as Parameters<typeof PostgreSqlORM.init>[0])
       await finalizeOrm(orm)
       return orm as unknown as Orm
     }
@@ -109,7 +109,7 @@ export async function createOrm(options: OrmOptions): Promise<Orm> {
 
 async function finalizeOrm(orm: any): Promise<void> {
   try {
-    assertPowerOfTwoLengths([...orm.getMetadata().getAll().values()] as never)
+    assertPowerOfTwoLengths([...orm.getMetadata().getAll().values()] as ReadonlyArray<LengthMetadata>)
   } catch (error) {
     await orm.close(true).catch(() => undefined)
     throw error

@@ -613,7 +613,7 @@ components: [
 const preset = createPortalPreset({
   applicationId: 'my-app',
   tenantInitializer: {
-    async required(em, input) {
+    async required(context, input) {
       // 与租户创建同事务；不能调用远程服务
     },
     async optional(input) {
@@ -627,7 +627,7 @@ const preset = createPortalPreset({
 
 - `required` 失败会导致租户创建回滚；
 - `optional` 失败不会回滚租户，但必须可重试；
-- 如果需要自定义 owner 转移的 IAM 行为，实现 `transferOwner(em, input)`，否则 owner RoleBinding 不会自动迁移；
+- 如果需要自定义 owner 转移的 IAM 行为，实现 `transferOwner(context, input)`，否则 owner RoleBinding 不会自动迁移；
 - 不要在 `required` / `transferOwner` 中调用远程 HTTP 服务。
 
 ---

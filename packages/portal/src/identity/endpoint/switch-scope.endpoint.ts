@@ -44,25 +44,19 @@ export function registerSwitchScopeEndpoint(
       if (!membership) throw new NotFoundError()
 
       if (body.workspaceId !== undefined) {
-        const workspace = await db.withEntityManager((em) =>
-          em.findOne(WorkspaceEntity, {
-            tenantId: body.tenantId,
-            workspaceId: body.workspaceId,
-            status: 'ACTIVE'
-          } as never)
-        )
+        const workspace = await db
+          .scoped(WorkspaceEntity, { tenantId: body.tenantId })
+          .findOne({ workspaceId: body.workspaceId, status: 'ACTIVE' })
         if (!workspace) throw new NotFoundError()
       }
       if (body.projectId !== undefined) {
         if (body.workspaceId === undefined) throw new NotFoundError()
-        const project = await db.withEntityManager((em) =>
-          em.findOne(ProjectEntity, {
+        const project = await db
+          .scoped(ProjectEntity, {
             tenantId: body.tenantId,
-            workspaceId: body.workspaceId,
-            projectId: body.projectId,
-            status: 'ACTIVE'
-          } as never)
-        )
+            workspaceId: body.workspaceId
+          })
+          .findOne({ projectId: body.projectId, status: 'ACTIVE' })
         if (!project) throw new NotFoundError()
       }
 

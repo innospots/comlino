@@ -1,5 +1,6 @@
 import { AuthorizationError, NotFoundError, type AuthorizationContext } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
+import type { FilterQuery } from '@mikro-orm/core'
 import { PreferenceEntity } from '../domain/entity/preference.entity.js'
 
 export interface AdminPreferenceFilter {
@@ -31,10 +32,10 @@ export class PreferenceAdminRepository {
     this.assertSystem(context)
     const where = filter.tenantId === undefined ? {} : { tenantId: filter.tenantId }
     const [items, total] = await this.db.withEntityManager((em) =>
-      em.findAndCount(PreferenceEntity, where as never, {
+      em.findAndCount(PreferenceEntity, where as FilterQuery<PreferenceEntity>, {
         limit: filter.pageSize,
         offset: (filter.page - 1) * filter.pageSize,
-        orderBy: { updatedAt: 'desc' } as never
+        orderBy: { updatedAt: 'desc' }
       })
     )
     return { items: items as PreferenceEntity[], total }
@@ -47,7 +48,7 @@ export class PreferenceAdminRepository {
   ): Promise<PreferenceEntity> {
     this.assertSystem(context)
     const entity = await this.db.withEntityManager((em) =>
-      em.findOne(PreferenceEntity, { tenantId, principalId } as never)
+      em.findOne(PreferenceEntity, { tenantId, principalId } as FilterQuery<PreferenceEntity>)
     )
     if (entity === null) throw new NotFoundError()
     return entity as PreferenceEntity

@@ -78,7 +78,7 @@ export function writeClientManifest(outDir: string, manifest: ClientBundleManife
   return file
 }
 
-/** Read a bundle manifest; `undefined` when the bundle was never built. */
+/** Read a bundle manifest; `undefined` when the bundle was not built. */
 export function readClientManifest(outDir: string): ClientBundleManifest | undefined {
   const file = join(outDir, CLIENT_MANIFEST_FILE)
   if (!existsSync(file)) return undefined

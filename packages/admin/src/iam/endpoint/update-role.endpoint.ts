@@ -1,5 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
-import type { IamService } from '@comlino/console'
+import type { IamService, RoleUpdateInput } from '@comlino/console'
 import { tenantOf } from '../../request-context.js'
 import { ROLE_UPDATE_SCHEMA } from '../domain/request/iam.schema.js'
 
@@ -13,7 +13,7 @@ export function registerUpdateRoleEndpoint(api: ApiRegistry, iam: IamService): v
     schema: { body: ROLE_UPDATE_SCHEMA },
     handler: async (request) => {
       const { id } = request.params as { id: string }
-      await iam.updateRole(id, request.body as never, tenantOf(request.context))
+      await iam.updateRole(id, request.body as RoleUpdateInput, tenantOf(request.context))
       return { updated: true }
     }
   })

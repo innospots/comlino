@@ -11,7 +11,7 @@ import {
   type PageQuery,
   type PageResult
 } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
+import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
 import {
   type TenantService
 } from '@comlino/console'
@@ -44,13 +44,19 @@ function sortRows<T extends Record<string, unknown>>(rows: T[], sort: PageQuery[
  * shared Portal tables. They never call the Portal HTTP service.
  */
 export class AdminOperationsService {
+  private readonly users: ScopedRepository<PortalUserEntity>
+  private readonly audit: ScopedRepository<PortalOperationLogEntity>
+
   constructor(
     private readonly options: {
       applicationId: string
       db: DatabaseService
       tenants: TenantService
     }
-  ) {}
+  ) {
+    this.users = options.db.scoped(PortalUserEntity, { applicationId: options.applicationId })
+    this.audit = options.db.scoped(PortalOperationLogEntity, { applicationId: options.applicationId })
+  }
 
   /** List tenants across the platform in a stable page. */
   async listTenants(query: Partial<PageQuery> = {}): Promise<PageResult<Record<string, unknown>>> {
@@ -86,14 +92,15 @@ export class AdminOperationsService {
       allowedSorts: ['createdAt', 'userId', 'usernameNormalized'],
       defaultSort: [{ field: 'createdAt', direction: 'asc' }, { field: 'userId', direction: 'asc' }]
     })
-    const where: Record<string, unknown> = { applicationId: this.options.applicationId }
-    if (query.status) where.status = query.status
-    const [items, total] = await this.options.db.withEntityManager((em) =>
-      em.findAndCount(PortalUserEntity, where as never, {
+    const [items, total] = await this.users.findAndCount(
+      { ...(query.status ? { status: query.status } : {}) } as Parameters<
+        ScopedRepository<PortalUserEntity>['findAndCount']
+      >[0],
+      {
         limit: page.pageSize,
         offset: (page.page - 1) * page.pageSize,
-        orderBy: Object.fromEntries(page.sort?.map((sort) => [sort.field, sort.direction]) ?? []) as never
-      })
+        orderBy: Object.fromEntries(page.sort?.map((sort) => [sort.field, sort.direction]) ?? [])
+      }
     )
     return {
       items: items.map((user) => ({
@@ -122,17 +129,18 @@ export class AdminOperationsService {
       allowedSorts: ['occurredAt', 'operationLogId'],
       defaultSort: [{ field: 'occurredAt', direction: 'desc' }, { field: 'operationLogId', direction: 'asc' }]
     })
-    const where: Record<string, unknown> = { applicationId: this.options.applicationId }
-    if (filter.tenantId) where.tenantId = filter.tenantId
-    if (filter.actorId) where.actorId = filter.actorId
-    if (filter.action) where.action = filter.action
-    if (filter.success !== undefined) where.success = filter.success
-    const [items, total] = await this.options.db.withEntityManager((em) =>
-      em.findAndCount(PortalOperationLogEntity, where as never, {
+    const [items, total] = await this.audit.findAndCount(
+      {
+        ...(filter.tenantId ? { tenantId: filter.tenantId } : {}),
+        ...(filter.actorId ? { actorId: filter.actorId } : {}),
+        ...(filter.action ? { action: filter.action } : {}),
+        ...(filter.success !== undefined ? { success: filter.success } : {})
+      } as Parameters<ScopedRepository<PortalOperationLogEntity>['findAndCount']>[0],
+      {
         limit: page.pageSize,
         offset: (page.page - 1) * page.pageSize,
-        orderBy: Object.fromEntries(page.sort?.map((sort) => [sort.field, sort.direction]) ?? []) as never
-      })
+        orderBy: Object.fromEntries(page.sort?.map((sort) => [sort.field, sort.direction]) ?? [])
+      }
     )
     return {
       items: items.map((row) => ({

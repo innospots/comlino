@@ -341,13 +341,13 @@ await iam.createBinding({
 提交事务
 ```
 
-默认的 `createOwnerInitializer(snapshot, appId)` 会给 owner 授予所有
+默认的 `createOwnerInitializer(snapshot, appId, entities, db)` 会给 owner 授予所有
 portal 资源，但排除 `operations.*` 运营资源。
 
 任何一步失败，事务回滚，不会留下半初始化租户。
 
 转移 owner 时，`TenantService.transferOwner()` 除更新 `ownerMembershipId` 外，还会
-通过 `TenantInitializer.transferOwner()` 在同一事务内撤销旧 owner membership 的
+通过 `TenantInitializer.transferOwner(context, input)` 在同一事务内撤销旧 owner membership 的
 owner RoleBinding，并激活新 owner membership 的绑定。自定义 initializer 如果不实现
 该方法，需要自行保证 IAM 绑定一致。
 
@@ -525,7 +525,7 @@ createConsoleComponents({
   applicationId: 'my-app',
   realm: 'portal',
   tenantInitializer: {
-    async required(em, input) {
+    async required(context, input) {
       // 必须与租户创建同事务；不能调用远程系统
     },
     async optional(input) {

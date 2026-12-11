@@ -14,17 +14,23 @@ import {
   ValidationError,
   type ExecutionContext
 } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
-import type { EntityManager } from '@mikro-orm/core'
+import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { FilterQuery } from '@mikro-orm/core'
 import { ConsoleCodes } from '../../contracts.js'
 import { InvitationEntity, MembershipEntity, TenantRecord } from '../domain/entity/index.js'
 import { WorkspaceMemberEntity } from '../../workspace/domain/entity/workspace-member.entity.js'
 import type { TenantType } from '../domain/types/index.js'
 
+/** Context available to an initializer inside the tenant transaction. */
+export interface TenantInitializationContext {
+  /** Use database.scoped() to obtain a repository; never an EntityManager. */
+  db: DatabaseService
+}
+
 /** Domain hook invoked inside the tenant transaction (IAM owner role/binding). */
 export interface TenantInitializer {
   /** Required initializers run in the tenant transaction and must not call remote systems. */
-  required(em: EntityManager, input: { tenantId: string; ownerUserId: string; applicationId: string }): Promise<void>
+  required(context: TenantInitializationContext, input: { tenantId: string; ownerUserId: string; applicationId: string }): Promise<void>
   /** Optional initializers run after commit, idempotently. */
   optional?(input: { tenantId: string; ownerUserId: string; applicationId: string }): Promise<void>
   /**
@@ -35,14 +41,14 @@ export interface TenantInitializer {
    * resource check fails and the application looks broken to them. `roleTemplateRef`
    * comes from the invitation and is a role code inside this tenant only.
    */
-  memberJoined?(em: EntityManager, input: {
+  memberJoined?(context: TenantInitializationContext, input: {
     tenantId: string
     membershipId: string
     userId: string
     roleTemplateRef?: string
   }): Promise<void>
   /** Move the generated owner role binding inside the transfer transaction. */
-  transferOwner?(em: EntityManager, input: {
+  transferOwner?(context: TenantInitializationContext, input: {
     tenantId: string
     oldOwnerMembershipId?: string
     newOwnerMembershipId: string
@@ -76,9 +82,18 @@ export interface TenantView {
  * contexts but never deletes data.
  */
 export class TenantService {
+  private readonly tenants: ScopedRepository<TenantRecord>
+  private readonly membershipRows: ScopedRepository<MembershipEntity>
+  private readonly invitations: ScopedRepository<InvitationEntity>
+  private readonly workspaceMembers: ScopedRepository<WorkspaceMemberEntity>
+
   constructor(
     private readonly options: TenantServiceOptions
   ) {
+    this.tenants = options.db.scoped(TenantRecord, { applicationId: options.applicationId })
+    this.membershipRows = options.db.scoped(MembershipEntity, {})
+    this.invitations = options.db.scoped(InvitationEntity, {})
+    this.workspaceMembers = options.db.scoped(WorkspaceMemberEntity, {})
   }
 
   /** Create a tenant and owner membership in one transaction. */
@@ -100,14 +115,10 @@ export class TenantService {
       throw new ValidationError([{ field: 'type', code: 'INVALID', message: 'invalid tenant type' }], CommonCodes.INVALID_ARGUMENT)
     }
     try {
-      const tenant = await this.options.db.transaction(this.systemContext(), async (em) => {
-        const existing = await em.findOne(TenantRecord, {
-          applicationId: this.options.applicationId,
-          code: input.code
-        } as never)
+      const tenant = await this.options.db.transaction(this.systemContext(), async () => {
+        const existing = await this.tenants.findOne({ code: input.code })
         if (existing) throw new ConflictError(undefined, { field: 'code' })
-        const record = em.create(TenantRecord, {
-          applicationId: this.options.applicationId,
+        const record = await this.tenants.create({
           name: input.name.trim(),
           code: input.code,
           type: input.type ?? 'TEAM',
@@ -115,24 +126,25 @@ export class TenantService {
           attributesJson: input.attributes,
           createdBy: input.actorId ?? input.ownerUserId,
           updatedBy: input.actorId ?? input.ownerUserId
-        } as never)
-        em.persist(record)
-        const membership = em.create(MembershipEntity, {
+        })
+        const membership = await this.membershipRows.create({
           tenantId: record.tenantId,
           userId: input.ownerUserId,
           status: 'ACTIVE',
           joinedAt: new Date()
-        } as never)
-        em.persist(membership)
+        })
+        await this.tenants.nativeUpdate(
+          { tenantId: record.tenantId },
+          { ownerMembershipId: membership.membershipId }
+        )
         record.ownerMembershipId = membership.membershipId
         if (this.options.initializer) {
-          await this.options.initializer.required(em, {
+          await this.options.initializer.required({ db: this.options.db }, {
             tenantId: record.tenantId,
             ownerUserId: input.ownerUserId,
             applicationId: this.options.applicationId
           })
         }
-        await em.flush()
         return record
       })
       if (this.options.initializer?.optional) {
@@ -215,94 +227,75 @@ export class TenantService {
 
   /** Find an active tenant by stable code. */
   async findByCode(code: string): Promise<TenantView | undefined> {
-    const row = await this.options.db.withEntityManager((em) =>
-      em.findOne(TenantRecord, { applicationId: this.options.applicationId, code } as never)
-    )
+    const row = await this.tenants.findOne({ code })
     return row ? this.toView(row) : undefined
   }
 
   /** Ensure a tenant membership exists and is active. */
   async ensureMembership(tenantId: string, userId: string): Promise<{ membershipId: string }> {
-    return this.options.db.transaction(this.systemContext(), async (em) => {
-      const tenant = await em.findOne(TenantRecord, { tenantId, applicationId: this.options.applicationId } as never)
+    const result = await this.options.db.transaction(this.systemContext(), async () => {
+      const tenant = await this.tenants.findOne({ tenantId })
       if (!tenant) throw new NotFoundError()
-      let membership = await em.findOne(MembershipEntity, { tenantId, userId } as never)
+      let membership = await this.membershipRows.findOne({ tenantId, userId })
       if (!membership) {
-        membership = em.create(MembershipEntity, {
+        membership = await this.membershipRows.create({
           tenantId,
           userId,
           status: 'ACTIVE',
           joinedAt: new Date()
-        } as never)
-        em.persist(membership)
+        })
       } else if (membership.status !== 'ACTIVE') {
-        await this.clearWorkspaceMemberships(em, tenantId, userId)
-        membership.status = 'ACTIVE'
+        await this.clearWorkspaceMemberships(tenantId, userId)
+        await this.membershipRows.nativeUpdate({ tenantId, userId }, { status: 'ACTIVE' })
       }
-      await em.flush()
       // A membership without a role can sign in but can do nothing: the same
       // reason invitation acceptance binds one.
-      await this.options.initializer?.memberJoined?.(em, {
+      await this.options.initializer?.memberJoined?.({ db: this.options.db }, {
         tenantId,
         membershipId: membership.membershipId,
         userId
       })
-      await em.flush()
       return { membershipId: membership.membershipId }
     })
     await this.options.onAuthorizationChanged?.()
+    return result
   }
 
   /** Read a tenant by id. */
   async get(tenantId: string): Promise<TenantView> {
-    const tenant = await this.options.db.withEntityManager((em) =>
-      em.findOne(TenantRecord, { tenantId: tenantId, applicationId: this.options.applicationId } as never)
-    )
+    const tenant = await this.tenants.findOne({ tenantId })
     if (!tenant) throw new NotFoundError()
     return this.toView(tenant)
   }
 
   /** List active tenants for a user. */
   async listForUser(userId: string): Promise<TenantView[]> {
-    const memberships = await this.options.db.withEntityManager((em) =>
-      em.find(MembershipEntity, { userId, status: 'ACTIVE' } as never)
-    )
+    const memberships = await this.membershipRows.find({ userId, status: 'ACTIVE' })
     if (memberships.length === 0) return []
     const ids = memberships.map((membership) => membership.tenantId)
-    const rows = await this.options.db.withEntityManager((em) =>
-      em.find(
-        TenantRecord,
-        { applicationId: this.options.applicationId, tenantId: { $in: ids }, status: 'ACTIVE' } as never,
-        { orderBy: { createdAt: 'asc' } as never }
-      )
+    const rows = await this.tenants.find(
+      { tenantId: { $in: ids }, status: 'ACTIVE' } as FilterQuery<TenantRecord>,
+      { orderBy: { createdAt: 'asc' } }
     )
     return rows.map((row) => this.toView(row))
   }
 
   /** List tenants for operators. */
   async list(options: { includeDisabled?: boolean } = {}): Promise<TenantView[]> {
-    const rows = await this.options.db.withEntityManager((em) =>
-      em.find(
-        TenantRecord,
-        {
-          applicationId: this.options.applicationId,
-          ...(options.includeDisabled ? {} : { status: { $ne: 'DISABLED' } })
-        } as never,
-        { orderBy: { createdAt: 'desc' } as never }
-      )
+    const rows = await this.tenants.find(
+      { ...(options.includeDisabled ? {} : { status: { $ne: 'DISABLED' } }) } as FilterQuery<TenantRecord>,
+      { orderBy: { createdAt: 'desc' } }
     )
     return rows.map((row) => this.toView(row))
   }
 
   /** Disable a tenant without deleting data. */
   async disable(tenantId: string, actorId?: string): Promise<void> {
-    await this.options.db.transaction(this.systemContext(), async (em) => {
-      const tenant = await em.findOne(TenantRecord, { tenantId: tenantId, applicationId: this.options.applicationId } as never)
+    await this.options.db.transaction(this.systemContext(), async () => {
+      const tenant = await this.tenants.findOne({ tenantId })
       if (!tenant) throw new NotFoundError()
       if (tenant.status === 'DISABLED') return
-      tenant.status = 'DISABLED'
-      tenant.updatedBy = actorId ?? 'system'
-      await em.flush()
+      await this.tenants.nativeUpdate({ tenantId }, { status: 'DISABLED', updatedBy: actorId ?? 'system' })
     })
     if (this.options.onDisabled) await this.options.onDisabled(tenantId)
     await this.options.onAuthorizationChanged?.()
@@ -311,20 +304,21 @@ export class TenantService {
 
   /** Transfer the tenant owner membership. */
   async transferOwner(tenantId: string, newOwnerUserId: string, actorId?: string): Promise<void> {
-    await this.options.db.transaction(this.systemContext(), async (em) => {
-      const tenant = await em.findOne(TenantRecord, { tenantId: tenantId, applicationId: this.options.applicationId } as never)
+    await this.options.db.transaction(this.systemContext(), async () => {
+      const tenant = await this.tenants.findOne({ tenantId })
       if (!tenant) throw new NotFoundError()
-      const membership = await em.findOne(MembershipEntity, { tenantId, userId: newOwnerUserId, status: 'ACTIVE' } as never)
+      const membership = await this.membershipRows.findOne({ tenantId, userId: newOwnerUserId, status: 'ACTIVE' })
       if (!membership) throw new NotFoundError()
       const oldOwnerMembershipId = tenant.ownerMembershipId
-      tenant.ownerMembershipId = membership.membershipId
-      tenant.updatedBy = actorId ?? 'system'
-      await this.options.initializer?.transferOwner?.(em, {
+      await this.tenants.nativeUpdate(
+        { tenantId },
+        { ownerMembershipId: membership.membershipId, updatedBy: actorId ?? 'system' }
+      )
+      await this.options.initializer?.transferOwner?.({ db: this.options.db }, {
         tenantId,
         oldOwnerMembershipId,
         newOwnerMembershipId: membership.membershipId
       })
-      await em.flush()
     })
     await this.options.onAuthorizationChanged?.()
     await this.audit({ action: 'TENANT_OWNER_TRANSFERRED', tenantId, actorId, success: true, code: 'OK' })
@@ -332,47 +326,33 @@ export class TenantService {
 
   /** List memberships for a tenant. */
   async memberships(tenantId: string): Promise<Array<{ id: string; userId: string; status: string; joinedAt: Date }>> {
-    const rows = await this.options.db.withEntityManager(async (em) => {
-      const tenant = await em.findOne(TenantRecord, {
-        tenantId,
-        applicationId: this.options.applicationId
-      } as never)
-      if (!tenant) throw new NotFoundError()
-      return em.find(MembershipEntity, { tenantId } as never, { orderBy: { joinedAt: 'asc' } as never })
-    })
+    const tenant = await this.tenants.findOne({ tenantId })
+    if (!tenant) throw new NotFoundError()
+    const rows = await this.membershipRows.find({ tenantId }, { orderBy: { joinedAt: 'asc' } })
     return rows.map((row) => ({ id: row.membershipId, userId: row.userId, status: row.status, joinedAt: row.joinedAt }))
   }
 
   /** Find an active membership for authorization. */
   async findActiveMembership(userId: string, tenantId: string): Promise<{ id: string } | undefined> {
-    return this.options.db.withEntityManager(async (em) => {
-      const tenant = await em.findOne(TenantRecord, {
-        tenantId: tenantId,
-        applicationId: this.options.applicationId
-      } as never)
-      if (!tenant) return undefined
-      if (tenant.status !== 'ACTIVE') throw new AuthorizationError(ConsoleCodes.TENANT_DISABLED)
-      const row = await em.findOne(MembershipEntity, { tenantId, userId, status: 'ACTIVE' } as never)
-      return row ? { id: row.membershipId } : undefined
-    })
+    const tenant = await this.tenants.findOne({ tenantId })
+    if (!tenant) return undefined
+    if (tenant.status !== 'ACTIVE') throw new AuthorizationError(ConsoleCodes.TENANT_DISABLED)
+    const row = await this.membershipRows.findOne({ tenantId, userId, status: 'ACTIVE' })
+    return row ? { id: row.membershipId } : undefined
   }
 
   /** Remove a non-owner member. */
   async removeMember(tenantId: string, userId: string, actorId?: string): Promise<void> {
-    await this.options.db.transaction(this.systemContext(), async (em) => {
-      const tenant = await em.findOne(TenantRecord, {
-        tenantId,
-        applicationId: this.options.applicationId
-      } as never)
+    await this.options.db.transaction(this.systemContext(), async () => {
+      const tenant = await this.tenants.findOne({ tenantId })
       if (!tenant) throw new NotFoundError()
-      const membership = await em.findOne(MembershipEntity, { tenantId, userId } as never)
+      const membership = await this.membershipRows.findOne({ tenantId, userId })
       if (!membership) throw new NotFoundError()
       if (tenant.ownerMembershipId === membership.membershipId) {
         throw new ConflictError(ConsoleCodes.LAST_OWNER, { reason: 'cannot remove the last owner' })
       }
-      membership.status = 'REMOVED'
-      await em.flush()
-      await this.clearWorkspaceMemberships(em, tenantId, userId)
+      await this.membershipRows.nativeUpdate({ tenantId, userId }, { status: 'REMOVED' })
+      await this.clearWorkspaceMemberships(tenantId, userId)
     })
     await this.options.onAuthorizationChanged?.()
     await this.audit({ action: 'MEMBER_REMOVED', tenantId, actorId, success: true, code: 'OK' })
@@ -386,79 +366,66 @@ export class TenantService {
     if (!token) {
       throw new ValidationError([{ field: 'token', code: 'REQUIRED', message: 'token is required' }], CommonCodes.INVALID_ARGUMENT)
     }
-    const tenant = await this.options.db.withEntityManager((em) =>
-      em.findOne(TenantRecord, {
-        tenantId: input.tenantId,
-        applicationId: this.options.applicationId
-      } as never)
-    )
+    const tenant = await this.tenants.findOne({ tenantId: input.tenantId })
     if (!tenant || tenant.status !== 'ACTIVE') throw new NotFoundError()
     const expiresAt = new Date(Date.now() + (input.ttlMs ?? 7 * 24 * 60 * 60 * 1000))
-    const invitation = await this.options.db.withEntityManager(async (em) => {
-      const entity = em.create(InvitationEntity, {
-        tenantId: input.tenantId,
-        tokenHash: token,
-        invitedIdentity: input.identity.trim().toLowerCase(),
-        roleTemplateRef: input.roleTemplateRef,
-        expiresAt,
-        invitedBy: input.invitedBy,
-        status: 'PENDING'
-      } as never)
-      em.persist(entity)
-      await em.flush()
-      return entity
+    const invitation = await this.invitations.create({
+      tenantId: input.tenantId,
+      tokenHash: token,
+      invitedIdentity: input.identity.trim().toLowerCase(),
+      roleTemplateRef: input.roleTemplateRef,
+      expiresAt,
+      invitedBy: input.invitedBy,
+      status: 'PENDING'
     })
     return { id: invitation.invitationId, expiresAt }
   }
 
   /** Consume an invitation and activate membership. */
   async acceptInvitation(input: { tokenHash: string; userId: string }): Promise<{ tenantId: string; membershipId: string }> {
-    const result = await this.options.db.transaction(this.systemContext(), async (em) => {
-      const invitation = await em.findOne(InvitationEntity, { tokenHash: input.tokenHash, status: 'PENDING' } as never)
+    const result = await this.options.db.transaction(this.systemContext(), async () => {
+      const invitation = await this.invitations.findOne({ tokenHash: input.tokenHash, status: 'PENDING' })
       if (!invitation) throw new NotFoundError()
-      const tenant = await em.findOne(TenantRecord, {
-        tenantId: invitation.tenantId,
-        applicationId: this.options.applicationId,
-        status: 'ACTIVE'
-      } as never)
+      const tenant = await this.tenants.findOne({ tenantId: invitation.tenantId, status: 'ACTIVE' })
       if (!tenant) throw new NotFoundError()
       if (invitation.expiresAt.getTime() <= Date.now()) throw new ConflictError(ConsoleCodes.INVALID_INVITATION)
-      const existing = await em.findOne(MembershipEntity, { tenantId: invitation.tenantId, userId: input.userId } as never)
-      let membership = existing
+      let membership = await this.membershipRows.findOne({ tenantId: invitation.tenantId, userId: input.userId })
       if (!membership) {
-        membership = em.create(MembershipEntity, {
+        membership = await this.membershipRows.create({
           tenantId: invitation.tenantId,
           userId: input.userId,
           status: 'ACTIVE',
           joinedAt: new Date(),
           invitedBy: invitation.invitedBy
-        } as never)
-        em.persist(membership)
+        })
       } else if (membership.status !== 'ACTIVE') {
-        await this.clearWorkspaceMemberships(em, invitation.tenantId, input.userId)
-        membership.status = 'ACTIVE'
+        await this.clearWorkspaceMemberships(invitation.tenantId, input.userId)
+        await this.membershipRows.nativeUpdate(
+          { tenantId: invitation.tenantId, userId: input.userId },
+          { status: 'ACTIVE' }
+        )
       }
-      invitation.status = 'CONSUMED'
-      invitation.consumedAt = new Date()
-      await em.flush()
+      await this.invitations.nativeUpdate(
+        { invitationId: invitation.invitationId },
+        { status: 'CONSUMED', consumedAt: new Date() }
+      )
       // Bind the new membership before commit: a member with no role is
       // indistinguishable from a broken account.
-      await this.options.initializer?.memberJoined?.(em, {
+      await this.options.initializer?.memberJoined?.({ db: this.options.db }, {
         tenantId: invitation.tenantId,
         membershipId: membership.membershipId,
         userId: input.userId,
         ...(invitation.roleTemplateRef !== undefined ? { roleTemplateRef: invitation.roleTemplateRef } : {})
       })
-      await em.flush()
       return { tenantId: invitation.tenantId, membershipId: membership.membershipId }
     })
     await this.options.onAuthorizationChanged?.()
     return result
   }
 
-  private async clearWorkspaceMemberships(em: EntityManager, tenantId: string, userId: string): Promise<void> {
-    if (em.getMetadata().has(WorkspaceMemberEntity)) {
-      await em.nativeDelete(WorkspaceMemberEntity, { tenantId, userId })
+  private async clearWorkspaceMemberships(tenantId: string, userId: string): Promise<void> {
+    if (this.options.db.raw.getMetadata().has(WorkspaceMemberEntity)) {
+      await this.workspaceMembers.nativeDelete({ tenantId, userId })
     }
   }
 

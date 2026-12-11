@@ -2,7 +2,7 @@ import { portalRealmEntities } from '@comlino/portal'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createOrm, isPowerOfTwo, splitSqlStatements, type Orm } from '@comlino/core/database'
+import { createOrm, isPowerOfTwo, splitSqlStatements, type EntityClassLike, type Orm } from '@comlino/core/database'
 import { consoleEntities } from '@comlino/console'
 
 const schemaRoot = join(process.cwd(), 'schemas', 'database')
@@ -15,7 +15,7 @@ beforeAll(async () => {
       connection: { filename: ':memory:' },
       options: { journalMode: 'DELETE', busyTimeoutMs: 0 }
     },
-    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as never,
+    entities: consoleEntities('portal', portalRealmEntities, { tenantProfile: true }) as EntityClassLike[],
     memory: true
   })
 })

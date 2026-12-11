@@ -5,7 +5,7 @@
  * predicate and the caller filter. User filters can never OR around scope. Updates
  * use explicit field whitelists and optimistic locking when enabled.
  */
-import type { EntityClass, FilterQuery, Loaded } from '@mikro-orm/core'
+import type { EntityClass, FilterQuery, Loaded, QueryOrderMap, RequiredEntityData } from '@mikro-orm/core'
 import { OptimisticLockError, UniqueConstraintViolationException } from '@mikro-orm/core'
 import {
   AuthorizationError,
@@ -231,9 +231,11 @@ export class BaseRepository<T extends object> {
     if (this.softDeleteField && !options.includeDeleted) {
       clauses.push({ [this.softDeleteField]: null } as FilterQuery<T>)
     }
-    const result = await this.uow((em) => em.findOne(this.entity, { $and: clauses } as FilterQuery<T>))
+    const result = await this.uow((em) =>
+      em.findOne(ormEntity(this.entity), ormWhere({ $and: clauses } as FilterQuery<T>))
+    )
     if (!result) throw new NotFoundError()
-    return result
+    return loaded<T>(result)
   }
 
   async requireById(context: AuthorizationContext, id: string): Promise<Loaded<T>> {
@@ -242,19 +244,23 @@ export class BaseRepository<T extends object> {
 
   async findOne(context: AuthorizationContext, where: FilterQuery<T> = {}): Promise<Loaded<T> | null> {
     this.authorize(context)
-    return this.uow((em) => em.findOne(this.entity, this.mandatoryFilter(context, where) as never))
+    return this.uow(async (em) => {
+      const result = await em.findOne(ormEntity(this.entity), ormWhere(this.mandatoryFilter(context, where)))
+      return result ? loaded<T>(result) : null
+    })
   }
 
   async find(context: AuthorizationContext, where: FilterQuery<T> = {}, options: { limit?: number; offset?: number; orderBy?: Record<string, 'asc' | 'desc'> } = {}): Promise<Loaded<T>[]> {
     this.authorize(context)
     this.assertSortFields(Object.keys(options.orderBy ?? {}))
-    return this.uow((em) =>
-      em.find(this.entity, this.mandatoryFilter(context, where) as never, {
+    return this.uow(async (em) => {
+      const rows = await em.find(ormEntity(this.entity), ormWhere(this.mandatoryFilter(context, where)), {
         limit: options.limit,
         offset: options.offset,
-        orderBy: options.orderBy as never
-      })
-    )
+        orderBy: options.orderBy
+      } as unknown as Parameters<typeof em.find>[2])
+      return rows.map((row) => loaded<T>(row))
+    })
   }
 
   /** List with the shared pagination contract and stable ordering. */
@@ -262,24 +268,27 @@ export class BaseRepository<T extends object> {
     this.authorize(context)
     const orderBy = Object.fromEntries(query.sort?.map((sort) => [sort.field, sort.direction]) ?? []) as Record<string, 'asc' | 'desc'>
     this.assertSortFields(Object.keys(orderBy))
-    const [items, total] = await this.uow((em) =>
-      em.findAndCount(this.entity, this.mandatoryFilter(context, where) as never, {
+    const [items, total] = await this.uow(async (em) => {
+      const [rows, count] = await em.findAndCount(ormEntity(this.entity), ormWhere(this.mandatoryFilter(context, where)), {
         limit: query.pageSize,
         offset: (query.page - 1) * query.pageSize,
-        orderBy: orderBy as never
-      })
-    )
+        orderBy
+      } as unknown as Parameters<typeof em.findAndCount>[2])
+      return [rows.map((row) => loaded<T>(row)), count] as const
+    })
     return { items, total, page: query.page, pageSize: query.pageSize }
   }
 
   async count(context: AuthorizationContext, where: FilterQuery<T> = {}): Promise<number> {
     this.authorize(context)
-    return this.uow((em) => em.count(this.entity, this.mandatoryFilter(context, where) as never))
+    return this.uow((em) => em.count(ormEntity(this.entity), ormWhere(this.mandatoryFilter(context, where))))
   }
 
   async exists(context: AuthorizationContext, id: string): Promise<boolean> {
     this.authorize(context)
-    return (await this.uow((em) => em.count(this.entity, this.mandatoryFilter(context, { [this.idField]: id } as FilterQuery<T>) as never))) > 0
+    return (await this.uow((em) =>
+      em.count(ormEntity(this.entity), ormWhere(this.mandatoryFilter(context, { [this.idField]: id } as FilterQuery<T>)))
+    )) > 0
   }
 
   async create(context: AuthorizationContext, data: Record<string, unknown>): Promise<Loaded<T>> {
@@ -287,10 +296,10 @@ export class BaseRepository<T extends object> {
     const payload = this.prepareCreate(context, data)
     try {
       return await this.uow(async (em) => {
-        const entity = em.create(this.entity, payload as never)
+        const entity = em.create(ormEntity(this.entity), payload as unknown as Parameters<typeof em.create>[1])
         em.persist(entity)
         await em.flush()
-        return entity as Loaded<T>
+        return loaded<T>(entity)
       })
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictError(ResourceCodes.CONFLICT, {}, { cause: error as Error })
@@ -317,8 +326,9 @@ export class BaseRepository<T extends object> {
     if (Object.keys(patch).length === 0) return this.findById(context, id)
     try {
       return await this.uow(async (em) => {
-        const entity = await em.findOne(this.entity, { ...this.mandatoryFilter(context), [this.idField]: id } as never)
-        if (!entity) throw new NotFoundError()
+        const row = await em.findOne(ormEntity(this.entity), ormWhere({ ...this.mandatoryFilter(context), [this.idField]: id } as FilterQuery<T>))
+        if (!row) throw new NotFoundError()
+        const entity = loaded<T>(row)
         if (options.expectedVersion !== undefined) {
           if (!this.versionField) {
             throw new Error('expectedVersion was supplied but this repository has no version field')
@@ -330,7 +340,7 @@ export class BaseRepository<T extends object> {
         }
         Object.assign(entity, patch, { updatedBy: context.principal.id, updatedAt: new Date() })
         await em.flush()
-        return entity as Loaded<T>
+        return entity
       })
     } catch (error) {
       if (error instanceof OptimisticLockError) {
@@ -344,8 +354,9 @@ export class BaseRepository<T extends object> {
   async delete(context: AuthorizationContext, id: string): Promise<boolean> {
     this.authorize(context)
     return this.uow(async (em) => {
-      const entity = await em.findOne(this.entity, { ...this.mandatoryFilter(context), [this.idField]: id } as never)
-      if (!entity) return false
+      const row = await em.findOne(ormEntity(this.entity), ormWhere({ ...this.mandatoryFilter(context), [this.idField]: id } as FilterQuery<T>))
+      if (!row) return false
+      const entity = loaded<T>(row)
       if (this.softDeleteField) {
         ;(entity as Record<string, unknown>)[this.softDeleteField] = new Date()
         ;(entity as Record<string, unknown>).updatedBy = context.principal.id
@@ -393,6 +404,168 @@ export class BaseRepository<T extends object> {
   protected async uow<R>(fn: (em: AppEntityManager) => Promise<R>): Promise<R> {
     if (this.db.hasUnitOfWork) return fn(this.db.em())
     return this.db.withEntityManager(fn)
+  }
+}
+
+
+
+/** EntityManager generic erases concrete entity props; use a structural object boundary. */
+type OrmEntity = EntityClass<object>
+type OrmWhere = FilterQuery<object>
+function ormEntity<T extends object>(entity: EntityClass<T>): OrmEntity {
+  return entity as unknown as OrmEntity
+}
+function ormWhere<T extends object>(where: FilterQuery<T>): OrmWhere {
+  return where as unknown as OrmWhere
+}
+function loaded<T extends object>(value: object): Loaded<T> {
+  return value as unknown as Loaded<T>
+}
+
+/** Scope values and optional field mapping for a system/application repository. */
+export interface ScopedRepositoryScope {
+  /** Application boundary; added to every query when set. */
+  applicationId?: string
+  /** Tenant boundary; added to every query when set. */
+  tenantId?: string
+  /** Workspace boundary; added to every query when set. */
+  workspaceId?: string
+  /** Project boundary; added to every query when set. */
+  projectId?: string
+  /** Entity property names; defaults are the conventional camelCase names. */
+  fields?: ScopeFieldMap & { applicationId?: string }
+}
+
+/** Find options accepted by {@link ScopedRepository}. */
+export interface ScopedFindOptions<T extends object> {
+  limit?: number
+  offset?: number
+  orderBy?: QueryOrderMap<T>
+}
+
+/**
+ * Application/tenant scoped repository for system services and bootstraps.
+ *
+ * It never exposes the EntityManager. Every query ANDs the configured
+ * application/tenant/workspace/project boundary; callers can only narrow the
+ * result set. Request-level user scoping remains expressed through an
+ * AuthorizationContext in {@link BaseRepository}.
+ */
+export class ScopedRepository<T extends object> {
+  private readonly applicationField: string | undefined
+  private readonly scopeFields: ScopeFieldMap
+
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly entity: EntityClass<T>,
+    private readonly scope: ScopedRepositoryScope
+  ) {
+    this.applicationField = scope.fields?.applicationId ?? (scope.applicationId !== undefined ? 'applicationId' : undefined)
+    this.scopeFields = scope.fields ?? {
+      ...(scope.tenantId !== undefined ? { tenantId: 'tenantId' } : {}),
+      ...(scope.workspaceId !== undefined ? { workspaceId: 'workspaceId' } : {}),
+      ...(scope.projectId !== undefined ? { projectId: 'projectId' } : {})
+    }
+  }
+
+  private boundary(): FilterQuery<T> {
+    const filter: Record<string, unknown> = {}
+    if (this.applicationField && this.scope.applicationId !== undefined) {
+      filter[this.applicationField] = this.scope.applicationId
+    }
+    if (this.scopeFields.tenantId && this.scope.tenantId !== undefined) filter[this.scopeFields.tenantId] = this.scope.tenantId
+    if (this.scopeFields.workspaceId && this.scope.workspaceId !== undefined) filter[this.scopeFields.workspaceId] = this.scope.workspaceId
+    if (this.scopeFields.projectId && this.scope.projectId !== undefined) filter[this.scopeFields.projectId] = this.scope.projectId
+    return filter as FilterQuery<T>
+  }
+
+  private where(where?: FilterQuery<T>): FilterQuery<T> {
+    return { $and: [this.boundary(), where ?? {}] } as FilterQuery<T>
+  }
+
+  async findOne(where?: FilterQuery<T>): Promise<Loaded<T> | null> {
+    return this.db.withEntityManager(async (em) => {
+      const row = await em.findOne(ormEntity(this.entity), ormWhere(this.where(where)))
+      return row ? loaded<T>(row) : null
+    })
+  }
+
+  async find(where?: FilterQuery<T>, options: ScopedFindOptions<T> = {}): Promise<Loaded<T>[]> {
+    return this.db.withEntityManager(async (em) => {
+      const rows = await em.find(ormEntity(this.entity), ormWhere(this.where(where)), {
+        ...(options.limit !== undefined ? { limit: options.limit } : {}),
+        ...(options.offset !== undefined ? { offset: options.offset } : {}),
+        ...(options.orderBy !== undefined ? { orderBy: options.orderBy } : {})
+      } as unknown as Parameters<typeof em.find>[2])
+      return rows.map((row) => loaded<T>(row))
+    })
+  }
+
+  async findAndCount(where?: FilterQuery<T>, options: ScopedFindOptions<T> = {}): Promise<[Loaded<T>[], number]> {
+    return this.db.withEntityManager(async (em) => {
+      const [rows, total] = await em.findAndCount(ormEntity(this.entity), ormWhere(this.where(where)), {
+        ...(options.limit !== undefined ? { limit: options.limit } : {}),
+        ...(options.offset !== undefined ? { offset: options.offset } : {}),
+        ...(options.orderBy !== undefined ? { orderBy: options.orderBy } : {})
+      } as unknown as Parameters<typeof em.findAndCount>[2])
+      return [rows.map((row) => loaded<T>(row)), total]
+    })
+  }
+
+  async count(where?: FilterQuery<T>): Promise<number> {
+    return this.db.withEntityManager((em) => em.count(ormEntity(this.entity), ormWhere(this.where(where))))
+  }
+
+  async create(data: Record<string, unknown>): Promise<Loaded<T>> {
+    return this.db.withEntityManager(async (em) => {
+      const entity = em.create(ormEntity(this.entity), this.withScope(data) as unknown as Parameters<typeof em.create>[1])
+      em.persist(entity)
+      await em.flush()
+      return loaded<T>(entity)
+    })
+  }
+
+  async persist(entity: T): Promise<void> {
+    this.db.em().persist(entity)
+  }
+
+  async remove(entity: T): Promise<void> {
+    this.db.em().remove(entity)
+  }
+
+  async flush(): Promise<void> {
+    await this.db.flush()
+  }
+
+  async nativeUpdate(where: FilterQuery<T>, patch: Record<string, unknown>): Promise<number> {
+    return this.db.withEntityManager((em) =>
+      em.nativeUpdate(
+        ormEntity(this.entity),
+        ormWhere(this.where(where)),
+        patch as unknown as Parameters<typeof em.nativeUpdate>[2]
+      )
+    )
+  }
+
+  async nativeDelete(where?: FilterQuery<T>): Promise<number> {
+    return this.db.withEntityManager((em) => em.nativeDelete(ormEntity(this.entity), ormWhere(this.where(where))))
+  }
+
+  private withScope(data: Record<string, unknown>): RequiredEntityData<T> {
+    const payload = { ...data } as Record<string, unknown>
+    if (this.applicationField && this.scope.applicationId !== undefined && payload[this.applicationField] === undefined) {
+      payload[this.applicationField] = this.scope.applicationId
+    }
+    if (this.scopeFields.tenantId && this.scope.tenantId !== undefined && payload[this.scopeFields.tenantId] === undefined) {
+      payload[this.scopeFields.tenantId] = this.scope.tenantId
+    }
+    if (this.scopeFields.workspaceId && this.scope.workspaceId !== undefined && payload[this.scopeFields.workspaceId] === undefined) {
+      payload[this.scopeFields.workspaceId] = this.scope.workspaceId
+    }
+    if (this.scopeFields.projectId && this.scope.projectId !== undefined && payload[this.scopeFields.projectId] === undefined) {
+      payload[this.scopeFields.projectId] = this.scope.projectId
+    }
+    return payload as RequiredEntityData<T>
   }
 }
 

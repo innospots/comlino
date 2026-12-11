@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Realm } from '@comlino/base'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ArtifactStore, ExtensionInstaller } from '@comlino/extensions'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
@@ -354,7 +355,7 @@ describe('extension module discovery', () => {
               id: moduleId,
               ...(manifestFrontend.package !== undefined ? { package: manifestFrontend.package } : {}),
               ...(manifestFrontend.path !== undefined ? { path: manifestFrontend.path } : {}),
-              targets: (manifestFrontend.targets ?? ['portal']) as never
+              targets: (manifestFrontend.targets ?? ['portal']) as Realm[]
             }
           ]
         },
