@@ -1,7 +1,7 @@
 # Bare layout for the login page.
 #
-# The `Login` block owns the entire viewport (it renders its own split brand and
-# auth panels), so this layout is only a page outlet — no rail, no header.
+# The `Login` block owns the entire viewport (it renders its own backdrop brand
+# and auth panels), so this layout is only a page outlet — no rail, no header.
 dsl: '1.0'
 body:
   type: PageOutlet

@@ -23,8 +23,9 @@ state:
 body:
   type: Login
   props:
-    layout: split
-    authVariant: card
+    layout: backdrop
+    brandSide: left
+    decor: true
     brand:
       name: Personal Portal
       title: 个人门户登录

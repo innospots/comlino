@@ -9,6 +9,9 @@ import { createClientManifest, diffModules, readClientManifest } from '@comlino/
 const appRoot = fileURLToPath(new URL('..', import.meta.url))
 const yamlRoot = join(appRoot, 'src', 'server', 'yaml')
 const clientRoot = join(appRoot, 'dist', 'web')
+/** Framework packages the running app loads through `web.modules`. */
+const uiPortalRoot = fileURLToPath(new URL('../../../../../packages/ui-portal', import.meta.url))
+const uiSharedRoot = fileURLToPath(new URL('../../../../../packages/ui-shared', import.meta.url))
 
 function context(principal: { id: string; kind: string; displayName?: string }) {
   return {
@@ -30,6 +33,14 @@ const user = { id: 'u1', kind: 'user', displayName: 'Tester' }
 async function appResources(): Promise<PactorResourceLoader> {
   const loader = new PactorResourceLoader({ allowPagesWithoutSitemap: true })
   await loader.load(yamlRoot)
+  return loader
+}
+
+/** App resources plus the framework packages `web.modules` declares. */
+async function deployedResources(): Promise<PactorResourceLoader> {
+  const loader = await appResources()
+  await loader.registerModule({ id: 'comlino.portal-ui', root: uiPortalRoot })
+  await loader.registerModule({ id: 'comlino.shared-ui', root: uiSharedRoot })
   return loader
 }
 
@@ -61,6 +72,36 @@ describe('portal shell sitemap', () => {
     const home = sitemap.menus.find((menu) => menu.id === 'home')
     expect(home?.public).toBe(true)
   })
+
+  it('loads portal self-service pages and shared error pages', async () => {
+    const loader = await deployedResources()
+    const host = new WebHostService({ applicationId: 'example.admin-portal', loader })
+    const anonymousSitemap = await host.mergedSitemap(context(anonymous))
+    // Public routes survive; self-service pages are private by default and only
+    // become visible once a principal is present.
+    expect(anonymousSitemap.pages.map((page) => page.id)).toEqual(
+      expect.arrayContaining([
+        'example-portal-home',
+        'example-portal-login',
+        'comlino.error.404',
+        'comlino.error.forbidden',
+        'comlino.error.internal'
+      ])
+    )
+    expect(anonymousSitemap.pages.map((page) => page.id)).not.toContain('comlino.identity.account')
+
+    const userSitemap = await host.mergedSitemap(context(user))
+    expect(userSitemap.pages.map((page) => page.id)).toEqual(
+      expect.arrayContaining([
+        'comlino.identity.account',
+        'comlino.identity.sessions',
+        'comlino.portal.profile'
+      ])
+    )
+    expect(userSitemap.menus.map((menu) => menu.id)).toContain('account')
+    await expect(host.page('comlino.identity.account', context(anonymous))).rejects.toThrow()
+    await expect(host.page('comlino.identity.account', context(user))).resolves.toBeTruthy()
+  })
 })
 
 describe('shell page access', () => {
@@ -84,6 +125,16 @@ describe('shell page access', () => {
     expect(resource.dslVersion).toBe('1.0')
     expect(resource.schema).not.toHaveProperty('access')
     expect(resource.schema.page.id).toBe('example-portal-login')
+  })
+})
+
+describe('login page layout', () => {
+  it('uses the shared backdrop login variant', () => {
+    const login = parse(readFileSync(join(yamlRoot, 'pages', 'login.page.yaml'), 'utf8')) as {
+      body: { type: string; props: Record<string, unknown> }
+    }
+    expect(login.body.type).toBe('Login')
+    expect(login.body.props).toMatchObject({ layout: 'backdrop', brandSide: 'left' })
   })
 })
 

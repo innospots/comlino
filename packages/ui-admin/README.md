@@ -28,7 +28,7 @@
 - 运营工作台用于入口导航；
 - 租户/用户/审计/IAM/字典/设置页包含表格、筛选和分页；
 - 不包含完整详情、删除或审批工作流。
-- 登录页是分栏形态（见下节），只做结构、校验和值上抛。
+- 登录页是背景形态（见下节），只做结构、校验和值上抛。
 
 页面只使用 Pactor 原生组件，不依赖自定义 React 组件（`Login` 来自
 `@pactor-app/blocks`，需在客户端注册）。
@@ -79,12 +79,11 @@ frontend:
       targets: [admin]
 ```
 
-## 登录页（分栏形态）
+## 登录页（背景形态）
 
 `comlino.admin.login` 是 Admin 运营端的整页登录页，使用 Pactor `Login` block 的
-`split` 变体：左侧品牌面板（渐变背景 + 装饰，可通过 `brandPanelBackground` /
-`decor` 关闭），右侧认证卡片。分栏比例由 `brandRatio` 控制（钳制 0.2–0.8），
-`brandSide: right` 可整体镜像。
+`backdrop` 变体：渐变品牌背景 + 悬浮认证卡，左侧品牌区、右侧认证卡。
+`decor` 控制背景装饰，`brandSide: right` 可整体镜像。
 
 登录请求和跳转全部由页面 DSL 编排，组件不内置任何接口调用：
 

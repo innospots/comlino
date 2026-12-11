@@ -1,14 +1,38 @@
 dsl: '1.0'
 page:
   id: example-admin-home
-  title: Admin Home
+  title: 管理台
 access:
   type: public
 body:
   type: Page
   props:
-    title: Admin Home
+    title: 管理台
   children:
-    - type: Text
+    - type: PageHeader
       props:
-        text: Admin-only operations example
+        title: Comlino Admin
+        description: Admin realm 运行壳；业务页面、实体和 endpoint 由扩展包提供。
+      children:
+        - type: Button
+          access:
+            requests:
+              - { method: GET, url: /api/operations/tenants }
+          props:
+            text: 查看运营租户
+            variant: primary
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /demo/tenants
+    - type: Card
+      props:
+        title: 示例能力
+      children:
+        - type: Text
+          props:
+            text: 平台管理页面由 @comlino/ui-admin 提供；演示页面由 example.admin.demo 扩展提供。
+        - type: Text
+          props:
+            text: 登录后可访问用户、角色、租户、字典、设置和审计等页面。

@@ -7,6 +7,11 @@ app: { name: Admin Demo }
 pages:
   - id: overview
     path: /overview
-    title: 演示页面
+    title: 演示首页
+    version: 1
+    lazy: true
+  - id: tenants
+    path: /tenants
+    title: 运营租户
     version: 1
     lazy: true

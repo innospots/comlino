@@ -1,12 +1,17 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createAdminPreset, type AdminPresetOptions } from '@comlino/admin'
 import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
-import { createAdminPreset } from '@comlino/admin'
 import { loadDeployment } from '@comlino/extensions'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 
 /** Example app root, independent of the process working directory. */
 export const appRoot = fileURLToPath(new URL('../..', import.meta.url))
+
+/** Workspace root holding `config/extensions.yaml` and the artifact store. */
+export const workspaceRoot = fileURLToPath(new URL('../../../..', import.meta.url))
 
 export interface AdminExampleOptions {
   /** Start the HTTP listener; tests may pass false. */
@@ -15,13 +20,18 @@ export interface AdminExampleOptions {
   createSchema?: boolean
   /** Load enabled extensions; tests may disable this before setup. */
   loadExtensions?: boolean
+  /** Serve the built client bundle from this process (production). */
+  serveClient?: boolean
+  /** Development middleware on the same listener (Vite), for one-port dev. */
+  middleware?: AdminPresetOptions['middleware']
 }
 
 /**
  * Admin realm composition root.
  *
- * The example only assembles the Admin preset/config/extension deployment; it
- * does not own business domains or Portal code.
+ * The example assembles the Admin preset/config/extension deployment and the
+ * Pactor host; business pages and client components arrive from installed
+ * extensions.
  */
 export async function createAdminExampleApp(
   options: AdminExampleOptions = {}
@@ -44,12 +54,26 @@ export async function createAdminExampleApp(
           throw new Error(`Extension deployment failed: ${error.message}`)
         })
 
+  const clientRoot = config.web?.clientRoot
+  if (options.serveClient === true) {
+    if (clientRoot === undefined) {
+      throw new Error('serveClient requires web.clientRoot in the application config')
+    }
+    if (!existsSync(join(clientRoot, 'index.html'))) {
+      throw new Error(`Client bundle missing at ${clientRoot}; run "pnpm build" first`)
+    }
+  }
+
   const preset = createAdminPreset({
     applicationId: config.application.id,
     listen: options.listen ?? true,
     docs: { enabled: true, title: 'Comlino Admin API' },
     capabilities: { workspace: false, project: false },
-    ...(deployment !== undefined ? { moduleDigests: deployment.moduleDigests } : {})
+    ...(deployment !== undefined ? { moduleDigests: deployment.moduleDigests } : {}),
+    ...(options.serveClient === true && clientRoot !== undefined
+      ? { static: { root: clientRoot, spa: true, index: 'index.html' } }
+      : {}),
+    ...(options.middleware !== undefined ? { middleware: options.middleware } : {})
   })
 
   const components: ComlinoComponentDefinition[] = [

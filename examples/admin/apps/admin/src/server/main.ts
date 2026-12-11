@@ -1,33 +1,15 @@
-import { bootstrapAdmin, seedAdminSuperRole } from '@comlino/admin'
-import { createAdminExampleApp, appRoot } from './app.js'
+import { createAdminExampleApp } from './app.js'
+import { bootstrapAdmin } from './bootstrap.js'
 
-/** Admin example entry: start, optional bootstrap, then expose /docs. */
+/** Production entry: Admin API, docs and the built Pactor SPA on one listener. */
 async function main(): Promise<void> {
-  const app = await createAdminExampleApp()
+  const app = await createAdminExampleApp({ listen: true, serveClient: true })
   await app.start()
+  await bootstrapAdmin(app)
 
-  // Controlled first-admin path kept for the standalone example.
-  const username = process.env.BOOTSTRAP_ADMIN_USERNAME
-  const password = process.env.BOOTSTRAP_ADMIN_PASSWORD
-  if (username && password) {
-    const identity = app.ctx.get('identity') as
-      | { register(input: { username: string; password: string; displayName?: string }): Promise<{ id: string }> }
-      | undefined
-    if (!identity) throw new Error('Admin bootstrap requires the identity service')
-    try {
-      const user = await identity.register({ username, password, displayName: 'Bootstrap Admin' })
-      await seedAdminSuperRole(app.ctx, { userId: user.id })
-      console.log(`bootstrap admin ${username} created`)
-    } catch (error) {
-      console.log(`bootstrap admin skipped: ${(error as Error).message}`)
-    }
-  }
+  const config = (app.ctx.get('config') as { config: { server?: { host: string; port: number } } }).config
+  console.log(`Admin: http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8091}`)
 
-  // Optional file bootstrap: config/bootstrap/{roles,users}.yaml. It is a no-op
-  // when the files do not exist.
-  await bootstrapAdmin(app.ctx, { root: appRoot })
-
-  console.log('Admin example ready')
   const shutdown = async (): Promise<void> => {
     await app.stop()
     process.exit(0)
@@ -37,6 +19,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: Error) => {
-  console.error(`Admin example failed: ${error.message}`)
+  console.error(`Failed to start: ${error.message}`)
   process.exit(1)
 })

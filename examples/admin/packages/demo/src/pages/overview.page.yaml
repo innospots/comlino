@@ -1,19 +1,68 @@
 dsl: '1.0'
 page:
   id: overview
-  title: 演示页面
+  title: 演示首页
 access:
   type: public
 
 body:
   type: Page
   props:
-    title: 演示页面
+    title: 演示首页
   children:
+    - type: PageHeader
+      props:
+        title: Admin Demo
+        description: 这个页面由独立 Pactor Module 包提供，通过 Comlino 扩展安装。
     - type: Card
       props:
-        title: 来自 packages/demo
+        title: 页面包能力
       children:
         - type: Text
           props:
-            text: 这个页面由独立 Pactor Module 包提供，通过 Comlino 扩展安装。
+            text: packages/demo 只包含服务端 YAML，不携带 React 或 Node 代码。
+        - type: Text
+          props:
+            text: 安装扩展后，菜单和页面由 App 的 sitemap 引用，不需要修改 App 源码。
+    - type: Card
+      props:
+        title: 去平台管理
+      children:
+        - type: Flex
+          props:
+            gap: small
+          children:
+            - type: Button
+              access:
+                requests:
+                  - { method: GET, url: /api/operations/tenants }
+              props:
+                text: 运营租户
+                variant: primary
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /demo/tenants
+            - type: Button
+              access:
+                requests:
+                  - { method: GET, url: /api/iam/users }
+              props:
+                text: 用户账号
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /users
+            - type: Button
+              access:
+                requests:
+                  - { method: GET, url: /api/audit/operations }
+              props:
+                text: 操作审计
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /audit

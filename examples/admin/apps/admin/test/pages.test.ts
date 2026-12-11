@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { PactorResourceLoader, WebHostService } from '@comlino/web'
+
+const appRoot = fileURLToPath(new URL('..', import.meta.url))
+const yamlRoot = join(appRoot, 'src', 'server', 'yaml')
+const uiAdminRoot = fileURLToPath(new URL('../../../../../packages/ui-admin', import.meta.url))
+const uiSharedRoot = fileURLToPath(new URL('../../../../../packages/ui-shared', import.meta.url))
+const demoRoot = fileURLToPath(new URL('../../../packages/demo', import.meta.url))
+
+const anonymous = { id: 'anonymous', kind: 'anonymous' as const }
+const operator = { id: 'u1', kind: 'user' as const, displayName: 'Operator' }
+
+function context(principal: typeof anonymous | typeof operator) {
+  return {
+    applicationId: 'example-admin',
+    realm: 'admin' as const,
+    requestId: 'test',
+    traceId: 'test',
+    principal,
+    scope: { type: 'system' as const },
+    locale: 'zh-CN',
+    timezone: 'UTC'
+  }
+}
+
+async function deployedResources(): Promise<PactorResourceLoader> {
+  const loader = new PactorResourceLoader({ allowPagesWithoutSitemap: true })
+  await loader.load(yamlRoot)
+  await loader.registerModule({ id: 'comlino.ui-admin', root: uiAdminRoot })
+  await loader.registerModule({ id: 'comlino.ui-shared', root: uiSharedRoot })
+  await loader.registerModule({ id: 'example.admin.demo', root: demoRoot })
+  return loader
+}
+
+describe('admin example pages', () => {
+  it('loads shell, framework and installed demo pages with routes', async () => {
+    const loader = await deployedResources()
+    expect(loader.page('example-admin-home')).toBeDefined()
+    expect(loader.page('comlino.admin.login')).toBeDefined()
+    expect(loader.page('comlino.error.404')).toBeDefined()
+    expect(loader.page('example.admin.demo:overview')).toBeDefined()
+    expect(loader.page('example.admin.demo:tenants')).toBeDefined()
+    expect(loader.sitemapEntries()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'example.admin.demo:overview', path: '/demo/overview' }),
+        expect.objectContaining({ id: 'example.admin.demo:tenants', path: '/demo/tenants' })
+      ])
+    )
+  })
+
+  it('merges module menus and keeps the login route anonymous-safe', async () => {
+    const loader = await deployedResources()
+    const host = new WebHostService({ applicationId: 'example-admin', loader })
+    const sitemap = await host.mergedSitemap(context(anonymous))
+    expect(sitemap.menus.map((menu) => menu.id)).toEqual(
+      expect.arrayContaining(['home', 'demo', 'login'])
+    )
+    const demoGroup = sitemap.menus.find((menu) => menu.id === 'demo')
+    // Anonymous callers keep the public overview but lose the resource-gated
+    // tenants entry; the page itself still re-authorizes on direct access.
+    expect(demoGroup?.children?.map((menu) => menu.pageId)).toEqual([
+      'example.admin.demo:overview'
+    ])
+    await expect(host.page('comlino.admin.login', context(anonymous))).resolves.toBeTruthy()
+    await expect(host.page('example.admin.demo:overview', context(anonymous))).resolves.toBeTruthy()
+  })
+
+  it('authorizes the resource-gated demo page independently of its menu', async () => {
+    const loader = await deployedResources()
+    const host = new WebHostService({
+      applicationId: 'example-admin',
+      loader,
+      permissions: {
+        effectiveResourceCodes: async () => new Set(['operations.tenant:list'])
+      }
+    })
+    await expect(host.page('example.admin.demo:tenants', context(anonymous))).rejects.toThrow()
+    await expect(host.page('example.admin.demo:tenants', context(operator))).resolves.toBeTruthy()
+  })
+})

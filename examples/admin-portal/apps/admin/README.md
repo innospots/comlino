@@ -226,7 +226,7 @@ opt01 / Opt12345
 ## 7. 登录与身份
 
 - 登录页：来自 `@comlino/ui-admin` 的 `comlino.admin.login`（Pactor `Login` block
-  分栏形态，左侧品牌面板 + 右侧认证卡片）。包内默认路径是 `/admin/login`，应用侧在
+  背景形态，渐变品牌背景 + 悬浮认证卡）。包内默认路径是 `/admin/login`，应用侧在
   `sitemap.yaml` 里用菜单项把它的 `path` 指到 `/login`（即 `web.loginPath` 和客户端
   guard 重定向的目标），并用只含 `PageOutlet` 的 `login` 布局避免套后台外壳。
 - 应用自己**不再**声明 `pages/login.page.yaml`：同一个 id / path 只能声明一次，

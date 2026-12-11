@@ -13,8 +13,30 @@ menus:
 
   # Module page supplied by example.admin.demo (packages/demo).
   - id: demo
-    type: page
-    pageId: 'example.admin.demo:overview'
-    title: 演示页面
+    type: group
+    title: 演示
     icon: sparkles
     order: 2
+    children:
+      - id: demo-overview
+        type: page
+        pageId: 'example.admin.demo:overview'
+        title: 演示首页
+        icon: sparkles
+      - id: demo-tenants
+        type: page
+        pageId: 'example.admin.demo:tenants'
+        title: 运营租户
+        icon: building
+        resource: operations.tenant:list
+
+  # The login page itself lives in @comlino/ui-admin (`comlino.admin.login`,
+  # declared at /admin/login). The menu re-points it at /login, which is what
+  # `web.loginPath` and the client guard redirect to.
+  - id: login
+    type: page
+    pageId: comlino.admin.login
+    path: /login
+    title: 管理员登录
+    layout: login
+    hidden: true

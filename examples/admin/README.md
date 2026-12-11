@@ -1,30 +1,37 @@
 # Admin 示例
 
 Admin 独立运营身份域示例：Admin 与 Portal 不共享用户、Token、Session 或 Auth Key。
-本例包含 Admin 运行壳和一个可安装的 Pactor 页面包。
+本例包含完整的 Admin 运行壳（API + Pactor SPA）和一个可安装的 Pactor 页面包。
 
 ## 结构
 
 ```text
 examples/admin/
 ├── apps/admin/                     # Admin 运行壳
-│   ├── config/application.{dev,prod}.yaml
-│   ├── config/bootstrap/           # 可选 roles/users
-│   ├── src/server/app.ts           # createAdminExampleApp
-│   ├── src/server/main.ts          # 启动 / bootstrap / shutdown
-│   ├── src/server/yaml/            # shell 页面 + 菜单
-│   └── test/app.test.ts
+│   ├── config/
+│   │   ├── application.{dev,prod}.yaml
+│   │   └── bootstrap/{roles,users}.yaml
+│   ├── index.html
+│   ├── vite.config.ts
+│   ├── src/server/
+│   │   ├── app.ts                  # createAdminExampleApp
+│   │   ├── bootstrap.ts            # 环境 + 文件 bootstrap
+│   │   ├── dev.ts / main.ts        # dev / production 入口
+│   │   └── yaml/                   # layouts + shell 页面 + 菜单
+│   ├── src/web/                    # Pactor host、HTTP adapter、样式
+│   ├── dist/                       # 构建后的 server + web
+│   └── test/
 ├── packages/demo/                  # 可安装的 Pactor 页面包
 │   ├── extension.yaml              # example.admin.demo
 │   ├── pactor.module.json
-│   └── src/pages/
+│   └── src/pages/                  # overview + tenants
 ├── config/extensions.admin.yaml + lock
 ├── data/ extensions/
-├── package.json                    # example 级脚本
+├── package.json
 └── README.md
 ```
 
-app 只负责 Admin preset、配置和扩展装配；业务页面在 `packages/demo`。
+app 只负责 Admin preset、配置、Pactor host 和扩展装配；业务页面在 `packages/demo`。
 
 ## 配置
 
@@ -33,8 +40,9 @@ app 只负责 Admin preset、配置和扩展装配；业务页面在 `packages/d
 | `application.id` | `example-admin` | 同 |
 | `server.port` | 8091 | 8091 |
 | `database.driver` | sqlite | mysql |
+| `web.modules` | `@comlino/ui-admin`、`@comlino/ui-shared` | 同 |
+| `web.clientRoot` | `./dist/web` | 同 |
 | `security.authKeyRef` | `ADMIN_AUTH_KEY` | 同 |
-| `web.modules` | `@comlino/ui-shared`、`@comlino/ui-admin` | 同 |
 
 env：
 
@@ -49,25 +57,42 @@ BOOTSTRAP_ADMIN_PASSWORD=...
 
 ```bash
 cd examples/admin
-pnpm setup          # 构建 packages/demo + 安装扩展
-pnpm dev            # http://127.0.0.1:8091/docs
+pnpm setup          # 构建并安装 packages/demo 扩展
+pnpm dev            # Vite middleware + Admin API：http://127.0.0.1:8091
+pnpm build          # 安装扩展 + 构建 SPA/服务端到 apps/admin/dist
+pnpm start          # 生产模式运行 dist
 pnpm test
 pnpm typecheck
 ```
 
-模块页面：`example.admin.demo:overview`，菜单在
-`apps/admin/src/server/yaml/sitemap.yaml` 中引用。
+- 登录页来自 `@comlino/ui-admin` 的 `comlino.admin.login`，应用在 sitemap 中把
+  `pageId` 挂到 `/login`。
+- 首页是 app shell 页面 `example-admin-home`。
+- 演示页面来自 `example.admin.demo`：
+  - `example.admin.demo:overview`（public）
+  - `example.admin.demo:tenants`（`operations.tenant:list`）
 
 ## 启动初始化
 
-`apps/admin/src/server/main.ts` 在启动后调用：
+`apps/admin/src/server/bootstrap.ts` 在启动后执行：
 
-```ts
-bootstrapAdmin(app.ctx, { root: appRoot })
-```
+1. 环境变量 bootstrap：`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD`；
+2. 文件 bootstrap：`apps/admin/config/bootstrap/{roles,users}.yaml`。
 
-如果存在 `apps/admin/config/bootstrap/roles.yaml` / `users.yaml`，会幂等初始化角色、
-用户和 system-scope 绑定；没有文件则跳过。环境变量 bootstrap 继续保留。
+两条路径都是幂等的；已有用户保留原密码。示例文件创建：
+
+- `admin / Admin12345`（`sys_admin`）
+- `opt01 / Opt12345`（`operator`）
+
+生产环境请替换密码或禁用 bootstrap。
+
+## 页面展示与权限
+
+- `packages/demo` 只提供 Pactor 服务端 YAML，不包含 React 或 Node 代码。
+- `overview` 是 public 页面，用于验证安装扩展后菜单和页面即可展示。
+- `tenants` 读取 `/api/operations/tenants`，页面和 API 独立授权；匿名访问返回 401，
+  无 `operations.tenant:list` 的账号看不到菜单且直接访问被拒绝。
+- 页面测试在 `apps/admin/test/pages.test.ts`，覆盖 DSL 加载、路由、菜单过滤和页级授权。
 
 ## 主要接口
 
@@ -78,3 +103,5 @@ POST /api/operations/tenants/:id/disable
 GET  /api/operations/users
 GET  /api/operations/audit
 ```
+
+Swagger：`http://127.0.0.1:8091/docs`。

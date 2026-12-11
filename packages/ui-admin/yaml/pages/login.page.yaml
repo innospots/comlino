@@ -1,8 +1,7 @@
-# Admin 分栏登录页（Pactor Login block，layout: split）。
+# Admin 背景式登录页（Pactor Login block，layout: backdrop）。
 #
-# 左侧品牌面板 + 右侧认证卡片：`brandRatio` 控制分栏比例（0.2–0.8，此处 0.48
-# 让品牌区略窄于认证区），`authVariant: card` 保持常规卡片宽度，`decor` 保留
-# 品牌面板的圆斑/圆环背景装饰。要反转方向改 `brandSide: right` 即可。
+# 渐变品牌背景 + 悬浮认证卡：左侧品牌区、右侧认证卡。`decor` 保留背景装饰，
+# 认证卡使用组件默认的悬浮阴影。要镜像两列改 `brandSide: right` 即可。
 #
 # 登录请求与跳转全部由 DSL 编排，组件不内置接口调用：
 # POST /api/auth/login（服务端同时下发 session cookie）成功后整页 reload，
@@ -20,7 +19,7 @@ page:
   id: comlino.admin.login
   title: 管理员登录
   name: login
-  description: Admin 运营端登录页，左侧品牌面板、右侧认证卡片
+  description: Admin 运营端登录页，渐变品牌背景与悬浮认证卡
 access:
   type: public
 
@@ -31,11 +30,8 @@ state:
 body:
   type: Login
   props:
-    layout: split
+    layout: backdrop
     brandSide: left
-    brandRatio: 0.48
-    authVariant: card
-    brandPanelBackground: true
     decor: true
     brand:
       name: Comlino Admin

@@ -28,22 +28,17 @@ async function adminModule(): Promise<PactorResourceLoader> {
 }
 
 describe('admin login page', () => {
-  it('ships the split login variant with a brand panel on the left', () => {
+  it('ships the backdrop login variant with a brand panel on the left', () => {
     const page = parse(
       readFileSync(join(packageRoot, 'yaml', 'pages', 'login.page.yaml'), 'utf8')
     ) as { body: { type: string; props: Record<string, unknown> } }
 
     expect(page.body.type).toBe('Login')
     expect(page.body.props).toMatchObject({
-      layout: 'split',
+      layout: 'backdrop',
       brandSide: 'left',
-      authVariant: 'card'
+      decor: true
     })
-    // The split ratio is clamped to 0.2–0.8 by the block; asserting the range
-    // keeps a typo (e.g. 48 instead of 0.48) from silently falling back.
-    const ratio = page.body.props.brandRatio as number
-    expect(ratio).toBeGreaterThanOrEqual(0.2)
-    expect(ratio).toBeLessThanOrEqual(0.8)
     expect(page.body.props.brand).toMatchObject({ name: expect.any(String) })
   })
 

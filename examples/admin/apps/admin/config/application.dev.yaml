@@ -27,6 +27,9 @@ web:
   publicRoot: ./public
   hmr: true
   modules: ["@comlino/ui-admin", "@comlino/ui-shared"]
+  defaultLayout: admin
+  loginPath: /login
+  clientRoot: ./dist/web
 logging:
   level: debug
   format: json

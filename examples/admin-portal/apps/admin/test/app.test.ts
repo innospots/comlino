@@ -7,8 +7,9 @@ import { PactorResourceLoader, WebHostService } from '@comlino/web'
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url))
 const yamlRoot = join(appRoot, 'src', 'server', 'yaml')
-/** Framework package the running app loads through `web.modules`. */
+/** Framework packages the running app loads through `web.modules`. */
 const uiAdminRoot = fileURLToPath(new URL('../../../../../packages/ui-admin', import.meta.url))
+const uiSharedRoot = fileURLToPath(new URL('../../../../../packages/ui-shared', import.meta.url))
 
 function context(principal: { id: string; kind: string; displayName?: string }) {
   return {
@@ -35,6 +36,7 @@ async function appResources(): Promise<PactorResourceLoader> {
 async function deployedResources(): Promise<PactorResourceLoader> {
   const loader = await appResources()
   await loader.registerModule({ id: '@comlino/ui-admin', root: uiAdminRoot })
+  await loader.registerModule({ id: '@comlino/ui-shared', root: uiSharedRoot })
   return loader
 }
 
@@ -58,7 +60,10 @@ describe('admin shell sitemap', () => {
     expect(sitemap.pages).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: 'example-admin-home', path: '/' }),
-        expect.objectContaining({ id: 'comlino.admin.login', path: '/admin/login' })
+        expect.objectContaining({ id: 'comlino.admin.login', path: '/admin/login' }),
+        expect.objectContaining({ id: 'comlino.error.404', path: '/404' }),
+        expect.objectContaining({ id: 'comlino.error.forbidden', path: '/403' }),
+        expect.objectContaining({ id: 'comlino.error.internal', path: '/500' })
       ])
     )
     expect(sitemap.menus).toEqual(
@@ -66,7 +71,13 @@ describe('admin shell sitemap', () => {
         expect.objectContaining({ id: 'login', pageId: 'comlino.admin.login', path: '/login' })
       ])
     )
-    expect(sitemap.menus.map((menu) => menu.id)).toEqual(['home', 'login'])
+    expect(sitemap.menus.map((menu) => menu.id)).toEqual([
+      'home',
+      'login',
+      'error-404',
+      'error-forbidden',
+      'error-internal'
+    ])
     // Anonymous redirects land on /login, so the target must be fetchable
     // without a session; page authorization is independent of the sitemap.
     await expect(host.page('comlino.admin.login', context(anonymous))).resolves.toBeTruthy()

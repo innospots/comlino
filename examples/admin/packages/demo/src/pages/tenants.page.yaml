@@ -1,0 +1,82 @@
+dsl: '1.0'
+page:
+  id: tenants
+  title: 运营租户
+access:
+  type: resource
+  resource: operations.tenant:list
+
+state:
+  pageNo: 1
+  pageSize: 20
+
+dataSources:
+  tenants:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/operations/tenants
+      params:
+        page: ${state.pageNo}
+        pageSize: ${state.pageSize}
+
+body:
+  type: Page
+  children:
+    - type: Breadcrumb
+      props:
+        items:
+          - label: 演示
+          - label: 运营租户
+    - type: PageHeader
+      props:
+        title: 运营租户
+        description: 通过 Admin operations API 读取跨租户数据；页面授权和 API 授权独立校验。
+      children:
+        - type: Button
+          props:
+            text: 刷新
+          events:
+            onClick:
+              - action: reload
+                params:
+                  dataSource: tenants
+    - type: Card
+      children:
+        - type: Table
+          props:
+            rowKey: id
+            dataSource: ${data.tenants.items}
+            loading: ${dataStatus.tenants.loading}
+            emptyText: 暂无租户
+            columns:
+              - { title: 租户名称, dataIndex: name }
+              - { title: 编码, dataIndex: code }
+              - { title: 类型, dataIndex: type }
+              - { title: 状态, dataIndex: status }
+              - { title: 创建时间, dataIndex: createdAt }
+        - type: Pagination
+          props:
+            total: ${data.tenants.total}
+            page: ${state.pageNo}
+            pageSize: ${state.pageSize}
+            pageSizeOptions: [10, 20, 50]
+            align: right
+            className: mt-3
+          events:
+            onChange:
+              - action: setState
+                params:
+                  pageNo: ${event}
+              - action: reload
+                params:
+                  dataSource: tenants
+            onPageSizeChange:
+              - action: setState
+                params:
+                  pageNo: 1
+                  pageSize: ${event}
+              - action: reload
+                params:
+                  dataSource: tenants

@@ -6,12 +6,15 @@
   "description": "Standalone Admin example: realm shell plus an installable demo page package",
   "scripts": {
     "dev": "pnpm --filter @comlino/example-admin-app dev",
-    "test": "pnpm --filter @comlino/example-admin-app test",
-    "typecheck": "pnpm --filter @comlino/example-admin-app typecheck",
+    "build": "pnpm pack:packages && pnpm install:extensions && pnpm build:apps",
+    "build:apps": "pnpm --filter @comlino/example-admin-app build",
     "build:packages": "pnpm --filter @comlino/example-admin-demo run build",
     "pack:packages": "pnpm --filter @comlino/example-admin-demo run pack",
     "install:extensions": "comlino --root . extension install packages/demo/dist/example.admin.demo-0.1.0.tgz --target admin && comlino --root . extension plan --target admin --out .plan.json && comlino --root . extension apply .plan.json && rm -f .plan.json",
     "setup": "pnpm pack:packages && pnpm install:extensions",
+    "start": "pnpm --filter @comlino/example-admin-app start",
+    "test": "pnpm --filter @comlino/example-admin-app test",
+    "typecheck": "pnpm --filter @comlino/example-admin-app typecheck",
     "check": "pnpm --filter @comlino/example-admin-app check"
   },
   "devDependencies": {
