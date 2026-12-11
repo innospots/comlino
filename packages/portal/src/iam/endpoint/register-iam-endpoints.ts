@@ -26,6 +26,40 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService, resource
       .sort((a, b) => a.code.localeCompare(b.code))
       .map(({ code, scope }) => ({ label: code, value: code, scope }))
   })
+  api.register({
+    id: 'iam.resources.catalog',
+    method: 'GET',
+    path: '/api/iam/resources/catalog',
+    access: { type: 'resource', resource: 'iam.resource:list', scope: 'tenant' },
+    handler: () => {
+      const groups = new Map<string, Array<{ code: string; scope: string }>>()
+      for (const resource of resources) {
+        const group = resource.code.split(':')[0] ?? resource.code
+        const items = groups.get(group) ?? []
+        items.push({ code: resource.code, scope: resource.scope })
+        groups.set(group, items)
+      }
+      return [...groups.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([group, items]) => {
+          const view = items.filter(({ code }) => ['read', 'list', 'view'].includes(code.split(':')[1] ?? ''))
+          const operation = items.filter(({ code }) => !view.some((item) => item.code === code))
+          return {
+            resourceKey: group,
+            resourceType: 'MODULE',
+            displayName: group,
+            grants: {
+              viewGroups: view.length > 0
+                ? [{ group: '查看权限', displayName: '查看权限', items: view.map(({ code }) => ({ resourceKey: code, grantName: code, displayName: code })) }]
+                : [],
+              operationGroups: operation.length > 0
+                ? [{ group: '操作权限', displayName: '操作权限', items: operation.map(({ code }) => ({ resourceKey: code, grantName: code, displayName: code })) }]
+                : []
+            }
+          }
+        })
+    }
+  })
   registerListRoleEndpoint(api, iam)
   registerOptionsRoleEndpoint(api, iam)
   registerReadRoleEndpoint(api, iam)

@@ -8,7 +8,10 @@ access:
 
 state:
   activeTab: basic
-  selected: []
+  resourceSearch: ''
+  selectedResourceKey: ''
+  draftGrants: null
+  dirty: false
   subjectType: USER
   input: ''
 
@@ -19,18 +22,12 @@ dataSources:
     request:
       method: GET
       url: /api/iam/roles/${route.query.roleId}
-  resources:
+  catalog:
     type: http
     autoLoad: false
     request:
       method: GET
-      url: /api/iam/resources/options
-  grants:
-    type: http
-    autoLoad: false
-    request:
-      method: GET
-      url: /api/iam/roles/${route.query.roleId}/grants/keys
+      url: /api/iam/resources/catalog
   fullGrants:
     type: http
     autoLoad: false
@@ -62,16 +59,14 @@ lifecycle:
         then:
           - action: reload
             params:
-              dataSource: resources
-          - action: reload
-            params:
-              dataSource: grants
+              dataSource: catalog
           - action: reload
             params:
               dataSource: fullGrants
           - action: setState
             params:
-              selected: ${data.grants}
+              draftGrants: ${data.fullGrants}
+              dirty: false
     - action: if
       params:
         condition: ${route.query.tab == 'members'}
@@ -254,79 +249,129 @@ body:
           - key: permissions
             label: 权限设置
             children:
-              - type: Card
+              - type: Flex
                 props:
-                  title: 资源授权
+                  justify: space-between
+                  align: center
                 children:
                   - type: Text
                     props:
-                      text: 勾选该角色可用的资源。保存会整体替换角色的简单授权；包含拒绝规则或字段限制时请查看完整授权。
-                      type: secondary
-                  - type: Field
+                      text: 当前角色已选授权项以保存前草稿为准；保存将全量替换该角色现有授权。
+                  - type: Input
                     props:
-                      label: 已授予资源
+                      value: ${state.resourceSearch}
+                      placeholder: 搜索资源名称 / Key
+                    events:
+                      onChange:
+                        - action: setState
+                          params:
+                            resourceSearch: ${event}
+              - type: Flex
+                props:
+                  gap: middle
+                  className: mt-4
+                  align: stretch
+                children:
+                  - type: Card
+                    props:
+                      title: 后台资源目录
+                      style:
+                        flex: 1
+                        minWidth: 280
                     children:
-                      - type: MultiSelect
+                      - type: Button
                         props:
-                          name: resources
-                          placeholder: 选择资源
-                          options: ${data.resources}
-                          value: ${state.selected}
-                          showSearch: true
+                          text: 刷新目录
+                          size: small
+                        events:
+                          onClick:
+                            - action: reload
+                              params:
+                                dataSource: catalog
+                      - type: CatalogTree
+                        props:
+                          className: mt-2
+                          treeData: ${data.catalog}
+                          search: ${state.resourceSearch}
+                        events:
+                          onSelect:
+                            - action: setState
+                              params:
+                                selectedResourceKey: ${event[0]}
+                  - type: Card
+                    props:
+                      title: 当前资源授权
+                      style:
+                        flex: 2
+                    children:
+                      - type: PermissionGrantPanel
+                        props:
+                          className: mt-3
+                          catalog: ${data.catalog}
+                          selectedResourceKey: ${state.selectedResourceKey}
+                          grants: ${data.fullGrants}
+                          draftGrants: ${state.draftGrants}
                         events:
                           onChange:
                             - action: setState
                               params:
-                                selected: ${event}
+                                draftGrants: ${event.grants}
+                                dirty: ${event.dirty}
+              - type: Flex
+                props:
+                  justify: space-between
+                  align: center
+                  className: mt-4
+                children:
+                  - type: Text
+                    props:
+                      text: "${state.dirty ? '有未保存修改' : '授权已同步'}"
+                      type: secondary
                   - type: Flex
                     props:
-                      justify: end
                       gap: small
-                      className: mt-4
                     children:
                       - type: Button
-                        access:
-                          requests:
-                            - { method: GET, url: '/api/iam/roles/${route.query.roleId}/grants/keys' }
                         props:
-                          text: 刷新授权
+                          text: 取消
                         events:
                           onClick:
                             - action: reload
                               params:
-                                dataSource: grants
-                            - action: reload
-                              params:
                                 dataSource: fullGrants
+                            - action: setState
+                              params:
+                                draftGrants: ${data.fullGrants}
+                                dirty: false
                       - type: Button
                         access:
                           requests:
-                            - { method: PUT, url: '/api/iam/roles/${route.query.roleId}/grants/keys' }
+                            - { method: PUT, url: '/api/iam/roles/${route.query.roleId}/grants' }
                         props:
-                          text: 保存授权
+                          text: 保存完整授权
                           variant: primary
-                          disabled: ${data.resources == null}
+                          disabled: ${!state.dirty}
                         events:
                           onClick:
                             - action: confirm
                               params:
-                                title: 保存资源授权
-                                content: 保存会整体替换该角色的简单授权，确定继续吗？
-                            - id: saveGrants
+                                title: 保存完整授权
+                                content: 本次提交会替换该角色现有的全部授权，确定继续吗？
+                            - id: saveFullGrants
                               action: request
                               params:
                                 method: PUT
-                                url: /api/iam/roles/${route.query.roleId}/grants/keys
+                                url: /api/iam/roles/${route.query.roleId}/grants
                                 body:
-                                  resourceKeys: ${state.selected}
+                                  grants: "${state.draftGrants != null ? state.draftGrants : data.fullGrants}"
                             - action: if
                               params:
-                                condition: ${actions.saveGrants != null && actions.saveGrants.ok == false}
+                                condition: ${actions.saveFullGrants != null && actions.saveFullGrants.ok == false}
                                 then:
                                   - action: message
                                     params:
                                       messageType: error
-                                      text: 保存失败。包含拒绝规则或字段限制的角色需要完整授权接口维护。
+                                      text: 授权保存失败，请检查委派权限。
                                 else:
                                   - action: message
                                     params:
@@ -334,31 +379,11 @@ body:
                                       text: 授权已保存
                                   - action: reload
                                     params:
-                                      dataSource: grants
-                                  - action: reload
-                                    params:
                                       dataSource: fullGrants
-  
-              - type: Card
-                props:
-                  title: 当前完整授权
-                children:
-                  - type: Table
-                    props:
-                      rowKey: id
-                      dataSource: ${data.fullGrants}
-                      loading: ${dataStatus.fullGrants.loading}
-                      emptyText: 暂无授权
-                      columns:
-                        - { title: 资源, dataIndex: resourceKey }
-                        - { title: 效果, dataIndex: effect }
-                        - { title: 字段策略 ID, dataIndex: fieldPolicyId }
-                        - title: 字段限制
-                          cell:
-                            type: JSONViewer
-                            props:
-                              data: ${row.fieldPolicy}
-                              copyable: false
+                                  - action: setState
+                                    params:
+                                      draftGrants: ${data.fullGrants}
+                                      dirty: false
 
           - key: members
             label: 成员列表
@@ -448,16 +473,14 @@ body:
               then:
                 - action: reload
                   params:
-                    dataSource: resources
-                - action: reload
-                  params:
-                    dataSource: grants
+                    dataSource: catalog
                 - action: reload
                   params:
                     dataSource: fullGrants
                 - action: setState
                   params:
-                    selected: ${data.grants}
+                    draftGrants: ${data.fullGrants}
+                    dirty: false
           - action: if
             params:
               condition: ${event == 'members'}

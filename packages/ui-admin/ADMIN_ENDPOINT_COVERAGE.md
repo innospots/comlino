@@ -22,7 +22,8 @@
 | DELETE `/api/iam/roles/:id` | `ui-admin/iam` 删除 |
 | GET `/api/iam/roles/:id` | `ui-admin/iam-detail` 详情
 | GET `/api/iam/roles/options` | `admin-bindings` 角色选项 |
-| GET `/api/iam/resources/options` | `ui-admin/iam-detail` 资源选项 |
+| GET `/api/iam/resources/options` | `ui-admin/iam-detail` 资源选项
+| GET `/api/iam/resources/catalog` | `ui-admin/iam-detail` 权限目录 |
 | GET `/api/iam/roles/:id/grants/keys` | `ui-admin/iam-detail` 读取简单授权 |
 | PUT `/api/iam/roles/:id/grants/keys` | `ui-admin/iam-detail` 保存简单授权；含 DENY 或字段策略时服务端拒绝简化替换 |
 | GET `/api/iam/roles/:id/grants` | `ui-admin/iam-detail` 完整授权详情，包括效果和字段策略 |

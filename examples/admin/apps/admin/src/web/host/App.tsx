@@ -1,6 +1,6 @@
 import { useMemo, type ComponentProps } from 'react'
 import { SitemapApp } from '@pactor-app/app'
-import { Login } from '@pactor-app/blocks'
+import { CatalogTree, Login, PermissionGrantPanel } from '@pactor-app/blocks'
 import { moduleExtensions } from 'virtual:comlino-modules'
 import { mergeModuleExtensions } from '@comlino/ui-modules'
 import { createComlinoHttpAdapter } from './http-adapter.js'
@@ -23,7 +23,10 @@ export function App() {
     () => mergeModuleExtensions<AppComponent, AppAction>(moduleExtensions),
     []
   )
-  const components = useMemo(() => ({ ...merged.components, Login }), [merged.components])
+  const components = useMemo(
+    () => ({ ...merged.components, Login, CatalogTree, PermissionGrantPanel }),
+    [merged.components]
+  )
 
   return (
     <SitemapApp

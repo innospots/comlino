@@ -533,6 +533,18 @@ describe('admin realm authorization', () => {
       const detail = await server.inject({ method: 'GET', url: `/api/iam/roles/${roles[0]!.id}`, headers })
       expect(detail.statusCode).toBe(200)
       expect(detail.json().data).toMatchObject({ code: 'operator', status: 'ACTIVE', system: true })
+
+      const catalog = await server.inject({ method: 'GET', url: '/api/iam/resources/catalog', headers })
+      expect(catalog.statusCode).toBe(200)
+      const roleModule = (catalog.json().data as Array<Record<string, any>>).find(
+        (node) => node.resourceKey === 'admin.iam.role'
+      )
+      expect(roleModule?.grants?.viewGroups?.[0]?.items).toEqual(
+        expect.arrayContaining([expect.objectContaining({ resourceKey: 'admin.iam.role:list' })])
+      )
+      expect(roleModule?.grants?.operationGroups?.[0]?.items).toEqual(
+        expect.arrayContaining([expect.objectContaining({ resourceKey: 'admin.iam.role:create' })])
+      )
     } finally {
       await app.stop()
     }

@@ -22,7 +22,9 @@ export const GRANTS_SCHEMA = {
         properties: {
           resourceKey: { type: 'string' },
           effect: { type: 'string', enum: ['ALLOW', 'DENY'] },
-          fieldPolicy: { type: 'object', additionalProperties: { type: 'string', enum: ['omit', 'mask', 'read'] } }
+          fieldPolicy: { type: 'object', additionalProperties: { type: 'string', enum: ['omit', 'mask', 'read'] } },
+          // The Pactor permission panel echoes this opaque constraint token.
+          constraintDefinition: { type: 'string' }
         },
         additionalProperties: false
       }
