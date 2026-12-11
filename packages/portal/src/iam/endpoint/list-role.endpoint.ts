@@ -9,6 +9,12 @@ export function registerListRoleEndpoint(api: ApiRegistry, iam: IamService): voi
     method: 'GET',
     path: '/api/iam/roles',
     access: { type: 'resource', resource: 'iam.role:list', scope: 'tenant' },
-    handler: (request) => iam.listRoles(tenantOf(request.context) ?? queryOf(request).tenantId as string | undefined)
+    handler: (request) => {
+      const query = queryOf(request)
+      return iam.listRoles(tenantOf(request.context) ?? query.tenantId as string | undefined, {
+        ...(query.input !== undefined ? { input: String(query.input) } : {}),
+        ...(query.status !== undefined ? { status: String(query.status) } : {})
+      })
+    }
   })
 }

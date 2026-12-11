@@ -97,8 +97,9 @@ pnpm typecheck
 - 首页
 - 演示：`example.admin.demo:overview` / `:tenants`
 - 运营管理：运营管理 / 租户管理 / Portal 用户 / Portal 操作审计
-- 平台管理：用户账号 / 角色与权限 / 角色授权 / 角色绑定 / 租户 / 数据字典 /
+- 平台管理：用户账号 / 角色管理 / 角色绑定 / 租户 / 数据字典 /
   系统设置 / 操作审计 / 登录审计
+- 角色详情：隐藏路由 `/iam/detail`，由角色列表的「详情」进入
 - 登录页：隐藏菜单，挂到 `/login`
 
 `apps/admin/test/pages.test.ts` 会校验 ui-admin 包内每一个页面都能在菜单中找到。

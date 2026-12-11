@@ -15,7 +15,7 @@
 | `comlino.admin.audit` | `operations.audit:list` | `/api/operations/audit` |
 | `comlino.console.users` | `iam.user:list` | `/api/iam/users` |
 | `comlino.console.iam` | `iam.role:list` | `/api/iam/roles` |
-| `comlino.console.iam-grants` | `iam.role:read` | `/api/iam/roles/:id/grants` |
+| `comlino.console.iam-detail` | `iam.role:read` | `/api/iam/roles/:id`、`/grants`、`/bindings` |
 | `comlino.console.admin-bindings` | `admin.iam.binding:list` | `/api/iam/bindings` |
 | `comlino.console.tenants` | `tenant.tenant:list` | `/api/tenants` |
 | `comlino.console.audit` | `audit.operation:list` | `/api/audit/operations` |

@@ -236,8 +236,11 @@ export class IamService implements AuthorizationPort {
     }
   }
 
-  /** List roles, optionally filtered by tenant. */
-  async listRoles(tenantId?: string): Promise<Array<{ id: string; code: string; name: string; tenantId: string; status: string; system: boolean }>> {
+  /** List roles, optionally filtered by tenant, name/code input and status. */
+  async listRoles(
+    tenantId?: string,
+    filter: { input?: string; status?: string } = {}
+  ): Promise<Array<{ id: string; code: string; name: string; description?: string; tenantId: string; status: string; system: boolean }>> {
     const rows = await this.db.withEntityManager((em) =>
       em.find(
         this.options.entities.role,
@@ -248,14 +251,50 @@ export class IamService implements AuthorizationPort {
         { orderBy: { code: 'asc' } as never }
       )
     )
-    return rows.map((role) => ({
+    const input = filter.input?.trim().toLowerCase()
+    const status = filter.status?.trim()
+    return rows
+      .filter((role) => {
+        if (status && role.status !== status) return false
+        if (!input) return true
+        return role.code.toLowerCase().includes(input) || role.name.toLowerCase().includes(input)
+      })
+      .map((role) => ({
+        id: role.roleId,
+        code: role.code,
+        name: role.name,
+        ...(role.description !== undefined ? { description: role.description } : {}),
+        tenantId: role.tenantId,
+        status: role.status,
+        system: role.system
+      }))
+  }
+
+  /** Read one role within the current realm/tenant boundary. */
+  async getRole(
+    roleId: string,
+    tenantId?: string
+  ): Promise<{ id: string; code: string; name: string; description?: string; tenantId: string; status: string; system: boolean }> {
+    const role = await this.db.withEntityManager((em) =>
+      em.findOne(
+        this.options.entities.role,
+        {
+          roleId,
+          applicationId: this.options.applicationId,
+          ...this.tenantRoleFilter(tenantId)
+        } as never
+      )
+    )
+    if (!role) throw new NotFoundError()
+    return {
       id: role.roleId,
       code: role.code,
       name: role.name,
+      ...(role.description !== undefined ? { description: role.description } : {}),
       tenantId: role.tenantId,
       status: role.status,
       system: role.system
-    }))
+    }
   }
 
   /** Update role metadata/status and invalidate cached decisions. */

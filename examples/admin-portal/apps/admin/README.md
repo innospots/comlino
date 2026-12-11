@@ -173,7 +173,7 @@ comlino extension apply .plan.admin.json
 当前 Admin 菜单：
 
 - 管理台：shell 首页。
-- 平台管理：角色与权限、租户、数据字典、系统设置、操作审计
+- 平台管理：角色管理、租户、数据字典、系统设置、操作审计
   - `comlino.console.*` 页面。
 - 运营：运营管理、租户管理、Portal 用户、Portal 操作审计
   - `comlino.admin.*` 页面。

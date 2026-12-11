@@ -35,11 +35,11 @@ pages:
     resource: iam.user:list
   - id: comlino.console.iam
     path: /iam
-    title: 角色与权限
+    title: 角色管理
     resource: iam.role:list
-  - id: comlino.console.iam-grants
-    path: /iam/grants
-    title: 角色授权
+  - id: comlino.console.iam-detail
+    path: /iam/detail
+    title: 角色详情
     resource: iam.role:read
   - id: comlino.console.tenants
     path: /tenants

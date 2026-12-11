@@ -20,11 +20,12 @@
 | POST `/api/iam/roles` | `ui-admin/iam` 新建 |
 | PATCH `/api/iam/roles/:id` | `ui-admin/iam` 编辑 |
 | DELETE `/api/iam/roles/:id` | `ui-admin/iam` 删除 |
-| GET `/api/iam/roles/options` | `ui-admin/iam-grants`、`admin-bindings` 角色选项 |
-| GET `/api/iam/resources/options` | `ui-admin/iam-grants` 资源选项 |
-| GET `/api/iam/roles/:id/grants/keys` | `ui-admin/iam-grants` 读取简单授权 |
-| PUT `/api/iam/roles/:id/grants/keys` | `ui-admin/iam-grants` 保存简单授权；含 DENY 或字段策略时服务端拒绝简化替换 |
-| GET `/api/iam/roles/:id/grants` | `ui-admin/iam-grants` 完整授权详情，包括效果和字段策略 |
+| GET `/api/iam/roles/:id` | `ui-admin/iam-detail` 详情
+| GET `/api/iam/roles/options` | `admin-bindings` 角色选项 |
+| GET `/api/iam/resources/options` | `ui-admin/iam-detail` 资源选项 |
+| GET `/api/iam/roles/:id/grants/keys` | `ui-admin/iam-detail` 读取简单授权 |
+| PUT `/api/iam/roles/:id/grants/keys` | `ui-admin/iam-detail` 保存简单授权；含 DENY 或字段策略时服务端拒绝简化替换 |
+| GET `/api/iam/roles/:id/grants` | `ui-admin/iam-detail` 完整授权详情，包括效果和字段策略 |
 | PUT `/api/iam/roles/:id/grants` | 暂不提供高级授权编辑：接口整体替换授权，写入契约不接受读取结果中的 `fieldPolicyId`。为防止丢失关联策略，服务端会拒绝替换含关联策略的授权；需先补齐策略解析、可往返的写入契约和并发保护 |
 | GET `/api/iam/bindings` | `ui-admin/admin-bindings` |
 | POST `/api/iam/bindings` | `ui-admin/admin-bindings` 用户或服务角色绑定 |
@@ -53,7 +54,7 @@
 | GET `/api/operations/audit` | `ui-admin/audit` Portal 操作审计 |
 
 菜单可见性由 sitemap 页面的资源要求和 IAM 有效资源共同决定。
-管理员在角色授权中维护页面资源，再在角色绑定中把角色授给用户；
+管理员在角色详情的「权限设置」中维护页面资源，再在角色绑定中把角色授给用户；
 直接访问页面和业务 API 时仍由服务端独立鉴权。
 
 工作区、工作区成员和项目属于 Portal 的租户业务范围，Admin 不注册这些

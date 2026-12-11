@@ -3,6 +3,7 @@ import type { ApiRegistry } from '@comlino/service'
 import type { IamService } from '@comlino/console'
 import { registerListRoleEndpoint } from './list-role.endpoint.js'
 import { registerOptionsRoleEndpoint } from './options-role.endpoint.js'
+import { registerReadRoleEndpoint } from './read-role.endpoint.js'
 import { registerCreateRoleEndpoint } from './create-role.endpoint.js'
 import { registerUpdateRoleEndpoint } from './update-role.endpoint.js'
 import { registerDeleteRoleEndpoint } from './delete-role.endpoint.js'
@@ -27,6 +28,7 @@ export function registerIamEndpoints(api: ApiRegistry, iam: IamService, resource
   })
   registerListRoleEndpoint(api, iam)
   registerOptionsRoleEndpoint(api, iam)
+  registerReadRoleEndpoint(api, iam)
   registerCreateRoleEndpoint(api, iam)
   registerUpdateRoleEndpoint(api, iam)
   registerDeleteRoleEndpoint(api, iam)

@@ -73,13 +73,8 @@ menus:
       - id: console-iam
         type: page
         pageId: comlino.console.iam
-        title: 角色与权限
+        title: 角色管理
         icon: shield
-      - id: console-iam-grants
-        type: page
-        pageId: comlino.console.iam-grants
-        title: 角色授权
-        icon: key
       - id: console-admin-bindings
         type: page
         pageId: comlino.console.admin-bindings
@@ -110,6 +105,13 @@ menus:
         pageId: comlino.console.login-audit
         title: 登录审计
         icon: history
+
+  - id: console-iam-detail
+    type: page
+    pageId: comlino.console.iam-detail
+    path: /iam/detail
+    title: 角色详情
+    hidden: true
 
   # The login page itself lives in @comlino/ui-admin (`comlino.admin.login`,
   # declared at /admin/login). The menu re-points it at /login, which is what

@@ -521,7 +521,24 @@ describe('admin realm authorization', () => {
     }
   })
 
-  it('requires role read access to show or open the role grants page', async () => {
+  it('reads a role and filters the role list', async () => {
+    const { app, server } = await startRealm()
+    try {
+      const token = await login(server, 'admin', 'Admin12345')
+      const headers = { authorization: `Bearer ${token}` }
+      const list = await server.inject({ method: 'GET', url: '/api/iam/roles?input=operator&status=ACTIVE', headers })
+      expect(list.statusCode).toBe(200)
+      const roles = list.json().data as Array<{ id: string; code: string; name: string }>
+      expect(roles).toEqual([expect.objectContaining({ code: 'operator' })])
+      const detail = await server.inject({ method: 'GET', url: `/api/iam/roles/${roles[0]!.id}`, headers })
+      expect(detail.statusCode).toBe(200)
+      expect(detail.json().data).toMatchObject({ code: 'operator', status: 'ACTIVE', system: true })
+    } finally {
+      await app.stop()
+    }
+  })
+
+  it('requires role read access to show or open the role detail page', async () => {
     const { app, server } = await startRealm()
     try {
       const iam = app.ctx.get('iam') as IamService
@@ -530,10 +547,10 @@ describe('admin realm authorization', () => {
       const token = await login(server, 'opt01', 'Opt12345')
       const headers = { authorization: `Bearer ${token}` }
       const get = (url: string) => server.inject({ method: 'GET', url, headers })
-      const grantsPage = '/api/pages/comlino.console.iam-grants'
+      const grantsPage = '/api/pages/comlino.console.iam-detail'
       const sitemap = (await get('/api/sitemap')).json()
       expect(sitemap.pages).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'comlino.console.iam' })]))
-      expect(sitemap.pages).not.toContainEqual(expect.objectContaining({ id: 'comlino.console.iam-grants' }))
+      expect(sitemap.pages).not.toContainEqual(expect.objectContaining({ id: 'comlino.console.iam-detail' }))
       expect((await get(grantsPage)).statusCode).toBe(403)
       expect((await get('/api/iam/roles/options')).statusCode).toBe(403)
 
@@ -541,7 +558,7 @@ describe('admin realm authorization', () => {
       expect((await get(grantsPage)).statusCode).toBe(200)
       expect((await get('/api/iam/roles/options')).statusCode).toBe(200)
       expect((await get('/api/sitemap')).json().pages).toContainEqual(
-        expect.objectContaining({ id: 'comlino.console.iam-grants' })
+        expect.objectContaining({ id: 'comlino.console.iam-detail' })
       )
     } finally {
       await app.stop()

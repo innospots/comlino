@@ -1,0 +1,467 @@
+dsl: '1.0'
+page:
+  id: comlino.console.iam-detail
+  title: 角色详情
+access:
+  type: resource
+  resource: iam.role:read
+
+state:
+  activeTab: basic
+  selected: []
+  subjectType: USER
+  input: ''
+
+dataSources:
+  role:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/iam/roles/${route.query.roleId}
+  resources:
+    type: http
+    autoLoad: false
+    request:
+      method: GET
+      url: /api/iam/resources/options
+  grants:
+    type: http
+    autoLoad: false
+    request:
+      method: GET
+      url: /api/iam/roles/${route.query.roleId}/grants/keys
+  fullGrants:
+    type: http
+    autoLoad: false
+    request:
+      method: GET
+      url: /api/iam/roles/${route.query.roleId}/grants
+  bindings:
+    type: http
+    autoLoad: false
+    request:
+      method: GET
+      url: /api/iam/bindings
+      params:
+        roleId: ${route.query.roleId}
+        subjectType: ${state.subjectType}
+        input: ${state.input}
+
+lifecycle:
+  onShow:
+    - action: setState
+      params:
+        activeTab: "${route.query.tab == 'permissions' || route.query.tab == 'members' ? route.query.tab : 'basic'}"
+    - action: reload
+      params:
+        dataSource: role
+    - action: if
+      params:
+        condition: ${route.query.tab == 'permissions'}
+        then:
+          - action: reload
+            params:
+              dataSource: resources
+          - action: reload
+            params:
+              dataSource: grants
+          - action: reload
+            params:
+              dataSource: fullGrants
+          - action: setState
+            params:
+              selected: ${data.grants}
+    - action: if
+      params:
+        condition: ${route.query.tab == 'members'}
+        then:
+          - action: reload
+            params:
+              dataSource: bindings
+  
+body:
+  type: Page
+  children:
+    - type: Button
+      props:
+        text: 返回角色列表
+        icon: arrow-left
+        variant: link
+      events:
+        onClick:
+          - action: navigate
+            params:
+              to: /iam
+
+    - type: PageHeader
+      props:
+        title: "${data.role != null && data.role.name != null ? data.role.name : '角色详情'}"
+
+    - type: Tabs
+      props:
+        className: mt-3
+        variant: line
+        activeKey: ${state.activeTab}
+        contentClassName: pt-4
+        items:
+          - key: basic
+            label: 基本信息
+            children:
+              - type: Flex
+                when: ${data.role != null}
+                props:
+                  justify: end
+                  gap: small
+                  className: mb-3
+                children:
+                  - type: Button
+                    when: ${data.role.status == 'ACTIVE' || data.role.status == 'DISABLED'}
+                    access:
+                      requests:
+                        - { method: PATCH, url: '/api/iam/roles/${route.query.roleId}' }
+                    props:
+                      text: "${data.role.status == 'ACTIVE' ? '停用' : '启用'}"
+                      disabled: ${data.role.system}
+                    events:
+                      onClick:
+                        - action: confirm
+                          params:
+                            title: 确认变更状态
+                            content: 确定要变更该角色的启用状态吗？
+                        - id: toggleRoleStatus
+                          action: request
+                          params:
+                            method: PATCH
+                            url: /api/iam/roles/${route.query.roleId}
+                            body:
+                              status: "${data.role.status == 'ACTIVE' ? 'DISABLED' : 'ACTIVE'}"
+                        - action: if
+                          params:
+                            condition: ${actions.toggleRoleStatus != null && actions.toggleRoleStatus.ok == false}
+                            then:
+                              - action: message
+                                params:
+                                  messageType: error
+                                  text: 状态更新失败，系统角色不能被停用。
+                            else:
+                              - action: message
+                                params:
+                                  messageType: success
+                                  text: 状态已更新
+                              - action: reload
+                                params:
+                                  dataSource: role
+                  - type: Button
+                    access:
+                      requests:
+                        - { method: PATCH, url: '/api/iam/roles/${route.query.roleId}' }
+                    props:
+                      text: 修改
+                      variant: primary
+                    events:
+                      onClick:
+                        - action: overlay.open
+                          params:
+                            overlay:
+                              type: modal
+                              title: 修改角色
+                              width: 520
+                              content:
+                                type: Form
+                                props:
+                                  name: roleEditForm
+                                  layout: vertical
+                                  initialValues: ${data.role}
+                                events:
+                                  onSubmit:
+                                    - id: saveRole
+                                      action: request
+                                      params:
+                                        method: PATCH
+                                        url: /api/iam/roles/${route.query.roleId}
+                                        body:
+                                          name: ${event.name}
+                                          description: ${event.description}
+                                    - action: if
+                                      params:
+                                        condition: ${actions.saveRole != null && actions.saveRole.ok == false}
+                                        then:
+                                          - action: message
+                                            params:
+                                              messageType: error
+                                              text: 保存失败，请检查角色输入。
+                                        else:
+                                          - action: message
+                                            params:
+                                              messageType: success
+                                              text: 已保存修改
+                                          - action: overlay.close
+                                          - action: reload
+                                            params:
+                                              dataSource: role
+                                children:
+                                  - type: Field
+                                    props:
+                                      label: 角色名称
+                                      required: true
+                                    children:
+                                      - type: Input
+                                        props:
+                                          name: name
+                                          rules:
+                                            - required: true
+                                              message: 请输入角色名称
+                                  - type: Field
+                                    props:
+                                      label: 描述
+                                    children:
+                                      - type: Textarea
+                                        props:
+                                          name: description
+                                  - type: Flex
+                                    props:
+                                      justify: end
+                                      gap: small
+                                      className: mt-4
+                                    children:
+                                      - type: Button
+                                        props:
+                                          text: 取消
+                                        events:
+                                          onClick:
+                                            - action: overlay.close
+                                      - type: Button
+                                        props:
+                                          text: 保存
+                                          variant: primary
+                                          submit: true
+                                          htmlType: submit
+              - type: Card
+                when: ${data.role != null}
+                children:
+                  - type: Descriptions
+                    props:
+                      column: 2
+                      items:
+                        - { label: 角色名称, value: "${data.role.name != null ? data.role.name : '—'}" }
+                        - { label: 角色编码, value: "${data.role.code != null ? data.role.code : '—'}" }
+                        - { label: 归属范围, value: "${data.role.tenantId == '' ? '系统' : '租户'}" }
+                        - { label: 状态, value: "${data.role.status == 'ACTIVE' ? '启用' : '停用'}" }
+                        - { label: 系统角色, value: "${data.role.system ? '是' : '否'}" }
+                        - { label: 描述, value: "${data.role.description != null && data.role.description != '' ? data.role.description : '—'}" }
+
+          - key: permissions
+            label: 权限设置
+            children:
+              - type: Card
+                props:
+                  title: 资源授权
+                children:
+                  - type: Text
+                    props:
+                      text: 勾选该角色可用的资源。保存会整体替换角色的简单授权；包含拒绝规则或字段限制时请查看完整授权。
+                      type: secondary
+                  - type: Field
+                    props:
+                      label: 已授予资源
+                    children:
+                      - type: MultiSelect
+                        props:
+                          name: resources
+                          placeholder: 选择资源
+                          options: ${data.resources}
+                          value: ${state.selected}
+                          showSearch: true
+                        events:
+                          onChange:
+                            - action: setState
+                              params:
+                                selected: ${event}
+                  - type: Flex
+                    props:
+                      justify: end
+                      gap: small
+                      className: mt-4
+                    children:
+                      - type: Button
+                        access:
+                          requests:
+                            - { method: GET, url: '/api/iam/roles/${route.query.roleId}/grants/keys' }
+                        props:
+                          text: 刷新授权
+                        events:
+                          onClick:
+                            - action: reload
+                              params:
+                                dataSource: grants
+                            - action: reload
+                              params:
+                                dataSource: fullGrants
+                      - type: Button
+                        access:
+                          requests:
+                            - { method: PUT, url: '/api/iam/roles/${route.query.roleId}/grants/keys' }
+                        props:
+                          text: 保存授权
+                          variant: primary
+                          disabled: ${data.resources == null}
+                        events:
+                          onClick:
+                            - action: confirm
+                              params:
+                                title: 保存资源授权
+                                content: 保存会整体替换该角色的简单授权，确定继续吗？
+                            - id: saveGrants
+                              action: request
+                              params:
+                                method: PUT
+                                url: /api/iam/roles/${route.query.roleId}/grants/keys
+                                body:
+                                  resourceKeys: ${state.selected}
+                            - action: if
+                              params:
+                                condition: ${actions.saveGrants != null && actions.saveGrants.ok == false}
+                                then:
+                                  - action: message
+                                    params:
+                                      messageType: error
+                                      text: 保存失败。包含拒绝规则或字段限制的角色需要完整授权接口维护。
+                                else:
+                                  - action: message
+                                    params:
+                                      messageType: success
+                                      text: 授权已保存
+                                  - action: reload
+                                    params:
+                                      dataSource: grants
+                                  - action: reload
+                                    params:
+                                      dataSource: fullGrants
+  
+              - type: Card
+                props:
+                  title: 当前完整授权
+                children:
+                  - type: Table
+                    props:
+                      rowKey: id
+                      dataSource: ${data.fullGrants}
+                      loading: ${dataStatus.fullGrants.loading}
+                      emptyText: 暂无授权
+                      columns:
+                        - { title: 资源, dataIndex: resourceKey }
+                        - { title: 效果, dataIndex: effect }
+                        - { title: 字段策略 ID, dataIndex: fieldPolicyId }
+                        - title: 字段限制
+                          cell:
+                            type: JSONViewer
+                            props:
+                              data: ${row.fieldPolicy}
+                              copyable: false
+
+          - key: members
+            label: 成员列表
+            children:
+              - type: Card
+                children:
+                  - type: Flex
+                    props:
+                      justify: space-between
+                      align: center
+                      className: mb-3
+                    children:
+                      - type: Text
+                        props:
+                          text: 仅解除角色绑定，不删除用户或其他主体。
+                          type: secondary
+                      - type: Button
+                        props:
+                          text: 去角色绑定
+                        events:
+                          onClick:
+                            - action: navigate
+                              params:
+                                to: /iam/bindings
+                  - type: Table
+                    props:
+                      rowKey: id
+                      dataSource: ${data.bindings}
+                      loading: ${dataStatus.bindings.loading}
+                      emptyText: 暂无成员
+                      columns:
+                        - { title: 主体类型, dataIndex: subjectType }
+                        - { title: 主体标识, dataIndex: subjectId }
+                        - { title: 作用域, dataIndex: scopeType }
+                        - { title: 状态, dataIndex: status }
+                        - title: 操作
+                          align: center
+                          fitContent: true
+                          cell:
+                            type: Popconfirm
+                            access:
+                              requests:
+                                - { method: DELETE, url: '/api/iam/bindings/${row.id}' }
+                            props:
+                              title: 移除该成员？
+                              description: 仅解除该角色绑定。
+                              confirmText: 移除
+                              danger: true
+                            events:
+                              onConfirm:
+                                - id: removeBinding
+                                  action: request
+                                  params:
+                                    method: DELETE
+                                    url: /api/iam/bindings/${row.id}
+                                - action: if
+                                  params:
+                                    condition: ${actions.removeBinding != null && actions.removeBinding.ok == false}
+                                    then:
+                                      - action: message
+                                        params:
+                                          messageType: error
+                                          text: 移除失败。
+                                    else:
+                                      - action: message
+                                        params:
+                                          messageType: success
+                                          text: 已移除
+                                      - action: reload
+                                        params:
+                                          dataSource: bindings
+                            children:
+                              - type: Button
+                                props:
+                                  text: 移除
+                                  danger: true
+                                  variant: link
+                                  size: small
+      events:
+        onChange:
+          - action: setState
+            params:
+              activeTab: ${event}
+          - action: if
+            params:
+              condition: ${event == 'permissions'}
+              then:
+                - action: reload
+                  params:
+                    dataSource: resources
+                - action: reload
+                  params:
+                    dataSource: grants
+                - action: reload
+                  params:
+                    dataSource: fullGrants
+                - action: setState
+                  params:
+                    selected: ${data.grants}
+          - action: if
+            params:
+              condition: ${event == 'members'}
+              then:
+                - action: reload
+                  params:
+                    dataSource: bindings
