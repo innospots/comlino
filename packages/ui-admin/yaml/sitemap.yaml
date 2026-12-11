@@ -69,6 +69,33 @@ pages:
 # hide any of these without editing this package. Declaring them here is what
 # makes "install the module, get the navigation" true.
 menus:
+  - id: operations
+    type: group
+    title: 运营管理
+    icon: workspace
+    order: 80
+    children:
+      - id: operations-home
+        type: page
+        pageId: comlino.admin.operations
+        title: 运营管理
+        icon: workspace
+      - id: operations-tenants
+        type: page
+        pageId: comlino.admin.tenants
+        title: 租户管理
+        icon: building
+      - id: operations-users
+        type: page
+        pageId: comlino.admin.users
+        title: Portal 用户
+        icon: users
+      - id: operations-audit
+        type: page
+        pageId: comlino.admin.audit
+        title: Portal 操作审计
+        icon: scroll
+
   - id: console
     type: group
     title: 平台管理

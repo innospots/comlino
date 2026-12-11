@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import { parse } from 'yaml'
 import { PactorResourceLoader, WebHostService } from '@comlino/web'
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -34,6 +36,18 @@ async function deployedResources(): Promise<PactorResourceLoader> {
   return loader
 }
 
+interface MenuLike {
+  pageId?: string
+  children?: ReadonlyArray<MenuLike>
+}
+
+function collectMenuPageIds(entries: ReadonlyArray<MenuLike>): string[] {
+  return entries.flatMap((entry) => [
+    ...(entry.pageId !== undefined ? [entry.pageId] : []),
+    ...collectMenuPageIds(entry.children ?? [])
+  ])
+}
+
 describe('admin example pages', () => {
   it('loads shell, framework and installed demo pages with routes', async () => {
     const loader = await deployedResources()
@@ -65,6 +79,15 @@ describe('admin example pages', () => {
     ])
     await expect(host.page('comlino.admin.login', context(anonymous))).resolves.toBeTruthy()
     await expect(host.page('example.admin.demo:overview', context(anonymous))).resolves.toBeTruthy()
+  })
+
+  it('exposes every ui-admin page in a menu', async () => {
+    const loader = await deployedResources()
+    const sitemap = parse(readFileSync(join(uiAdminRoot, 'yaml', 'sitemap.yaml'), 'utf8')) as {
+      pages: Array<{ id: string }>
+    }
+    const referenced = new Set(collectMenuPageIds(loader.menuEntries()))
+    expect(sitemap.pages.map((page) => page.id).filter((id) => !referenced.has(id))).toEqual([])
   })
 
   it('authorizes the resource-gated demo page independently of its menu', async () => {
