@@ -1,7 +1,9 @@
 # 09 身份、角色、资源、绑定、权限与 DataScope
 
 ## 统一模型
-RBAC + Scoped RoleBinding + ResourcePolicy + DataPolicy + FieldPolicy。框架定义、持久化、管理 UI、计算和执行全部提供。插件声明资源和领域数据归属、额外限制，不另建用户与角色系统。角色授权针对资源目录而非菜单。资源唯一键 `(applicationId,realm,resourceCode)`，编码稳定不依赖 URL；Admin/Portal 各自 issuer/audience/key/session/roles。默认拒绝、最小权限、禁止无 scope 自动 SYSTEM。
+RBAC + Scoped RoleBinding + ResourcePolicy + DataPolicy + FieldPolicy。框架定义、持久化、管理 UI、计算和执行全部提供。扩展或模块声明资源、资源目录和领域数据归属、额外限制，不另建用户与角色系统。角色授权针对资源目录而非菜单。资源唯一键 `(applicationId,realm,resourceCode)`，编码稳定不依赖 URL；Admin/Portal 各自 issuer/audience/key/session/roles。默认拒绝、最小权限、禁止无 scope 自动 SYSTEM。
+
+资源码承担授权身份；`resource-catalog.yaml` 承担目录展示（catalog → domain → module → resource，含国际化名称与 view/operation 分组）。目录声明不授予权限，未声明资源时不显示名称回退。内置 Admin/Portal 包与扩展制品均可提供该文件。
 
 ```mermaid
 erDiagram

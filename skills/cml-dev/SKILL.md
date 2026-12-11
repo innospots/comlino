@@ -107,6 +107,11 @@ from another extension or app, read [business component integration](references/
   activates or restarts.
 - Activation is lease/drain/timeout based; deployment verifies lock at startup.
 - Extension code is trusted in-process code, not a sandbox.
+- Business resources may ship `resource-catalog.yaml` with `catalogId`, domains,
+  modules and localized resource groups. It is metadata only; every code must already
+  exist in `registrar.resources(...)`. Built-in packages expose their own catalog file;
+  applications load package catalogs at startup with `loadPackageResourceCatalogs()` and
+  pass them to the realm preset.
 
 ## 7. Security and secrets
 

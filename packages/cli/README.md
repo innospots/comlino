@@ -174,10 +174,12 @@ comlino generate extension <name> [--type backend|ui|fullstack] [--dir <dir>]
 - `src/component.ts`
 - `migrations/{sqlite,mysql,postgresql}/`
 - `config/{schema.json,defaults.yaml}`
-- `module/yaml/pages/`（非 backend）
+- `resource-catalog.yaml`（非 ui；`catalogId` + 领域/功能对象/资源名称）
+- `module/pactor.module.json`、`module/yaml/sitemap.yaml`、`module/yaml/pages/`（非 backend）
 - 可验证的 `dist/` 占位文件
 
-扩展默认 target 为 `portal`。
+生成的页面使用 `PageHeader`，一级页面不加面包屑；表格操作使用文字链接，操作列靠右并
+居中表头/内容。扩展默认 target 为 `portal`。
 
 ### 5.2 domain
 

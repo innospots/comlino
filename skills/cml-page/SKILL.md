@@ -54,6 +54,16 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
 - Module client messages live beside the feature and should cover every declared key in
   all supported locales; page DSL `title` remains a literal until an app-level
   locale/title-key design exists.
+- First-level pages use `PageHeader` as the first content block and do not declare
+  `Breadcrumb`. Detail pages use a back button followed by `PageHeader`.
+- Avoid duplicate shell/page padding; page components own their spacing so routes start
+  at a consistent vertical position.
+- Table action columns use text links (`variant: link`), stay at the right with
+  `fitContent: true`, and center their header and inline action content.
+- Resource catalogs use `resource-catalog.yaml` at the package/extension root (or
+  `resources/` / `META-INF/innos-resources/`); metadata uses `catalogId`, not `pluginId`.
+  Domains group functional areas, modules name objects, resource entries provide
+  localized names and `view` / `operation` groups.
 - Native runtime responses are not Result envelopes.
 - Keep Pactor DSL native; do not invent a second page schema.
 

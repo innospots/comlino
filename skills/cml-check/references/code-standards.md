@@ -279,6 +279,22 @@ Rules:
   API registry after registration completes.
 - Preserve stable component IDs and public imports when moving implementations.
 
+### Resource catalog
+
+- Location: package or extension root `resource-catalog.yaml` (also accepted under
+  `resources/` or `META-INF/innos-resources/`).
+- `metadata.catalogId` owns the declaration; do not call it `pluginId`.
+- Hierarchy is `catalogId -> domain -> module -> resource`; `module` is the
+  functional object, `resource` is an existing authorization code.
+- Every resource has a localized `displayName`, a `view` or `operation` group,
+  and optionally `description` / `orderIndex`.
+- A catalog never creates permissions. Every referenced code must already be
+  declared through `registrar.resources(...)`; unknown or duplicate codes fail
+  startup.
+- Built-in Admin/Portal packages ship their own file; extension artifacts load
+  theirs through deployment. Applications load package catalogs at startup and
+  pass them to the realm preset.
+
 ### Client
 
 - Location: `src/client/<feature>/`.
@@ -297,6 +313,13 @@ Rules:
 - Page data source URLs and access resources match endpoint contracts exactly.
 - Business pages live in packages; apps only declare menus and shell pages.
 - A module page requires an app `sitemap.yaml` menu entry to be reachable.
+- First-level pages start with `PageHeader`; do not add a breadcrumb to a
+  first-level page. Detail pages use a back button followed by `PageHeader`.
+- Do not add shell-level top padding below a `Page` component; the page owns its
+  spacing so pages start at a consistent position.
+- Table action columns use inline text links, not button shapes. The last action
+  column stays at the right with `fitContent: true` and `align: center`; action
+  cells keep their content centered.
 
 ## 5. Comments
 

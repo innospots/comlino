@@ -23,9 +23,15 @@ For actual CLI output, supported flags and template gaps, read
 - Generated app must have coherent appId/profile/dependencies/runtime/config/YAML/tests.
 - Use valid published dependency versions in generated projects, not workspace-only refs.
 - Generated extensions preserve dotted IDs and include a manifest and package/tsconfig;
-  backend variants also include source, migrations, config and a placeholder test.
-  Keep each frontend declaration consistent with its module ID and package/path; an
-  npm package name need not equal the module ID.
+  backend variants also include source, migrations, config, a placeholder test and
+  `resource-catalog.yaml`. The catalog uses `catalogId` (not `pluginId`), localized
+  domain/module/resource names and `view` / `operation` groups for every resource it
+  declares. Frontend variants include `module/pactor.module.json` and
+  `module/yaml/sitemap.yaml`; keep module IDs/paths consistent with the manifest.
+- Generated pages use `PageHeader` first, no first-level breadcrumb, and table actions
+  as inline links in a right-side `fitContent`/`align: center` column.
+- Generated app entry loads package resource catalogs with
+  `loadPackageResourceCatalogs()` and passes `resourceCatalogs` to the Admin/Portal preset.
 - Generated domain skeletons currently contain entity, repository, status and index only;
   add the missing feature layers and realm-specific endpoints required by the task.
 - In completed code, use one primary definition per file and one endpoint per route.

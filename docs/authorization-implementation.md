@@ -350,6 +350,39 @@ sequenceDiagram
 
 ---
 
+### 7.1 资源目录声明
+
+资源码是授权身份，展示名称和分组是目录元数据，二者分离：
+
+```yaml
+apiVersion: comlino.resources/v1
+kind: ResourceCatalog
+metadata:
+  catalogId: example.profile.portal
+  version: 0.1.0
+  displayName: { zh-CN: 个人资料, en: Profile }
+domains:
+  - key: profile
+    displayName: { zh-CN: 个人资料, en: Profile }
+    modules:
+      - key: preference
+        displayName: { zh-CN: 个人偏好, en: Preference }
+        resources:
+          - code: example.profile.preference:read
+            displayName: { zh-CN: 查看个人偏好, en: View preference }
+            group: view
+          - code: example.profile.preference:update
+            displayName: { zh-CN: 修改个人偏好, en: Update preference }
+            group: operation
+```
+
+- `catalogId` 是目录归属标识，不使用 `pluginId`，避免与 Cordis 组件/扩展混淆。
+- 层级固定为 `catalog → domain → module（功能对象）→ resource（view/operation）`。
+- 声明只提供目录展示，不授予权限；资源码仍由 `registrar.resources(...)` 声明。
+- 内置 `@comlino/admin` / `@comlino/portal` 在包根提供 `resource-catalog.yaml`，应用启动时读取依赖包目录。
+- 扩展在制品根、`resources/` 或 `META-INF/innos-resources/` 提供 `resource-catalog.yaml`，由扩展部署加载。
+- 声明中的未知资源码、重复资源码会导致启动失败；realm capability 裁剪后不引用的资源不会进入当前目录。
+
 ## 8. 初始化数据
 
 启动时执行的 `config/bootstrap/{roles,users}.yaml`：

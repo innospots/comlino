@@ -9,16 +9,16 @@ export const CLI_PACKAGE_VERSION = `^${CLI_VERSION}`
 const APP_TEMPLATE = (realm: 'admin' | 'portal', preset: 'admin' | 'portal' | 'console' | 'service' | 'minimal', name: string) => {
   const importLine =
     preset === 'admin'
-      ? "import { createAdminPreset } from '@comlino/admin'"
+      ? "import { createAdminPreset } from '@comlino/admin'\nimport { loadPackageResourceCatalogs } from '@comlino/extensions'"
       : preset === 'portal' || preset === 'console'
-        ? "import { createPortalPreset } from '@comlino/portal'"
+        ? "import { createPortalPreset } from '@comlino/portal'\nimport { loadPackageResourceCatalogs } from '@comlino/extensions'"
         : ''
   const hasPreset = preset === 'admin' || preset === 'portal' || preset === 'console'
   const presetSetup =
     preset === 'admin'
-      ? `const preset = createAdminPreset({ applicationId: '${name}', listen: true })`
+      ? `const { catalogs: resourceCatalogs } = await loadPackageResourceCatalogs({ root, includeDependencies: true })\nconst preset = createAdminPreset({ applicationId: '${name}', listen: true, resourceCatalogs })`
       : preset === 'portal' || preset === 'console'
-        ? `const preset = createPortalPreset({ applicationId: '${name}', listen: true })`
+        ? `const { catalogs: resourceCatalogs } = await loadPackageResourceCatalogs({ root, includeDependencies: true })\nconst preset = createPortalPreset({ applicationId: '${name}', listen: true, resourceCatalogs })`
         : ''
   const application = hasPreset
     ? `const app = await bootstrapApplication({
@@ -157,7 +157,10 @@ export async function createApp(context: CommandContext): Promise<void> {
           '@comlino/portal': CLI_PACKAGE_VERSION,
           '@comlino/ui-portal': CLI_PACKAGE_VERSION
         } : {}),
-        ...(needsWeb ? { '@comlino/ui-shared': CLI_PACKAGE_VERSION } : {})
+        ...(needsWeb ? {
+          '@comlino/extensions': CLI_PACKAGE_VERSION,
+          '@comlino/ui-shared': CLI_PACKAGE_VERSION
+        } : {})
       },
       devDependencies: { '@comlino/cli': CLI_PACKAGE_VERSION, tsx: '^4.20.0', typescript: '^5.9.2', vitest: '^3.2.4' }
     }, null, 2)}\n`
@@ -200,17 +203,15 @@ page:
   title: Home
 body:
   type: Page
-  props:
-    title: Welcome
   children:
-    - type: Button
+    - type: PageHeader
       props:
-        text: Hello
-      events:
-        onClick:
-          - action: message
-            params:
-              text: Hello from Comlino
-              messageType: success
+        title: Home
+        description: Comlino application home.
+    - type: Card
+      children:
+        - type: Text
+          props:
+            text: Replace this page with the feature entry for your application.
 `
 }

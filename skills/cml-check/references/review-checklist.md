@@ -13,7 +13,10 @@ coverage checklist, not a substitute for reading the code.
 - `index.ts` only re-exports; no global endpoint/component/page buckets;
 - client and pages are grouped by feature; client has no server/Node imports;
 - names follow the code standard; no dead code/empty dirs/magic literals;
-- comments state invariants/why and match current behavior.
+- comments state invariants/why and match current behavior;
+- first-level pages use `PageHeader` without a breadcrumb; detail pages use back button then `PageHeader`;
+- table actions are inline links in a right-side `fitContent`/`align: center` column;
+- resource catalogs use `resource-catalog.yaml` with `catalogId`, domains, modules and localized view/operation entries.
 
 ## Access and authorization
 

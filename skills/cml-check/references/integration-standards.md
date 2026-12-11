@@ -134,6 +134,39 @@ registrar.resources([
 - Core may define shared resource constants; realm packages declare which resources they
   expose.
 
+#### Resource catalog declaration
+
+Ship `resource-catalog.yaml` when the package needs display names and grouping:
+
+```yaml
+apiVersion: comlino.resources/v1
+kind: ResourceCatalog
+metadata:
+  catalogId: example.profile.portal
+  version: 0.1.0
+  displayName: { zh-CN: 个人资料, en: Profile }
+domains:
+  - key: profile
+    displayName: { zh-CN: 个人资料, en: Profile }
+    modules:
+      - key: preference
+        displayName: { zh-CN: 个人偏好, en: Preference }
+        resources:
+          - code: example.profile.preference:read
+            displayName: { zh-CN: 查看个人偏好, en: View preference }
+            group: view
+```
+
+- `catalogId` is catalog ownership, not `pluginId`; it must not be confused with a
+  Cordis component or extension identity.
+- Domains group functional areas, modules name target objects, resources map
+  existing codes to localized view/operation labels.
+- Built-in packages ship the file and applications load dependency catalogs at
+  startup. Extension artifacts are loaded by deployment from the artifact root,
+  `resources/`, or `META-INF/innos-resources/`.
+- A catalog never grants access. Every code must already be declared by
+  `registrar.resources(...)`; unknown/duplicate codes fail startup.
+
 ### Endpoint access matrix
 
 | Access | Requirement | OpenAPI security |

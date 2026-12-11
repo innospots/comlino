@@ -35,7 +35,8 @@ Admin 与 Portal 是 **两个独立进程、两个独立 Application 实例**，
 
 | 职责 | 说明 |
 |---|---|
-| 贡献收集 | 在启动前调用 `ContributionSource.contribute()`，收集实体、迁移、资源、状态码、消息、设置、字典、导航、页面、Module |
+| 贡献收集 | 在启动前调用 `ContributionSource.contribute()`，收集实体、迁移、资源、资源目录、状态码、消息、设置、字典、导航、页面、Module |
+| 资源目录加载 | 应用启动入口通过 `loadPackageResourceCatalogs()` 读取依赖包 `resource-catalog.yaml`，与扩展部署加载的目录一起传入 preset |
 | 贡献冻结 | 校验重复/冲突后冻结为 `ContributionSnapshot`，运行期不再接受新增 |
 | Cordis Context | 创建并持有唯一 `Context`，提供 `config`、`contributions`、`comlino`、`readiness` |
 | 组件解析 | 合并 Core 组件、预设组件、扩展组件；按 target 过滤 |

@@ -31,9 +31,13 @@ A design should state, as applicable:
 5. **Data model** — entities, keys/indexes, protected fields, transactions, soft delete,
    concurrency, DDL/migration, plus the feature-first file layout and layer responsibilities.
 6. **Page/UI flow** — page id/path, access (`public` / resource / omitted-private),
-   sitemap/navigation, dataSources and independent API checks.
+   sitemap/navigation, dataSources and independent API checks. State the page structure:
+   first-level `PageHeader` without breadcrumb, detail back button, and inline-link table
+   actions.
 7. **Extension/package impact** — core/portal/admin package split, manifests, contribution,
-   component, frontend target, migrations, artifact/lock/plan/apply.
+   component, frontend target, migrations, artifact/lock/plan/apply. Resource catalogs use
+   `resource-catalog.yaml` with `catalogId`, domains, functional modules and localized
+   `view` / `operation` entries.
 8. **Failure paths** — validation, authorization failure, rollback, cleanup, retry.
 9. **Security** — secrets, tokens, logging, audit, fail-closed behavior.
 10. **Bootstrap/release** — optional `config/bootstrap/{roles,users}.yaml`, role `resources`,
