@@ -420,7 +420,7 @@ body:
                         - { title: 作用域, dataIndex: scopeType }
                         - { title: 状态, dataIndex: status }
                         - title: 操作
-                          align: right
+                          align: center
                           fitContent: true
                           cell:
                             type: Popconfirm

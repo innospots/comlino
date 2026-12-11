@@ -79,5 +79,5 @@ body:
                                       props:
                                         text: "${row.labelI18n['en-US']}"
                                   - { title: 排序, dataIndex: sortOrder }
-                align: right
+                align: center
                 fitContent: true

@@ -113,5 +113,5 @@ body:
                             variant: link
                             size: small
                             disabled: "${row.status != 'ACTIVE'}"
-                align: right
+                align: center
                 fitContent: true

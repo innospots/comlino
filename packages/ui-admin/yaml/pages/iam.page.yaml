@@ -238,7 +238,7 @@ body:
                   props:
                     text: "${row.status == 'ACTIVE' ? '启用' : '停用'}"
               - title: 操作
-                align: right
+                align: center
                 fitContent: true
                 cell:
                   - type: Button

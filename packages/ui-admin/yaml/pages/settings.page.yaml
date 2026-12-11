@@ -122,5 +122,5 @@ body:
                                     rules: [{ required: true, message: 请选择设置值 }]
                                 - type: Button
                                   props: { text: 保存, variant: primary, submit: true }
-                align: right
+                align: center
                 fitContent: true
