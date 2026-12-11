@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { sanitizeForLog } from '@comlino/core/logging'
 import { normalizePageQuery, type PageQuery, type PageResult } from '@comlino/base'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { FilterQuery } from '@mikro-orm/core'
 import type { AuditPort, AuditRecordInput } from '@comlino/service'
 import type { LoginLogBase, OperationLogBase } from '../domain/entity/index.js'
@@ -44,14 +44,14 @@ export interface OperationAuditView {
  * ids are stable so retries do not duplicate records.
  */
 export class AuditService {
-  private readonly operationRows: ScopedRepository<OperationLogBase>
-  private readonly loginRows: ScopedRepository<LoginLogBase>
+  private readonly operationRows: BoundaryRepository<OperationLogBase>
+  private readonly loginRows: BoundaryRepository<LoginLogBase>
 
   constructor(
     private readonly options: AuditServiceOptions
   ) {
-    this.operationRows = options.db.scoped(options.entities.operation, { applicationId: options.applicationId })
-    this.loginRows = options.db.scoped(options.entities.login, { applicationId: options.applicationId })
+    this.operationRows = options.db.boundaryRepository(options.entities.operation, { applicationId: options.applicationId })
+    this.loginRows = options.db.boundaryRepository(options.entities.login, { applicationId: options.applicationId })
   }
 
   /** AuditPort adapter used by the HTTP adapter. */

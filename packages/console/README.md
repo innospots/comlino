@@ -526,7 +526,7 @@ createConsoleComponents({
   realm: 'portal',
   tenantInitializer: {
     async required(context, input) {
-      // 必须与租户创建同事务；不能调用远程系统
+      // context.db.boundaryRepository(...) 获取仓库；不能使用 EntityManager 或远程系统
     },
     async optional(input) {
       // 事务提交后执行；必须幂等

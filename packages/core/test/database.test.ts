@@ -229,8 +229,8 @@ describe('migrations', () => {
 describe('scoped repository boundary', () => {
   it('adds configured scope and never returns rows outside it', async () => {
     const { orm, db } = await setup()
-    const t1 = db.scoped(CustomerEntity, { tenantId: 't1' })
-    const t2 = db.scoped(CustomerEntity, { tenantId: 't2' })
+    const t1 = db.boundaryRepository(CustomerEntity, { tenantId: 't1' })
+    const t2 = db.boundaryRepository(CustomerEntity, { tenantId: 't2' })
     const row = await t1.create({ name: 'Scoped' })
     expect(row.tenantId).toBe('t1')
     expect(await t1.findOne({ customerId: row.customerId })).not.toBeNull()

@@ -10,7 +10,7 @@ import type { Context } from 'cordis'
 import type { ExecutionContext, RequestContext } from '@comlino/base'
 import type { EntityClass } from '@mikro-orm/core'
 import type { Orm, AppEntityManager } from './driver.js'
-import { ScopedRepository, type ScopedRepositoryScope } from './repository.js'
+import { BoundaryRepository, type BoundaryRepositoryScope } from './repository.js'
 
 interface UnitOfWork {
   em: AppEntityManager
@@ -56,8 +56,8 @@ export class DatabaseService extends Service {
    * query is ANDed with the configured application/tenant/workspace/project
    * boundary. Request-level authorization-aware access stays in BaseRepository.
    */
-  scoped<T extends object>(entity: EntityClass<T>, scope: ScopedRepositoryScope): ScopedRepository<T> {
-    return new ScopedRepository(this, entity, scope)
+  boundaryRepository<T extends object>(entity: EntityClass<T>, scope: BoundaryRepositoryScope): BoundaryRepository<T> {
+    return new BoundaryRepository(this, entity, scope)
   }
 
   get inTransaction(): boolean {

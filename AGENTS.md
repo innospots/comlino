@@ -111,8 +111,9 @@ apps/<realm>/                # 仅 realm shell
   不含 ORM 装饰器、HTTP 状态或页面字段；Service 返回 Model，不返回 Entity/VO。
 - **Request/VO/Mapper**：领域请求与 HTTP JSON Schema 分文件；VO 只放传输安全字段，
   不暴露实体、密码/密钥、内部租户/主体数据；Model → VO 在端点边界用纯函数映射。
-- **Repository**：按 tenant/workspace/project 数据边界继承对应基类；每条查询同时强制
-  scope 与行谓词，调用方过滤条件只能 AND，不能绕过；业务代码不得用裸 EntityManager。
+- **Repository**：请求级业务按 tenant/workspace/project 数据边界继承对应 Repository，
+  每条查询同时强制 scope 与行谓词，调用方过滤条件只能 AND，不能绕过；系统/启动服务使用
+  `DatabaseService.boundaryRepository()` 的 `BoundaryRepository`。业务代码不得用裸 EntityManager。
 - **Service**：拥有领域规则、规范化、默认值、事务与编排；接收
   `AuthorizationContext`，不读 HTTP 请求、不注册路由。
 - **Endpoint**：一个文件只注册一个路由，统一走 `ApiRegistry`，禁止裸 Fastify；必须
@@ -483,11 +484,13 @@ new WebHostService({
 - 默认拒绝；每个业务 API 显式声明访问策略；页面按 `public` / `resource` / 缺省私有
   语义声明；跨租户 ID 返回 404，不泄露存在性。
 - 认证与授权失败必须在执行 handler 前终止，且不产生数据、会话或审计之外的副作用。
-- 密码用 Argon2id；Session/API Key 只存键控摘要；Secret 用带 AAD 和版本号的
-  AES-256-GCM envelope；比较使用常量时间。
+- 密码用 Argon2id；Session 只存键控摘要；Secret 用带 AAD 和版本号的
+  AES-256-GCM envelope；比较使用常量时间。API Key 尚未实现。
 - 密钥、Token、密文、SQL、堆栈、文件路径不得进入日志、错误、URL、审计详情或导出。
 - 审计按 `eventId` 幂等；HTTP/安全审计与技术日志分离；关键操作审计失败时 fail closed。
-- 业务代码只通过 Scoped Repository 访问数据；禁止裸 EntityManager，禁止直接序列化实体。
+- 请求级业务只通过基于 `AuthorizationContext` 的 Scoped Repository（`BaseRepository` 及领域
+  Repository）访问数据；系统/启动服务只通过 `BoundaryRepository`。禁止裸 EntityManager，禁止直接
+  序列化实体。
 
 ## 8. 验证门禁
 

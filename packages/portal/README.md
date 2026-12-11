@@ -614,7 +614,7 @@ const preset = createPortalPreset({
   applicationId: 'my-app',
   tenantInitializer: {
     async required(context, input) {
-      // 与租户创建同事务；不能调用远程服务
+      // 与租户创建同事务；通过 context.db.boundaryRepository(...) 访问数据；不能调用远程服务
     },
     async optional(input) {
       // 事务提交后执行；必须幂等

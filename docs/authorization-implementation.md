@@ -178,7 +178,7 @@ sequenceDiagram
 
 关键点：
 
-- **CSRF 只保护 cookie 认证**。带 `authorization` / `x-api-key` 的请求豁免，因为跨站页面
+- **CSRF 只保护 cookie 认证**。带 `authorization` 的请求豁免，因为跨站页面
   无法附加它们。
 - **401 与 403 分流**：未登录 401（客户端可跳登录），已登录无授权 403。
 - **未声明的路由不挂载**：`ApiRegistry` 在 listen 前 freeze，`onRoute` 拒绝未声明路由，

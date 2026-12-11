@@ -92,7 +92,7 @@ Reference: [base](../cml-check/references/base.md),
 - Power-of-two field lengths, entity id field/prefix, tenant/workspace/project bases.
 - Managed migrations are separate, immutable, dialect-aware; regenerate DDL after
   entity changes and provide existing-DB migration.
-- Do not bypass scoped repositories with raw EntityManager in business code.
+- Request-level business data goes through AuthorizationContext repositories; system/startup services use `database.boundaryRepository()`. Do not use raw EntityManager in business code.
 
 ## 6. Extensions
 

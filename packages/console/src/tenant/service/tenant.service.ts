@@ -14,7 +14,7 @@ import {
   ValidationError,
   type ExecutionContext
 } from '@comlino/base'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { FilterQuery } from '@mikro-orm/core'
 import { ConsoleCodes } from '../../contracts.js'
 import { InvitationEntity, MembershipEntity, TenantRecord } from '../domain/entity/index.js'
@@ -23,7 +23,7 @@ import type { TenantType } from '../domain/types/index.js'
 
 /** Context available to an initializer inside the tenant transaction. */
 export interface TenantInitializationContext {
-  /** Use database.scoped() to obtain a repository; never an EntityManager. */
+  /** Use database.boundaryRepository() to obtain a repository; never an EntityManager. */
   db: DatabaseService
 }
 
@@ -82,18 +82,18 @@ export interface TenantView {
  * contexts but never deletes data.
  */
 export class TenantService {
-  private readonly tenants: ScopedRepository<TenantRecord>
-  private readonly membershipRows: ScopedRepository<MembershipEntity>
-  private readonly invitations: ScopedRepository<InvitationEntity>
-  private readonly workspaceMembers: ScopedRepository<WorkspaceMemberEntity>
+  private readonly tenants: BoundaryRepository<TenantRecord>
+  private readonly membershipRows: BoundaryRepository<MembershipEntity>
+  private readonly invitations: BoundaryRepository<InvitationEntity>
+  private readonly workspaceMembers: BoundaryRepository<WorkspaceMemberEntity>
 
   constructor(
     private readonly options: TenantServiceOptions
   ) {
-    this.tenants = options.db.scoped(TenantRecord, { applicationId: options.applicationId })
-    this.membershipRows = options.db.scoped(MembershipEntity, {})
-    this.invitations = options.db.scoped(InvitationEntity, {})
-    this.workspaceMembers = options.db.scoped(WorkspaceMemberEntity, {})
+    this.tenants = options.db.boundaryRepository(TenantRecord, { applicationId: options.applicationId })
+    this.membershipRows = options.db.boundaryRepository(MembershipEntity, {})
+    this.invitations = options.db.boundaryRepository(InvitationEntity, {})
+    this.workspaceMembers = options.db.boundaryRepository(WorkspaceMemberEntity, {})
   }
 
   /** Create a tenant and owner membership in one transaction. */

@@ -217,7 +217,7 @@ async function findAdminUser(
 ): Promise<{ userId: string } | undefined> {
   const normalized = username.trim().toLowerCase()
   const user = await database
-    .scoped(AdminUserEntity, { applicationId })
+    .boundaryRepository(AdminUserEntity, { applicationId })
     .findOne({ usernameNormalized: normalized })
   return user ? { userId: (user as { userId: string }).userId } : undefined
 }

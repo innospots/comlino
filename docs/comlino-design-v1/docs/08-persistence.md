@@ -38,7 +38,7 @@ classDiagram
 基类抽象无表；软删除、version 乐观锁、status、attributes、排序和树按需组合，不强制所有表都带。ID 应用生成 UUID，UTC 日期统一精度；数据库映射字段 snake_case，TypeScript camelCase。金额固定精度/最小单位，BIGINT/Decimal 映射明确，JSON 使用 codec，枚举 string；所有必需查询避免专有 JSON 操作、RETURNING、Upsert 语法、锁机制差异散落。大小写与唯一性规则明确（如 email normalized），测试 collation、null、时间、长文本。数据库特有增强必须可降级或声明兼容子集。
 
 ## Repository 契约
-`BaseRepository<T>` 通用安全 CRUD/page，`ScopedRepository<T>` 接收由授权服务签发的 AuthorizationContext；Tenant/Workspace/Project Repository 约束所有读写/统计/导出。创建从可信上下文填充 tenantId/workspaceId/createdBy；更新字段白名单，禁止普通 DTO 改 id/归属/创建信息；查询结构 AND 必需 scope 与业务过滤，禁止用户 OR 覆盖范围。批量要求全部匹配或事务失败，不能默默部分更新。`OperationsRepository` 为专用受审计的运营方法，不提供 ignoreTenant 标志。Repository 继承不自动形成安全边界：禁止业务直接获取 raw EM；自定义查询必须通过显式 scope predicate 及回归测试。乐观锁检查受影响行数。
+`BaseRepository<T>` 是请求级 Scoped Repository，提供通用安全 CRUD/page 并接收授权服务签发的 AuthorizationContext；Tenant/Workspace/Project Repository 约束所有读写/统计/导出。创建从可信上下文填充 tenantId/workspaceId/createdBy；更新字段白名单，禁止普通 DTO 改 id/归属/创建信息；查询结构 AND 必需 scope 与业务过滤，禁止用户 OR 覆盖范围。批量要求全部匹配或事务失败，不能默默部分更新。`OperationsRepository` 为专用受审计的运营方法，不提供 ignoreTenant 标志。Repository 继承不自动形成安全边界：禁止业务直接获取 raw EM；自定义查询必须通过显式 scope predicate 及回归测试。乐观锁检查受影响行数。
 
 ```ts
 // 设计契约；ORM 具体装饰器 import 由 G0 锁定

@@ -353,7 +353,7 @@ describe('admin realm authorization', () => {
       expect(fullRead.statusCode).toBe(200)
       expect(fullRead.json().data).toContainEqual(expect.objectContaining({ resourceKey: 'admin.iam.role:list', fieldPolicy: { name: 'mask' } }))
       const db = app.ctx.get('database') as import('@comlino/core/database').DatabaseService
-      const grantRows = db.scoped(adminRealmEntities.iam.grant, { applicationId: 'admin-realm-test' })
+      const grantRows = db.boundaryRepository(adminRealmEntities.iam.grant, { applicationId: 'admin-realm-test' })
       const restricted = await grantRows.findOne({ roleId: role.id, resourceKey: 'admin.iam.role:list' })
       expect(restricted?.fieldPolicy).toEqual({ name: 'mask' })
       await grantRows.nativeUpdate({ roleId: role.id, resourceKey: 'admin.iam.role:list' }, { fieldPolicyId: 'legacy-policy' })
@@ -748,7 +748,7 @@ describe('admin realm authorization', () => {
       await iam.setGrants(role.id, [{ resourceKey: 'admin.iam.user:list' }])
       await createAdminUser(app, 'linked-policy-user', 'LinkedPolicy123!', role.id)
       const db = app.ctx.get('database') as import('@comlino/core/database').DatabaseService
-      await db.scoped(adminRealmEntities.iam.grant, { applicationId: 'admin-realm-test' }).nativeUpdate({ roleId: role.id, resourceKey: 'admin.iam.user:list' }, { fieldPolicyId: 'unresolved' })
+      await db.boundaryRepository(adminRealmEntities.iam.grant, { applicationId: 'admin-realm-test' }).nativeUpdate({ roleId: role.id, resourceKey: 'admin.iam.user:list' }, { fieldPolicyId: 'unresolved' })
       iam.invalidate()
       const token = await login(server, 'linked-policy-user', 'LinkedPolicy123!')
       const headers = { authorization: `Bearer ${token}` }
@@ -756,7 +756,7 @@ describe('admin realm authorization', () => {
       expect(response.statusCode).toBe(403)
       const sitemap = await server.inject({ method: 'GET', url: '/api/sitemap', headers })
       expect(sitemap.json().permissions).not.toContain('iam.user:list')
-      await db.scoped(adminRealmEntities.iam.grant, { applicationId: 'admin-realm-test' }).nativeUpdate({ roleId: role.id, resourceKey: 'admin.iam.user:list' }, { fieldPolicyId: null, fieldPolicy: { email: 'invalid' } })
+      await db.boundaryRepository(adminRealmEntities.iam.grant, { applicationId: 'admin-realm-test' }).nativeUpdate({ roleId: role.id, resourceKey: 'admin.iam.user:list' }, { fieldPolicyId: null, fieldPolicy: { email: 'invalid' } })
       iam.invalidate()
       expect((await server.inject({ method: 'GET', url: '/api/iam/users', headers })).statusCode).toBe(403)
     } finally {

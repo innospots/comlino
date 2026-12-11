@@ -45,14 +45,14 @@ export function registerSwitchScopeEndpoint(
 
       if (body.workspaceId !== undefined) {
         const workspace = await db
-          .scoped(WorkspaceEntity, { tenantId: body.tenantId })
+          .boundaryRepository(WorkspaceEntity, { tenantId: body.tenantId })
           .findOne({ workspaceId: body.workspaceId, status: 'ACTIVE' })
         if (!workspace) throw new NotFoundError()
       }
       if (body.projectId !== undefined) {
         if (body.workspaceId === undefined) throw new NotFoundError()
         const project = await db
-          .scoped(ProjectEntity, {
+          .boundaryRepository(ProjectEntity, {
             tenantId: body.tenantId,
             workspaceId: body.workspaceId
           })

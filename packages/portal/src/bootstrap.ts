@@ -233,7 +233,7 @@ async function findPortalUser(
 ): Promise<{ userId: string } | undefined> {
   const normalized = username.trim().toLowerCase()
   const user = await database
-    .scoped(PortalUserEntity, { applicationId })
+    .boundaryRepository(PortalUserEntity, { applicationId })
     .findOne({ usernameNormalized: normalized })
   return user ? { userId: (user as { userId: string }).userId } : undefined
 }

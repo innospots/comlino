@@ -8,7 +8,7 @@ import {
   type AuthorizationContext,
   type ExecutionContext
 } from '@comlino/base'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import { DictionaryEntity } from '../domain/entity/index.js'
 
@@ -30,7 +30,7 @@ export interface DictionaryView {
 type DictionaryItem = DictionaryView['items'][number]
 
 export class DictionaryService {
-  private readonly dictionaries: ScopedRepository<DictionaryEntity>
+  private readonly dictionaries: BoundaryRepository<DictionaryEntity>
 
   constructor(
     private readonly options: {
@@ -39,7 +39,7 @@ export class DictionaryService {
       snapshot: ContributionSnapshot
     }
   ) {
-    this.dictionaries = options.db.scoped(DictionaryEntity, { applicationId: options.applicationId })
+    this.dictionaries = options.db.boundaryRepository(DictionaryEntity, { applicationId: options.applicationId })
   }
 
   /** Synchronize system dictionary definitions and items. */

@@ -11,7 +11,7 @@ import {
   type PageQuery,
   type PageResult
 } from '@comlino/base'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import {
   type TenantService
 } from '@comlino/console'
@@ -44,8 +44,8 @@ function sortRows<T extends Record<string, unknown>>(rows: T[], sort: PageQuery[
  * shared Portal tables. They never call the Portal HTTP service.
  */
 export class AdminOperationsService {
-  private readonly users: ScopedRepository<PortalUserEntity>
-  private readonly audit: ScopedRepository<PortalOperationLogEntity>
+  private readonly users: BoundaryRepository<PortalUserEntity>
+  private readonly audit: BoundaryRepository<PortalOperationLogEntity>
 
   constructor(
     private readonly options: {
@@ -54,8 +54,8 @@ export class AdminOperationsService {
       tenants: TenantService
     }
   ) {
-    this.users = options.db.scoped(PortalUserEntity, { applicationId: options.applicationId })
-    this.audit = options.db.scoped(PortalOperationLogEntity, { applicationId: options.applicationId })
+    this.users = options.db.boundaryRepository(PortalUserEntity, { applicationId: options.applicationId })
+    this.audit = options.db.boundaryRepository(PortalOperationLogEntity, { applicationId: options.applicationId })
   }
 
   /** List tenants across the platform in a stable page. */
@@ -94,7 +94,7 @@ export class AdminOperationsService {
     })
     const [items, total] = await this.users.findAndCount(
       { ...(query.status ? { status: query.status } : {}) } as Parameters<
-        ScopedRepository<PortalUserEntity>['findAndCount']
+        BoundaryRepository<PortalUserEntity>['findAndCount']
       >[0],
       {
         limit: page.pageSize,
@@ -135,7 +135,7 @@ export class AdminOperationsService {
         ...(filter.actorId ? { actorId: filter.actorId } : {}),
         ...(filter.action ? { action: filter.action } : {}),
         ...(filter.success !== undefined ? { success: filter.success } : {})
-      } as Parameters<ScopedRepository<PortalOperationLogEntity>['findAndCount']>[0],
+      } as Parameters<BoundaryRepository<PortalOperationLogEntity>['findAndCount']>[0],
       {
         limit: page.pageSize,
         offset: (page.page - 1) * page.pageSize,

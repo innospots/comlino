@@ -109,7 +109,7 @@ base YAML -> profile overlay -> ${ENV} interpolation -> env overrides
 One process owns one MikroORM instance. Request/task work gets a forked EntityManager.
 
 - `DatabaseService` owns `withEntityManager()` and REQUIRED transactions.
-- System/startup services use `database.scoped(entity, scope)` and `ScopedRepository`;
+- System/startup services use `database.boundaryRepository(entity, scope)` and `BoundaryRepository`;
   business services never receive the EntityManager.
 - Nested transactions join the outer transaction; mark rollback-only explicitly when needed.
 - Repositories AND the mandatory scope filter, row predicate and caller filter.

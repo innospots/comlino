@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { ConflictError, NotFoundError, buildTree, type ExecutionContext, type TreeNode } from '@comlino/base'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import type { NavigationBase } from '../domain/entity/index.js'
 
@@ -40,7 +40,7 @@ export interface NavigationUpdateInput {
  */
 export class NavigationService {
   private readonly entity: typeof NavigationBase
-  private readonly rows: ScopedRepository<NavigationBase>
+  private readonly rows: BoundaryRepository<NavigationBase>
   constructor(
     private readonly options: {
       applicationId: string
@@ -51,7 +51,7 @@ export class NavigationService {
     }
   ) {
     this.entity = options.entity
-    this.rows = options.db.scoped(options.entity, { applicationId: options.applicationId })
+    this.rows = options.db.boundaryRepository(options.entity, { applicationId: options.applicationId })
   }
 
   /** Sync declared navigation; existing label/order/enabled overrides survive. */

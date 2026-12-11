@@ -28,7 +28,7 @@ import {
   type ScopeType,
   type SubjectType
 } from '@comlino/base'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { FilterQuery } from '@mikro-orm/core'
 import { defaultScopePolicy, issueAuthorizationContext, type AuthorizationPort, type AuthorizationRequest, type ScopePolicy } from '@comlino/service'
 import { assertCanDelegate } from '../manager/grant-delegation.manager.js'
@@ -196,18 +196,18 @@ function assertResourceScope(resourceScope: ScopeType, scope: Scope): void {
 export class IamService implements AuthorizationPort {
   private readonly options: IamServiceOptions
   private readonly db: DatabaseService
-  private readonly roles: ScopedRepository<InstanceType<IamServiceOptions['entities']['role']>>
-  private readonly bindings: ScopedRepository<InstanceType<IamServiceOptions['entities']['roleBinding']>>
-  private readonly grants: ScopedRepository<InstanceType<IamServiceOptions['entities']['grant']>>
+  private readonly roles: BoundaryRepository<InstanceType<IamServiceOptions['entities']['role']>>
+  private readonly bindings: BoundaryRepository<InstanceType<IamServiceOptions['entities']['roleBinding']>>
+  private readonly grants: BoundaryRepository<InstanceType<IamServiceOptions['entities']['grant']>>
   private readonly realmScopePolicy: ScopePolicy
   private readonly decisions = new Map<string, CachedDecision>()
 
   constructor(options: IamServiceOptions) {
     this.options = options
     this.db = options.db
-    this.roles = options.db.scoped(options.entities.role, { applicationId: options.applicationId })
-    this.bindings = options.db.scoped(options.entities.roleBinding, { applicationId: options.applicationId })
-    this.grants = options.db.scoped(options.entities.grant, { applicationId: options.applicationId })
+    this.roles = options.db.boundaryRepository(options.entities.role, { applicationId: options.applicationId })
+    this.bindings = options.db.boundaryRepository(options.entities.roleBinding, { applicationId: options.applicationId })
+    this.grants = options.db.boundaryRepository(options.entities.grant, { applicationId: options.applicationId })
     this.realmScopePolicy = defaultScopePolicy(options.realm)
   }
 

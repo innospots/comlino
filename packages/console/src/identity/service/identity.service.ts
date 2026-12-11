@@ -17,7 +17,7 @@ import {
   type ExecutionContext,
   type Principal
 } from '@comlino/base'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { FilterQuery } from '@mikro-orm/core'
 import type { PasswordHasher } from '@comlino/core/security'
 import type { TokenService } from '@comlino/core/security'
@@ -115,19 +115,19 @@ function invalid(field: string, message: string): ValidationError {
 export class IdentityService {
   private readonly options: IdentityServiceOptions
   private readonly db: DatabaseService
-  private readonly users: ScopedRepository<UserBase>
-  private readonly credentials: ScopedRepository<CredentialBase>
-  private readonly sessions: ScopedRepository<SessionBase>
-  private readonly memberships: ScopedRepository<MembershipEntity>
+  private readonly users: BoundaryRepository<UserBase>
+  private readonly credentials: BoundaryRepository<CredentialBase>
+  private readonly sessions: BoundaryRepository<SessionBase>
+  private readonly memberships: BoundaryRepository<MembershipEntity>
   readonly authProvider: AuthProvider
 
   constructor(options: IdentityServiceOptions, db: DatabaseService) {
     this.options = options
     this.db = db
-    this.users = db.scoped(options.entities.user, { applicationId: options.applicationId })
-    this.credentials = db.scoped(options.entities.credential, { applicationId: options.applicationId })
-    this.sessions = db.scoped(options.entities.session, {})
-    this.memberships = db.scoped(MembershipEntity, {})
+    this.users = db.boundaryRepository(options.entities.user, { applicationId: options.applicationId })
+    this.credentials = db.boundaryRepository(options.entities.credential, { applicationId: options.applicationId })
+    this.sessions = db.boundaryRepository(options.entities.session, {})
+    this.memberships = db.boundaryRepository(MembershipEntity, {})
     this.authProvider = {
       authenticate: (request) => this.authenticateRequest(request),
       revalidate: (principal) => this.revalidate(principal)

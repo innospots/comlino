@@ -338,7 +338,7 @@ sequenceDiagram
 | 资源目录 | 声明 `access.resource` | 启动时冻结的 ContributionSnapshot 资源集合 |
 | Schema 校验 | Ajv 校验 params/query/body/headers | 各域模块提供 JSON Schema |
 | handler | 只在认证、授权、校验通过后调用 | `console` / `admin` / `portal` / 扩展实现业务 |
-| 数据范围 | 传递 `AuthorizationContext` | `core` 的 `ScopedRepository` 应用 scope + rowPredicate |
+| 数据范围 | 传递 `AuthorizationContext` | `core` 的 `BaseRepository` 应用 scope + rowPredicate |
 | 字段脱敏 | 响应边界执行 field policy | Repository/DTO 也必须遵守字段策略 |
 | 审计 | 调用 `AuditPort`、写访问日志 | `console/audit` 落库；`core/logging` 写技术日志 |
 | OpenAPI / 静态 / SSE | 生成文档、静态资源、SSE 适配 | `web` 提供 Pactor 资源和页面 |
@@ -356,7 +356,7 @@ HTTP
   -> Resource + RoleBinding + Grant + FieldPolicy
   -> [service] Schema 校验
   -> [console/admin/portal/extension] handler
-  -> [core] ScopedRepository / Database
+  -> [core] BaseRepository / Database
   -> [service] 字段策略 / Result / AuditPort / Access Log
   -> [console/audit] 审计落库
 ```
@@ -366,7 +366,7 @@ HTTP
 - **认证**：`console/identity` 的 `authProvider`；没有它时 `public` 仍可匿名，但 `authenticated`/`resource` 会 401。
 - **授权**：`console/iam` 的 `IamService`；`httpComponent` 找不到 authorization port 会启动失败，直接 `new HttpServer()` 则默认拒绝。
 - **资源目录**：启动时冻结的 ContributionSnapshot 资源集合；路由声明了未贡献资源时，授权阶段拒绝。
-- **数据范围**：`core` 的 `ScopedRepository`；handler 绕过 Repository 直接查库，`rowPredicate` 不会自动生效。
+- **数据范围**：`core` 的 `BaseRepository`；handler 绕过 Repository 直接查库，`rowPredicate` 不会自动生效。
 - **审计**：`console/audit` 的 `asAuditPort()`；`audit`/`auditService` 未配置时 Service 使用 `NoopAuditPort`。
 - **业务处理**：各领域 Service 和扩展 handler；Service 不承载领域规则。
 - **页面协议**：`web` 的 Pactor sitemap/pages 适配。
@@ -377,7 +377,7 @@ HTTP
 2. `httpComponent.after` 包含 `identity`、`iam`、`resources` 等依赖。
 3. 独立应用显式传 `authProvider` / `authorizationPort`；需要 HTTP 路由审计时传 `audit` 或 `auditService`。
 4. 扩展/领域贡献必须注册 route、resource 和 handler；资源在贡献冻结阶段进入快照。
-5. handler 使用 `ScopedRepository`，不要直接使用裸 EntityManager 绕过数据范围。
+5. handler 使用基于 `AuthorizationContext` 的 `BaseRepository`/领域 Repository；系统/启动服务使用 `BoundaryRepository`。不要直接使用裸 EntityManager。
 
 边界规则：
 

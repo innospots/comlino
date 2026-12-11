@@ -208,6 +208,8 @@ Rules:
   data boundary; declare `entity`, `resource`, `idField`, and create/update whitelists.
 - Every tenant/workspace/project query must enforce scope and row predicate. Caller
   filters are ANDed; never bypass with raw EntityManager in business code.
+- System/startup services use `database.boundaryRepository(entity, scope)`; request-level
+  services use `BaseRepository`/domain repositories with an `AuthorizationContext`.
 - Return entities to services; do not return HTTP DTOs or perform authorization policy
   decisions beyond repository resource enforcement.
 - Split read/write resources when they differ; do not silently widen read permission for a

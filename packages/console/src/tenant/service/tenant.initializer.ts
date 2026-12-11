@@ -6,7 +6,7 @@
  */
 import { MEMBER_RESOURCES, DEFAULT_MEMBER_ROLE } from '../domain/constant/tenant.constants.js'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { IamEntitySet } from '../../iam/domain/types/index.js'
 import { MembershipEntity } from '../domain/entity/index.js'
 import type { TenantInitializer } from './tenant.service.js'
@@ -28,10 +28,10 @@ export function createOwnerInitializer(
   db: DatabaseService
 ): TenantInitializer {
   const { role: PortalRoleEntity, roleBinding: PortalRoleBindingEntity, grant: PermissionGrantEntity } = entities
-  const roles: ScopedRepository<InstanceType<typeof PortalRoleEntity>> = db.scoped(PortalRoleEntity, { applicationId })
-  const bindings: ScopedRepository<InstanceType<typeof PortalRoleBindingEntity>> = db.scoped(PortalRoleBindingEntity, { applicationId })
-  const grants: ScopedRepository<InstanceType<typeof PermissionGrantEntity>> = db.scoped(PermissionGrantEntity, { applicationId })
-  const memberships: ScopedRepository<MembershipEntity> = db.scoped(MembershipEntity, {})
+  const roles: BoundaryRepository<InstanceType<typeof PortalRoleEntity>> = db.boundaryRepository(PortalRoleEntity, { applicationId })
+  const bindings: BoundaryRepository<InstanceType<typeof PortalRoleBindingEntity>> = db.boundaryRepository(PortalRoleBindingEntity, { applicationId })
+  const grants: BoundaryRepository<InstanceType<typeof PermissionGrantEntity>> = db.boundaryRepository(PermissionGrantEntity, { applicationId })
+  const memberships: BoundaryRepository<MembershipEntity> = db.boundaryRepository(MembershipEntity, {})
 
   const ensureMemberRole = async (tenantId: string): Promise<void> => {
     let role = await roles.findOne({ tenantId, code: DEFAULT_MEMBER_ROLE })

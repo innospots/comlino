@@ -23,7 +23,7 @@ Core 不包含业务领域；Console/Admin/Portal 通过 Cordis 服务和贡献�
 | `@comlino/core/database` | MikroORM 初始化、`DatabaseService`、实体、Repository、迁移 |
 | `@comlino/core/id` | 3 位业务前缀 + 12 位 Base36 Snowflake 主键生成、解析与实体前缀校验 |
 | `@comlino/core/entity` | `BaseEntity`、`AuditableEntity`、`TenantEntity`、`WorkspaceEntity` 等 |
-| `@comlino/core/repository` | `BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`ScopedRepository` |
+| `@comlino/core/repository` | `BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`BoundaryRepository` |
 | `@comlino/core/scope` | 复用 Base 的 Scope 解析、key、父子包含与租户边界工具 |
 | `@comlino/core/security` | AES-256-GCM、Argon2id、Token、Secret、脱敏、字段策略 |
 | `@comlino/core/cache` | 命名空间/TTL/版本失效内存缓存 |
@@ -80,7 +80,7 @@ Core 不包含业务领域；Console/Admin/Portal 通过 Cordis 服务和贡献�
 | `database/entity.ts` | Mapped Superclass 实体基类；抽象类不建表；scope 字段索引 | `BaseEntity`、`AuditableEntity`、`ApplicationScopedEntity`、`OwnedEntity`、`TenantEntity`、`WorkspaceEntity`、`ProjectEntity`、`SoftDeletableEntity`、`VersionedEntity`、`ENTITY_BASES` |
 | `database/driver.ts` | SQLite/MySQL/PostgreSQL ORM 初始化与方言工具 | `createOrm()`、`Orm`、`AppEntityManager`、`EntityClassLike`、`OrmOptions`、`dialectOf()`、`quoteIdentifier()` |
 | `database/service.ts` | 进程级 ORM、请求级 EM、REQUIRED 事务、rollback-only | `DatabaseService`、`TransactionControl` |
-| `database/repository.ts` | Scope 强制、行谓词、字段白名单、乐观锁、软删除 | `BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`ScopedRepository`、`ScopeFieldMap`、`RepositoryOptions`、`ScopedRepositoryScope`、`predicateToFilter()`、`scopeFilter()` |
+| `database/repository.ts` | Scope 强制、行谓词、字段白名单、乐观锁、软删除 | `BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`BoundaryRepository`、`ScopeFieldMap`、`RepositoryOptions`、`BoundaryRepositoryScope`、`predicateToFilter()`、`scopeFilter()` |
 | `database/migration.ts` | 方言迁移目录、checksum、迁移锁、DIRTY 状态 | `MigrationCatalog`、`MigrationRunner`、`MigrationError`、`MigrationSource`、`MigrationFile`、`MigrationRecord`、`MigrationRunOptions`、`MigrationRunResult`、`splitSqlStatements()`、`SqlDialect` |
 | `database/component.ts` | 创建 ORM 并注册 `ctx.database`；schema 初始化完成后才暴露服务 | `databaseComponent()`、`DatabaseComponentOptions` |
 | `database/length.ts` | 数据库字段长度规范：2 的幂、常量与启动校验 | `FIELD_LENGTH`、`FieldLength`、`isPowerOfTwo()`、`assertPowerOfTwoLengths()` |
@@ -167,10 +167,10 @@ usr_0k3m9q2xlpab
 | 前缀 | 实体/领域 | 前缀 | 实体/领域 |
 |---|---|---|---|
 | `usr` | User | `crd` | Credential |
-| `ses` | Session | `key` | API Key |
+| `ses` | Session | `—` | API Key（未实现） |
 | `rol` | Role | `rbd` | Role Binding |
-| `grt` | Permission Grant | `dpl` | Data Policy |
-| `res` | Resource | `nav` | Navigation |
+| `grt` | Permission Grant | `dpl` | Data Policy（未实现） |
+| `res` | Resource（未实现） | `nav` | Navigation |
 | `dic` | Dictionary | `dit` | Dictionary Item |
 | `set` | Setting | `tnt` | Tenant |
 | `mbr` | Membership | `inv` | Invitation |
@@ -193,7 +193,7 @@ parseEntityId(id) // { prefix: 'cus', body: '...', timestamp, datacenterId, work
 
 ## 数据库
 
-系统/启动服务通过 `database.scoped(entity, scope)` 获取 `ScopedRepository`；业务服务不得直接使用 EntityManager。请求级用户数据继续使用基于 `AuthorizationContext` 的 `BaseRepository`/领域 Repository。
+系统/启动服务通过 `database.boundaryRepository(entity, scope)` 获取 `BoundaryRepository`；业务服务不得直接使用 EntityManager。请求级用户数据继续使用基于 `AuthorizationContext` 的 `BaseRepository`/领域 Repository。
 字段长度规范
 
 所有字符串列长度使用 **2 的幂**，统一定义在 `FIELD_LENGTH`：

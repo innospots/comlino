@@ -6,7 +6,7 @@
  * fields are nullable; personal/team profiles can use the common fields.
  */
 import { NotFoundError } from '@comlino/base'
-import type { DatabaseService, ScopedRepository } from '@comlino/core/database'
+import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import { TenantProfileEntity, TenantRecord } from '../domain/entity/index.js'
 
 /** Profile fields accepted from callers. */
@@ -34,12 +34,12 @@ export interface TenantProfileView extends TenantProfileInput {
 
 /** Read/write tenant profile metadata. */
 export class TenantProfileService {
-  private readonly tenants: ScopedRepository<TenantRecord>
-  private readonly profiles: ScopedRepository<TenantProfileEntity>
+  private readonly tenants: BoundaryRepository<TenantRecord>
+  private readonly profiles: BoundaryRepository<TenantProfileEntity>
 
   constructor(private readonly options: { applicationId: string; db: DatabaseService }) {
-    this.tenants = options.db.scoped(TenantRecord, { applicationId: options.applicationId })
-    this.profiles = options.db.scoped(TenantProfileEntity, {})
+    this.tenants = options.db.boundaryRepository(TenantRecord, { applicationId: options.applicationId })
+    this.profiles = options.db.boundaryRepository(TenantProfileEntity, {})
   }
 
   /** Read a profile; a missing profile is not an error. */

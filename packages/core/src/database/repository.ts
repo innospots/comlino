@@ -423,7 +423,7 @@ function loaded<T extends object>(value: object): Loaded<T> {
 }
 
 /** Scope values and optional field mapping for a system/application repository. */
-export interface ScopedRepositoryScope {
+export interface BoundaryRepositoryScope {
   /** Application boundary; added to every query when set. */
   applicationId?: string
   /** Tenant boundary; added to every query when set. */
@@ -436,8 +436,8 @@ export interface ScopedRepositoryScope {
   fields?: ScopeFieldMap & { applicationId?: string }
 }
 
-/** Find options accepted by {@link ScopedRepository}. */
-export interface ScopedFindOptions<T extends object> {
+/** Find options accepted by {@link BoundaryRepository}. */
+export interface BoundaryFindOptions<T extends object> {
   limit?: number
   offset?: number
   orderBy?: QueryOrderMap<T>
@@ -451,14 +451,14 @@ export interface ScopedFindOptions<T extends object> {
  * result set. Request-level user scoping remains expressed through an
  * AuthorizationContext in {@link BaseRepository}.
  */
-export class ScopedRepository<T extends object> {
+export class BoundaryRepository<T extends object> {
   private readonly applicationField: string | undefined
   private readonly scopeFields: ScopeFieldMap
 
   constructor(
     private readonly db: DatabaseService,
     private readonly entity: EntityClass<T>,
-    private readonly scope: ScopedRepositoryScope
+    private readonly scope: BoundaryRepositoryScope
   ) {
     this.applicationField = scope.fields?.applicationId ?? (scope.applicationId !== undefined ? 'applicationId' : undefined)
     this.scopeFields = scope.fields ?? {
@@ -490,7 +490,7 @@ export class ScopedRepository<T extends object> {
     })
   }
 
-  async find(where?: FilterQuery<T>, options: ScopedFindOptions<T> = {}): Promise<Loaded<T>[]> {
+  async find(where?: FilterQuery<T>, options: BoundaryFindOptions<T> = {}): Promise<Loaded<T>[]> {
     return this.db.withEntityManager(async (em) => {
       const rows = await em.find(ormEntity(this.entity), ormWhere(this.where(where)), {
         ...(options.limit !== undefined ? { limit: options.limit } : {}),
@@ -501,7 +501,7 @@ export class ScopedRepository<T extends object> {
     })
   }
 
-  async findAndCount(where?: FilterQuery<T>, options: ScopedFindOptions<T> = {}): Promise<[Loaded<T>[], number]> {
+  async findAndCount(where?: FilterQuery<T>, options: BoundaryFindOptions<T> = {}): Promise<[Loaded<T>[], number]> {
     return this.db.withEntityManager(async (em) => {
       const [rows, total] = await em.findAndCount(ormEntity(this.entity), ormWhere(this.where(where)), {
         ...(options.limit !== undefined ? { limit: options.limit } : {}),
