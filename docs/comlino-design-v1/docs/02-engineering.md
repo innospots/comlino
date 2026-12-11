@@ -3,7 +3,7 @@
 ```text
 comlino/
   packages/{base,core,service,console,admin,portal,web,extensions,cli}/
-  packages/{ui-shared,ui-console,ui-admin,ui-portal}/
+  packages/{ui-shared,ui-admin,ui-portal}/
   extensions/                 # 可选官方适配，如 Redis、S3、OIDC、Vault
   examples/                   # 可运行验收应用
   templates/                  # CLI 生成模板

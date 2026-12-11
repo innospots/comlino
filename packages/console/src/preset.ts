@@ -39,13 +39,17 @@ export function consoleContributionSource(realm: Realm, resources: ReadonlyArray
       registrar.settings(CONSOLE_SETTINGS)
       registrar.dictionaries(CONSOLE_DICTIONARIES)
       registrar.navigation(CONSOLE_NAVIGATION.filter((nav) => (!nav.targets || nav.targets.includes(target)) && capabilityResource(nav.code, caps)))
+      const ui = target === 'admin'
+        ? { moduleId: 'comlino.admin-ui', package: '@comlino/ui-admin' }
+        : { moduleId: 'comlino.portal-ui', package: '@comlino/ui-portal' }
       registrar.modules([
-        { id: 'comlino.console-ui', package: '@comlino/ui-console', targets: [target] }
+        { id: 'comlino.shared-ui', package: '@comlino/ui-shared', targets: [target] },
+        { id: ui.moduleId, package: ui.package, targets: [target] }
       ])
       registrar.pages([
         {
           id: 'console.home',
-          moduleId: 'comlino.console-ui',
+          moduleId: 'comlino.shared-ui',
           resource: 'console.home:read',
           targets: [target]
         }

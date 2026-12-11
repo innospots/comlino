@@ -18,6 +18,7 @@
     "@comlino/service": "link:../../../../packages/service",
     "@comlino/ui-modules": "link:../../../../packages/ui-modules",
     "@comlino/ui-portal": "link:../../../../packages/ui-portal",
+    "@comlino/ui-shared": "link:../../../../packages/ui-shared",
     "@comlino/web": "link:../../../../packages/web",
     "@example/profile-portal": "workspace:*",
     "@example/workbench": "workspace:*",

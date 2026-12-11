@@ -30,7 +30,7 @@ web:
   hmr: true
   modules:
     - '@comlino/ui-admin'
-    - '@comlino/ui-console'
+    - '@comlino/ui-shared'
   defaultLayout: admin
   loginPath: /login
   # Lets `node dist/server/main.js` serve the built bundle with the dev profile

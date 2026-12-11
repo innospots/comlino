@@ -19,7 +19,7 @@ Console 包含公共业务核心、管理 API、领域服务，按领域目录�
 |file|上传下载、文件元数据及访问|/files|cm_file|
 |notification（可选）|模板、发送渠道、投递记录|/notifications|cm_notification, cm_notification_delivery|
 
-以上为建议 API 契约，不强制独立服务。所有列表分页、排序白名单、资源声明；新增/修改/删除具体 method 见领域 schema，更新使用 PATCH，删除受引用/业务约束。Admin/Portal 可同路径但 host/realm 独立。用户和角色数据无独立“权限资源维护”编辑功能，资源由代码贡献；菜单可配置但不能新增授权。公共 UI 采用 ui-console / ui-admin / ui-portal / ui-shared。
+以上为建议 API 契约，不强制独立服务。所有列表分页、排序白名单、资源声明；新增/修改/删除具体 method 见领域 schema，更新使用 PATCH，删除受引用/业务约束。Admin/Portal 可同路径但 host/realm 独立。用户和角色数据无独立“权限资源维护”编辑功能，资源由代码贡献；菜单可配置但不能新增授权。公共 UI 采用 ui-admin / ui-portal / ui-shared。
 
 ## 逻辑表字段基线（非最终 DDL）
 通用持久化字段 id/created_at/updated_at，必要 created_by/updated_by、application_id/realm/tenant_id，具体表的 scope 字段必需且索引。数据建模简洁，允许 JSON 冗余，不做不必要范式；无跨领域 FK 或 JOIN，逻辑引用通过领域服务验证。

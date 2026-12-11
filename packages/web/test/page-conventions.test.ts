@@ -17,7 +17,6 @@ import { parse } from 'yaml'
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url))
 
 const PAGE_ROOTS = [
-  'packages/ui-console/yaml/pages',
   'packages/ui-admin/yaml/pages',
   'packages/ui-portal/yaml/pages',
   'packages/ui-shared/yaml/pages'

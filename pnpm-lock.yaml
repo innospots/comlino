@@ -74,9 +74,9 @@ importers:
       '@comlino/ui-admin':
         specifier: workspace:*
         version: link:../../../../packages/ui-admin
-      '@comlino/ui-console':
+      '@comlino/ui-shared':
         specifier: workspace:*
-        version: link:../../../../packages/ui-console
+        version: link:../../../../packages/ui-shared
     devDependencies:
       '@comlino/cli':
         specifier: workspace:*
@@ -143,12 +143,12 @@ importers:
       '@comlino/portal':
         specifier: workspace:*
         version: link:../../../../packages/portal
-      '@comlino/ui-console':
-        specifier: workspace:*
-        version: link:../../../../packages/ui-console
       '@comlino/ui-portal':
         specifier: workspace:*
         version: link:../../../../packages/ui-portal
+      '@comlino/ui-shared':
+        specifier: workspace:*
+        version: link:../../../../packages/ui-shared
     devDependencies:
       '@comlino/cli':
         specifier: workspace:*
@@ -214,15 +214,15 @@ importers:
       '@comlino/portal':
         specifier: workspace:*
         version: link:../../../../packages/portal
-      '@comlino/ui-console':
-        specifier: workspace:*
-        version: link:../../../../packages/ui-console
       '@comlino/ui-modules':
         specifier: workspace:*
         version: link:../../../../packages/ui-modules
       '@comlino/ui-portal':
         specifier: workspace:*
         version: link:../../../../packages/ui-portal
+      '@comlino/ui-shared':
+        specifier: workspace:*
+        version: link:../../../../packages/ui-shared
       '@pactor-app/app':
         specifier: ^1.73.0
         version: 1.73.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
@@ -352,15 +352,15 @@ importers:
       '@comlino/portal':
         specifier: workspace:*
         version: link:../../../../packages/portal
-      '@comlino/ui-console':
-        specifier: workspace:*
-        version: link:../../../../packages/ui-console
       '@comlino/ui-modules':
         specifier: workspace:*
         version: link:../../../../packages/ui-modules
       '@comlino/ui-portal':
         specifier: workspace:*
         version: link:../../../../packages/ui-portal
+      '@comlino/ui-shared':
+        specifier: workspace:*
+        version: link:../../../../packages/ui-shared
       '@pactor-app/app':
         specifier: ^1.73.0
         version: 1.73.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
@@ -684,12 +684,6 @@ importers:
         version: 9.4.0
 
   packages/ui-admin:
-    dependencies:
-      '@comlino/ui-shared':
-        specifier: workspace:*
-        version: link:../ui-shared
-
-  packages/ui-console:
     dependencies:
       '@comlino/ui-shared':
         specifier: workspace:*

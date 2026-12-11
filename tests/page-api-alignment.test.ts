@@ -38,7 +38,6 @@ import { registerOperationsEndpoints } from '@comlino/admin'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const PAGE_ROOTS = [
-  'packages/ui-console/yaml/pages',
   'packages/ui-admin/yaml/pages',
   'packages/ui-portal/yaml/pages',
   'packages/ui-shared/yaml/pages'
@@ -145,7 +144,7 @@ function pageRequests(): RequestRef[] {
 
 describe('page endpoints resolve to declared routes', () => {
   it('accounts for every registered Admin route in the page coverage inventory', () => {
-    const inventory = readFileSync(join(repoRoot, 'packages/ui-console/ADMIN_ENDPOINT_COVERAGE.md'), 'utf8')
+    const inventory = readFileSync(join(repoRoot, 'packages/ui-admin/ADMIN_ENDPOINT_COVERAGE.md'), 'utf8')
     const missing = api('admin').list()
       .filter((route) => !inventory.includes(`${route.method} \`${route.path}\``))
       .map((route) => `${route.method} ${route.path}`)

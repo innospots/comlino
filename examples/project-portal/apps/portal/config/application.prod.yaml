@@ -29,7 +29,7 @@ web:
   publicRoot: ./public
   hmr: false
   clientRoot: ./dist/web
-  modules: ["@comlino/ui-console", "@comlino/ui-portal"]
+  modules: ["@comlino/ui-portal", "@comlino/ui-shared"]
 logging:
   level: info
   format: json

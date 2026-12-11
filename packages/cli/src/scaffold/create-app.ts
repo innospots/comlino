@@ -79,7 +79,7 @@ function configFor(name: string, realm: 'admin' | 'portal', port: number, preset
   resourceRoot: ./src/server/yaml
   publicRoot: ./public
   hmr: ${production ? 'false' : 'true'}
-  modules: ${JSON.stringify(realm === 'admin' ? ['@comlino/ui-console', '@comlino/ui-admin'] : ['@comlino/ui-console', '@comlino/ui-portal'])}
+  modules: ${JSON.stringify(realm === 'admin' ? ['@comlino/ui-admin', '@comlino/ui-shared'] : ['@comlino/ui-portal', '@comlino/ui-shared'])}
 `
   const out = `schemaVersion: '1.0'
 application:
@@ -157,7 +157,7 @@ export async function createApp(context: CommandContext): Promise<void> {
           '@comlino/portal': CLI_PACKAGE_VERSION,
           '@comlino/ui-portal': CLI_PACKAGE_VERSION
         } : {}),
-        ...(needsWeb ? { '@comlino/ui-console': CLI_PACKAGE_VERSION } : {})
+        ...(needsWeb ? { '@comlino/ui-shared': CLI_PACKAGE_VERSION } : {})
       },
       devDependencies: { '@comlino/cli': CLI_PACKAGE_VERSION, tsx: '^4.20.0', typescript: '^5.9.2', vitest: '^3.2.4' }
     }, null, 2)}\n`

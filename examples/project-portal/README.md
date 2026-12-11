@@ -155,7 +155,7 @@ curl -s -b cookies.txt http://127.0.0.1:8095/api/modules/example.project.demo/ta
 | `database.driver` | sqlite | mysql |
 | `security.authKeyRef` | `PORTAL_AUTH_KEY` | 同 |
 | `web.clientRoot` | `./dist/web` | 同 |
-| `web.modules` | `@comlino/ui-console`、`@comlino/ui-portal` | 同 |
+| `web.modules` | `@comlino/ui-shared`、`@comlino/ui-portal` | 同 |
 
 `pnpm start` 使用 prod 配置和 `dist/server/main.js`，需要可用的 MySQL。仅验证
 本地静态产物时，可以用 dev profile 直接运行构建后的服务端：

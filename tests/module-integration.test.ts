@@ -190,7 +190,7 @@ describe('extension-declared frontend modules', () => {
       const snapshot = app.ctx.get('contributions') as { modules: ReadonlyArray<{ id: string }> }
       // The console preset declares its own module, and the extension adds the
       // packed one — both reach the snapshot without any config edit.
-      expect(snapshot.modules.map((module) => module.id)).toEqual(['comlino.console-ui', 'pactor-app-profile'])
+      expect(snapshot.modules.map((module) => module.id)).toEqual(['comlino.shared-ui', 'comlino.portal-ui', 'pactor-app-profile'])
 
       // Pages are namespaced and routed under the module base path.
       const pages = web.allPageRoutes()

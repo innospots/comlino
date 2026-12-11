@@ -33,7 +33,7 @@ web:
   publicRoot: ./public
   hmr: false
   modules:
-  - '@comlino/ui-console'
+  - '@comlino/ui-shared'
   - '@comlino/ui-portal'
 logging:
   level: info

@@ -1,0 +1,31 @@
+pages:
+  # Error pages are real routes so a failure renders inside the shell (with
+  # navigation still available) instead of a dead end. `public` because a signed
+  # out or under-privileged visitor is exactly who needs to see them.
+  - id: comlino.error.404
+    path: /404
+    title: 页面不存在
+  - id: comlino.error.forbidden
+    path: /403
+    title: 无权访问
+  - id: comlino.error.internal
+    path: /500
+    title: 系统错误
+
+menus:
+  # Hidden: reachable by navigation, never listed in the sidebar.
+  - id: error-404
+    type: page
+    pageId: comlino.error.404
+    title: 页面不存在
+    hidden: true
+  - id: error-forbidden
+    type: page
+    pageId: comlino.error.forbidden
+    title: 无权访问
+    hidden: true
+  - id: error-internal
+    type: page
+    pageId: comlino.error.internal
+    title: 系统错误
+    hidden: true

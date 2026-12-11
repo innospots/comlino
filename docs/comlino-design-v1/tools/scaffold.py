@@ -16,7 +16,7 @@ write('.gitignore','node_modules/\ndist/\n.env\ndata/\nlogs/\nextensions/\n*.db*
 write('README.md',f'# {a.name}\n\nComlino {a.kind} implementation seed. No installed framework/runtime. Implement per design docs and G0 version lock before adding runtime commands.\n')
 if a.kind=='framework':
  write('pnpm-workspace.yaml',"packages:\n  - 'packages/*'\n  - 'examples/*'\n")
- for name in ['base','core','service','console','admin','portal','web','extensions','ui-shared','ui-console','ui-admin','ui-portal','cli']:
+ for name in ['base','core','service','console','admin','portal','web','extensions','ui-shared','ui-admin','ui-portal','cli']:
   pkg(f'packages/{name}/package.json',f'@comlino/{name}');write(f'packages/{name}/src/index.ts','// Implementation pending; see design specification.\nexport {};\n')
  copy('reference/extension-contract.ts','packages/base/src/design-contract.ts')
  for f in (ROOT/'schemas').glob('*.json'): copy('schemas/'+f.name,'schemas/'+f.name)

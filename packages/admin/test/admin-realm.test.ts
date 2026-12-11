@@ -430,7 +430,7 @@ describe('admin realm authorization', () => {
 
       const sitemap = (await server.inject({ method: 'GET', url: '/api/sitemap', headers })).json()
       // The administrator role grants every Admin resource, so the framework
-      // console pages contributed by `@comlino/ui-console` are all visible too.
+      // console pages contributed by `@comlino/ui-admin` are all visible too.
       expect(sitemap.pages.map((page: { id: string }) => page.id)).toEqual(
         expect.arrayContaining([
           'admin.home',

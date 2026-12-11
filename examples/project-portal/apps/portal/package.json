@@ -16,7 +16,7 @@
     "@comlino/core": "workspace:*",
     "@comlino/extensions": "workspace:*",
     "@comlino/portal": "workspace:*",
-    "@comlino/ui-console": "workspace:*",
+    "@comlino/ui-shared": "workspace:*",
     "@comlino/ui-portal": "workspace:*",
     "@comlino/example-project-demo": "workspace:*",
     "@comlino/ui-modules": "workspace:*",

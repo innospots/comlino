@@ -92,7 +92,7 @@ describe('admin sitemap source of truth', () => {
       ...(menu.children ?? []).flatMap((child) => (child.pageId !== undefined ? [child.pageId] : []))
     ])
     // Unnamespaced ids are either app shell pages or framework console/admin pages
-    // contributed by @comlino/ui-console / @comlino/ui-admin.
+    // contributed by @comlino/ui-admin and @comlino/ui-shared.
     expect(
       referenced
         .filter((pageId) => !pageId.includes(':'))

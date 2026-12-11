@@ -1,0 +1,40 @@
+pages:
+  - id: comlino.portal.profile
+    path: /profile
+    title: 个人资料
+  # Self-service pages: every signed-in user owns their account, so these declare
+  # no resource (missing access = authenticated). A resource code here would make
+  # them vanish for members who hold no IAM grant.
+  - id: comlino.identity.account
+    path: /account
+    title: 个人资料
+  - id: comlino.identity.sessions
+    path: /account/sessions
+    title: 登录会话
+  - id: comlino.identity.preferences
+    path: /account/preferences
+    title: 个人偏好
+    resource: profile.setting:read
+
+menus:
+  - id: account
+    type: group
+    title: 账号
+    icon: user-round
+    order: 99
+    children:
+      - id: account-profile
+        type: page
+        pageId: comlino.identity.account
+        title: 个人资料
+        icon: user-round
+      - id: account-sessions
+        type: page
+        pageId: comlino.identity.sessions
+        title: 登录会话
+        icon: history
+      - id: account-preferences
+        type: page
+        pageId: comlino.identity.preferences
+        title: 个人偏好
+        icon: settings

@@ -27,7 +27,7 @@ web:
   publicRoot: ./public
   hmr: true
   clientRoot: ./dist/web
-  modules: ["@comlino/ui-console", "@comlino/ui-portal"]
+  modules: ["@comlino/ui-portal", "@comlino/ui-shared"]
 logging:
   level: debug
   format: json

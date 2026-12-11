@@ -84,7 +84,7 @@ apps/portal/
 | `database.connection.filename` | `../../data/application.db` | 环境变量 |
 | `web.resourceRoot` | `./src/server/yaml` | 同 |
 | `web.clientRoot` | `./dist/web` | 同 |
-| `web.modules` | `@comlino/ui-portal` | 同 |
+| `web.modules` | `@comlino/ui-portal`、`@comlino/ui-shared` | 同 |
 | `security.authKeyRef` | `PORTAL_AUTH_KEY` | 同 |
 | `extensionsRoot` | `../../extensions` | 同 |
 | `extensionsFile` | `../../config/extensions.portal.yaml` | 同 |
@@ -104,12 +104,14 @@ Portal 和 Admin 必须使用不同的 Auth Key。生产配置不要把明文密
 
 ### web.modules 的边界
 
-`web.modules` 只放框架 UI 包（例如 `@comlino/ui-portal`）。**不要**把业务包写进去：
+`web.modules` 只放框架 UI 包（`@comlino/ui-portal`、`@comlino/ui-shared`）。
+**不要**把业务包写进去：
 
 ```yaml
 web:
   modules:
     - '@comlino/ui-portal'
+    - '@comlino/ui-shared'
 ```
 
 业务包由 `config/extensions.portal.yaml` 启用。写进 `web.modules` 会绕过扩展启停，

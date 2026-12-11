@@ -9,7 +9,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 ## 当前状态
 
 - TypeScript strict / ESM，目标 Node 24 LTS（已在 Node 22 上验证）。
-- 当前 44 个测试文件，332 个测试通过（2 个跳过）；MySQL/PostgreSQL 真实数据库测试需要设置环境变量，否则跳过。
+- 当前 57 个测试文件，412 个测试通过（2 个跳过）；MySQL/PostgreSQL 真实数据库测试需要设置环境变量，否则跳过。
 - `pnpm build` 为所有 package 生成 ESM 与 `.d.ts`。
 - SQLite 已完整测试；MySQL/PostgreSQL 适配器和迁移已实现，但需要真实数据库服务在 CI 中验证。
 - Pactor 服务端资源加载、bootstrap/pages/sitemap 协议和页面授权已实现；客户端运行时属于上游锁定适配边界。
@@ -19,7 +19,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 
 ```bash
 pnpm install
-pnpm test          # 332 个通过，2 个数据库方言测试按环境跳过
+pnpm test          # 412 个通过，2 个数据库方言测试按环境跳过
 pnpm build         # 编译所有 package
 pnpm typecheck     # 类型检查
 ```
@@ -98,7 +98,7 @@ pnpm schema:test
 | `@comlino/web` | Pactor 资源加载、打包模块（Manifest V1）解析、`/api/sitemap` 聚合、页级授权。 |
 | `@comlino/extensions` | Manifest 校验、ZIP/TGZ 安全解包、不可变制品库、Resolver、Lock/期望状态、Plan、Activation、迁移协调、贡献加载。 |
 | `@comlino/cli` | `comlino` 命令：create、generate、dev、check、doctor、db、extension、build、start、test。 |
-| `@comlino/ui-*` | Pactor 原生服务端 Module 页面资源（console/admin/portal/shared），纯 YAML。 |
+| `@comlino/ui-*` | Pactor 原生服务端 Module 页面资源（shared 公共页、admin、portal），纯 YAML。 |
 | `@comlino/ui-modules` | 前端模块集成工具：Vite 虚拟模块 `virtual:comlino-modules`、模块发现、`mergeModuleExtensions`、默认 admin 布局。根入口浏览器安全。 |
 
 每个 package 的 `README.md` 均包含功能、导入/使用和挂载方式。
@@ -138,7 +138,6 @@ flowchart TB
 
   subgraph UI["Pactor UI 资源"]
     UI_SHARED["@comlino/ui-shared"]
-    UI_CONSOLE["@comlino/ui-console"]
     UI_ADMIN["@comlino/ui-admin"]
     UI_PORTAL["@comlino/ui-portal"]
     UI_MODULES["@comlino/ui-modules"]
@@ -179,7 +178,6 @@ flowchart TB
   CLI --> CORE
   CLI --> BASE
 
-  UI_CONSOLE --> UI_SHARED
   UI_ADMIN --> UI_SHARED
   UI_PORTAL --> UI_SHARED
   UI_MODULES --> EXT
@@ -199,7 +197,6 @@ flowchart TB
 | `@comlino/portal` | `@comlino/base`、`@comlino/core`、`@comlino/service`、`@comlino/console`、`@comlino/web` |
 | `@comlino/cli` | `@comlino/base`、`@comlino/core`、`@comlino/service`、`@comlino/console`、`@comlino/admin`、`@comlino/portal`、`@comlino/web`、`@comlino/extensions` |
 | `@comlino/ui-shared` | 无 |
-| `@comlino/ui-console` | `@comlino/ui-shared` |
 | `@comlino/ui-admin` | `@comlino/ui-shared` |
 | `@comlino/ui-portal` | `@comlino/ui-shared` |
 | `@comlino/ui-modules` | `@comlino/extensions`（复用制品库与期望状态读取，不复制制品目录布局知识） |

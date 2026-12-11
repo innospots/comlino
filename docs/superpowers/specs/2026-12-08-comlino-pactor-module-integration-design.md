@@ -334,7 +334,7 @@ interface MenuEntry {
 
 菜单 `pageId` 必须写全局 id（模块页要带 `moduleId:` 前缀），与 `/api/pages/:id` 的入参一致。
 
-`packages/ui-console|ui-admin|ui-portal|ui-shared` 现有产物是 `yaml/pages` + 一个标记用的 `module/package.json`，
+`packages/ui-admin|ui-portal|ui-shared` 现有产物是 `yaml/pages` + 一个标记用的 `module/package.json`，
 不是 Manifest V1 Pack。它们继续走 §4.2 的回退分支（扫描 `yaml/`、`module/yaml/`），S1 不改造。
 
 ### 5.4 配置扩展
@@ -348,7 +348,7 @@ web:
   resourceRoot: ./src/server/yaml
   publicRoot: ./public
   hmr: true
-  modules: ['@comlino/ui-console', '@comlino/ui-portal']
+  modules: ['@comlino/ui-shared', '@comlino/ui-portal']
   # 新增
   clientRoot: ./dist/web          # 前端构建产物（生产 static / SPA fallback）
   moduleAssetsPath: /modules      # 模块静态资源挂载前缀
@@ -509,7 +509,7 @@ body:
 
 不做：重写 Pactor runtime；内置组件库（用 `@pactor-app/ui`）；任何 Next 相关代码。
 
-命名与现有 `ui-shared/ui-console/ui-admin/ui-portal`（纯 YAML 资源包）区分。
+命名与现有 `ui-shared/ui-admin/ui-portal`（纯 YAML 资源包）区分。
 
 ## 10. 端到端数据流
 

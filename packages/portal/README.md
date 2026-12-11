@@ -118,7 +118,7 @@ portalContributionSource()
 - 设置和字典
 - 默认菜单
 - `console.home` 页面
-- `@comlino/ui-console` Module
+- `@comlino/ui-shared`（公共首页/错误页）与 `@comlino/ui-portal` Module
 
 贡献会在应用启动前冻结，资源/菜单/字典同步到数据库。
 

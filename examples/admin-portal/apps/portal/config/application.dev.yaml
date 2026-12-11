@@ -32,6 +32,7 @@ web:
   # its pages instead of silently loading the package anyway.
   modules:
     - '@comlino/ui-portal'
+    - '@comlino/ui-shared'
   defaultLayout: admin
   loginPath: /login
   # Lets `node dist/server/main.js` serve the built bundle with the dev profile

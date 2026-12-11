@@ -86,7 +86,7 @@ apps/admin/
 | `database.connection.filename` | `../../data/application.db` | 环境变量 |
 | `web.resourceRoot` | `./src/server/yaml` | 同 |
 | `web.clientRoot` | `./dist/web` | 同 |
-| `web.modules` | `@comlino/ui-admin`、`@comlino/ui-console` | 同 |
+| `web.modules` | `@comlino/ui-admin`、`@comlino/ui-shared` | 同 |
 | `security.authKeyRef` | `ADMIN_AUTH_KEY` | 同 |
 | `extensionsRoot` | `../../extensions` | 同 |
 | `extensionsFile` | `../../config/extensions.admin.yaml` | 同 |
@@ -124,7 +124,7 @@ Admin 和 Portal 共享同一个物理数据库：
 web:
   modules:
     - '@comlino/ui-admin'
-    - '@comlino/ui-console'
+    - '@comlino/ui-shared'
 ```
 
 业务管理页面由 `config/extensions.admin.yaml` 启用，不要写进 `web.modules`。

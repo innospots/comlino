@@ -28,7 +28,7 @@ examples/multi-tenant-portal/
 | `server.port` | 8093 | 8093 |
 | `database.driver` | sqlite | mysql |
 | `security.authKeyRef` | `PORTAL_AUTH_KEY` | 同 |
-| `web.modules` | `@comlino/ui-console`、`@comlino/ui-portal` | 同 |
+| `web.modules` | `@comlino/ui-shared`、`@comlino/ui-portal` | 同 |
 
 ```env
 COMLINO_MASTER_KEY=...

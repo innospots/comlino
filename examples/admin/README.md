@@ -34,7 +34,7 @@ app 只负责 Admin preset、配置和扩展装配；业务页面在 `packages/d
 | `server.port` | 8091 | 8091 |
 | `database.driver` | sqlite | mysql |
 | `security.authKeyRef` | `ADMIN_AUTH_KEY` | 同 |
-| `web.modules` | `@comlino/ui-console`、`@comlino/ui-admin` | 同 |
+| `web.modules` | `@comlino/ui-shared`、`@comlino/ui-admin` | 同 |
 
 env：
 

@@ -36,6 +36,7 @@ web:
   hmr: false
   modules:
     - '@comlino/ui-portal'
+    - '@comlino/ui-shared'
   defaultLayout: admin
   loginPath: /login
   clientRoot: ./dist/web

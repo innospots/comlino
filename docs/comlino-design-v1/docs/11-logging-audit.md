@@ -18,7 +18,7 @@
 关键成功审计同库事务写入，不能只依赖响应结束 hook；回滚/拒绝/登录失败独立写；响应结束补充访问结果时按 eventId 更新/关联，不与业务成功记录混淆。审计写入失败策略：关键安全操作 fail closed，普通技术日志故障降级并告警；不能吞掉异常。敏感密钥访问、角色变更、租户运营、扩展安装/升级、数据导出必须审计。不记录真实 secret。只追加/受控保留清理，普通用户不能改删，按需求外部防篡改归档。保留期限配置，180 天仅示例。
 
 ## 数据与 UI
-`adm_operation_log`, `adm_login_log`, `ptl_operation_log`, `ptl_login_log`, `cm_security_event`；按 app/realm/tenant/time 索引，Portal 本人或授权租户范围，Admin 受控运营权限。公共 ui-console 审计列表、详情、时间/用户/模块/结果过滤、脱敏差异、受权导出。无权查看的字段不返回；不开放默认技术日志查询页面。Trace/Metrics P1，至少 request count/error/duration、pool active、扩展 ready、任务失败；禁止高基数敏感标签。
+`adm_operation_log`, `adm_login_log`, `ptl_operation_log`, `ptl_login_log`, `cm_security_event`；按 app/realm/tenant/time 索引，Portal 本人或授权租户范围，Admin 受控运营权限。公共 UI（Admin/Portal）审计列表、详情、时间/用户/模块/结果过滤、脱敏差异、受权导出。无权查看的字段不返回；不开放默认技术日志查询页面。Trace/Metrics P1，至少 request count/error/duration、pool active、扩展 ready、任务失败；禁止高基数敏感标签。
 
 ## 验收
 正常请求/401/403/400/500、事务回滚、并发请求、SSE/WS abort、任务失败、角色撤销、secret 使用、安装失败均记录一次正确语义；日志/审计脱敏、导出权限、保留清理和审计写入故障测试。

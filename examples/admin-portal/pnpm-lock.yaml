@@ -135,12 +135,12 @@ importers:
       '@comlino/ui-admin':
         specifier: link:../../../../packages/ui-admin
         version: link:../../../../packages/ui-admin
-      '@comlino/ui-console':
-        specifier: link:../../../../packages/ui-console
-        version: link:../../../../packages/ui-console
       '@comlino/ui-modules':
         specifier: link:../../../../packages/ui-modules
         version: link:../../../../packages/ui-modules
+      '@comlino/ui-shared':
+        specifier: link:../../../../packages/ui-shared
+        version: link:../../../../packages/ui-shared
       '@comlino/web':
         specifier: link:../../../../packages/web
         version: link:../../../../packages/web
@@ -217,6 +217,9 @@ importers:
       '@comlino/ui-portal':
         specifier: link:../../../../packages/ui-portal
         version: link:../../../../packages/ui-portal
+      '@comlino/ui-shared':
+        specifier: link:../../../../packages/ui-shared
+        version: link:../../../../packages/ui-shared
       '@comlino/web':
         specifier: link:../../../../packages/web
         version: link:../../../../packages/web

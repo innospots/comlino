@@ -18,7 +18,7 @@
     "@comlino/extensions": "link:../../../../packages/extensions",
     "@comlino/service": "link:../../../../packages/service",
     "@comlino/ui-admin": "link:../../../../packages/ui-admin",
-    "@comlino/ui-console": "link:../../../../packages/ui-console",
+    "@comlino/ui-shared": "link:../../../../packages/ui-shared",
     "@comlino/ui-modules": "link:../../../../packages/ui-modules",
     "@comlino/web": "link:../../../../packages/web",
     "@example/profile-admin": "workspace:*",

@@ -13,11 +13,20 @@
 | `comlino.admin.tenants` | `operations.tenant:list` | `/api/operations/tenants` |
 | `comlino.admin.users` | `operations.user:list` | `/api/operations/users` |
 | `comlino.admin.audit` | `operations.audit:list` | `/api/operations/audit` |
+| `comlino.console.users` | `iam.user:list` | `/api/iam/users` |
+| `comlino.console.iam` | `iam.role:list` | `/api/iam/roles` |
+| `comlino.console.iam-grants` | `iam.role:read` | `/api/iam/roles/:id/grants` |
+| `comlino.console.admin-bindings` | `admin.iam.binding:list` | `/api/iam/bindings` |
+| `comlino.console.tenants` | `tenant.tenant:list` | `/api/tenants` |
+| `comlino.console.audit` | `audit.operation:list` | `/api/audit/operations` |
+| `comlino.console.login-audit` | `audit.login:list` | `/api/audit/logins` |
+| `comlino.console.dictionaries` | `system.dictionary:list` | `/api/system/dictionaries` |
+| `comlino.console.settings` | `system.setting:list` | `/api/system/settings` |
 
 这些是**基础运营页面**：
 
 - 运营工作台用于入口导航；
-- 租户/用户/审计页包含表格、筛选和分页；
+- 租户/用户/审计/IAM/字典/设置页包含表格、筛选和分页；
 - 不包含完整详情、删除或审批工作流。
 - 登录页是分栏形态（见下节），只做结构、校验和值上抛。
 
@@ -36,8 +45,8 @@ web:
   publicRoot: ./apps/admin/public
   hmr: false
   modules:
-    - '@comlino/ui-console'
     - '@comlino/ui-admin'
+    - '@comlino/ui-shared'
 ```
 
 `webComponent` 会解析 `@comlino/ui-admin/package.json`，扫描：
@@ -54,8 +63,8 @@ web:
 ```ts
 webComponent({
   modules: [
-    { id: '@comlino/ui-console', root: 'packages/ui-console' },
-    { id: '@comlino/ui-admin', root: 'packages/ui-admin' }
+    { id: '@comlino/ui-admin', root: 'packages/ui-admin' },
+    { id: '@comlino/ui-shared', root: 'packages/ui-shared' }
   ]
 })
 ```
@@ -137,7 +146,7 @@ YAML 不会作为静态文件暴露，也不会被前端直接 import。
 
 ## 常用错误页
 
-标准 Admin 应用同时加载 `@comlino/ui-console`，由它提供通用错误页：
+标准 Admin 应用同时加载 `@comlino/ui-shared`，由它提供公共首页与通用错误页：
 
 | 页面 | 用途 |
 |---|---|
@@ -150,14 +159,13 @@ YAML 不会作为静态文件暴露，也不会被前端直接 import。
 
 ## 和 Admin API 的关系
 
-页面里的 `dataSource` 只是示例：
+页面里的 `dataSource` 覆盖 Admin realm 的管理接口：
 
-- `/api/operations/tenants`
-- `/api/operations/users`
-- `/api/operations/audit`
+- 平台管理：`/api/iam/*`、`/api/tenants/*`、`/api/system/*`、`/api/audit/*`
+- 运营管理：`/api/operations/*`
 
-API 由 `@comlino/admin` 的 `AdminOperationsService` 注册；页面资源校验和 API
-资源校验是两套独立边界。页面能打开不代表 API 一定返回数据。
+API 由 `@comlino/admin` 注册；页面资源校验和 API 资源校验是两套独立边界。
+页面能打开不代表 API 一定返回数据。
 
 ## 当前边界
 
@@ -165,5 +173,5 @@ API 由 `@comlino/admin` 的 `AdminOperationsService` 注册；页面资源校�
 2. 页面是运营示例，不是完整后台产品。
 3. 页面已带包内 sitemap；应用可扩展菜单/路径，但不能重复 id/path。
 4. 样式、图片、字体不由本包托管。
-5. 错误页由 `@comlino/ui-console` 提供，需同时加载该模块。
+5. 公共首页与错误页由 `@comlino/ui-shared` 提供，需同时加载该模块。
 6. 页面访问权限和 `/api/operations/*` 权限分别校验。

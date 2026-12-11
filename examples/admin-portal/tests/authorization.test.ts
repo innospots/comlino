@@ -122,15 +122,14 @@ describe('admin page and menu resources', () => {
   it('declares only catalog resources on every admin page', () => {
     const pages = [
       ...yamlFiles(join(root, 'apps/admin/src/server/yaml/pages')),
-      ...yamlFiles(join(root, '../../packages/ui-admin/yaml/pages')),
-      ...yamlFiles(join(root, '../../packages/ui-console/yaml/pages'))
+      ...yamlFiles(join(root, '../../packages/ui-admin/yaml/pages'))
     ]
     const unknown: string[] = []
     for (const file of pages) {
       const access = pageAccessOf(file)
       if (access?.type !== 'resource' || access.resource === undefined) continue
-      const sharedUi = file.startsWith(join(root, '../../packages/ui-console/yaml/pages') + '/')
-      const declared = catalog.has(access.resource) || (sharedUi && catalog.has(`admin.${access.resource}`))
+      // Admin accepts legacy un-prefixed codes through ADMIN_RESOURCE_ALIASES.
+      const declared = catalog.has(access.resource) || catalog.has(`admin.${access.resource}`)
       if (!declared) unknown.push(`${file.replace(root, '')}: ${access.resource}`)
     }
     expect(unknown).toEqual([])
@@ -156,7 +155,7 @@ describe('admin page and menu resources', () => {
     for (const file of yamlFiles(join(root, 'apps/admin/src/server/yaml/pages'))) {
       declared.add((parse(readFileSync(file, 'utf8')) as { page: { id: string } }).page.id)
     }
-    const moduleSitemaps = ['../../packages/ui-admin/yaml/sitemap.yaml', '../../packages/ui-console/yaml/sitemap.yaml']
+    const moduleSitemaps = ['../../packages/ui-admin/yaml/sitemap.yaml']
     for (const path of moduleSitemaps) {
       for (const page of readYaml<{ pages: Array<{ id: string }> }>(path).pages) declared.add(page.id)
     }

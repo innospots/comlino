@@ -602,8 +602,8 @@ pnpm vitest run packages/console/test
 
 ### “Console 是 Admin 的 UI 吗？”
 
-不是。Console 是领域服务层；UI 在 `@comlino/ui-console` / `@comlino/ui-admin`，
-HTTP 在 `@comlino/service`。
+不是。Console 是领域服务层；UI 在 `@comlino/ui-admin` / `@comlino/ui-portal`，
+公共页在 `@comlino/ui-shared`，HTTP 在 `@comlino/service`。
 
 ### “菜单配置了，用户就能访问页面吗？”
 

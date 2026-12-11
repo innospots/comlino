@@ -9,7 +9,6 @@ const repoRoot = fileURLToPath(new URL('../../..', import.meta.url))
 
 /** Directories holding shipped page DSL, relative to the repository root. */
 const PAGE_ROOTS = [
-  'packages/ui-console/yaml/pages',
   'packages/ui-admin/yaml/pages',
   'packages/ui-portal/yaml/pages',
   'packages/ui-shared/yaml/pages',
@@ -163,7 +162,7 @@ describe('shipped page DSL survives client validation after filtering', () => {
   it('never leaks the host access key', () => {
     const loader = new PactorResourceLoader({ allowPagesWithoutSitemap: true })
     const leaks: string[] = []
-    for (const root of ['packages/ui-console/yaml', 'packages/ui-admin/yaml']) {
+    for (const root of ['packages/ui-admin/yaml', 'packages/ui-shared/yaml']) {
       const directory = join(repoRoot, root)
       for (const file of yamlFiles(join(directory, 'pages'))) {
         const raw = readFileSync(file, 'utf8')

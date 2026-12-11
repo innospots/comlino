@@ -10,7 +10,7 @@ apps/portal/
   src/web/{main.tsx,components/,extensions/,styles/}
   index.html vite.config.ts config/ package.json
 ```
-应用本地 DSL、公共 UI npm 包的 YAML、第三方 Pactor Modules 均由 Web 服务端 Resource Loader 加载。前端只包含 Pactor Runtime、主题、React 自定义组件及 Actions，不 import 业务 YAML。包内 `yaml/` 是服务器资源，不公开静态目录。公共模块按 ui-console/ui-admin/ui-portal/ui-shared 组合发布；后端通过 Pactor 原生模块机制发现资源，前端使用原生 Module client registration。只含 DSL 的 Module 不需要重新编译浏览器 JS；新增自定义客户端 JS 首版由构建阶段静态导入（生成 module import list），不执行远程任意 JS。React/Pactor 版本统一，避免重复 Runtime。
+应用本地 DSL、公共 UI npm 包的 YAML、第三方 Pactor Modules 均由 Web 服务端 Resource Loader 加载。前端只包含 Pactor Runtime、主题、React 自定义组件及 Actions，不 import 业务 YAML。包内 `yaml/` 是服务器资源，不公开静态目录。公共模块按 ui-admin/ui-portal/ui-shared 组合发布；后端通过 Pactor 原生模块机制发现资源，前端使用原生 Module client registration。只含 DSL 的 Module 不需要重新编译浏览器 JS；新增自定义客户端 JS 首版由构建阶段静态导入（生成 module import list），不执行远程任意 JS。React/Pactor 版本统一，避免重复 Runtime。
 
 ## 页面及菜单职责
 Page 是 DSL，Resource 是授权操作，Menu 是导航入口，Role 是资源授予集合。sitemap 默认导航与 route/page 映射，数据库保存可编辑菜单名称/顺序/分组/启停/选择已有页面及资源；默认同步幂等、保留自定义。页面资源 ID/路径唯一，冲突失败；显式应用覆盖只允许兼容页面资源，不降低原页面权限。菜单不是资源权限定义，不为普通用户提供手工新增资源功能。

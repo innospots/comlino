@@ -170,10 +170,10 @@ describe('configured module reading', () => {
       `schemaVersion: '1.0'
 web:
   enabled: true
-  modules: ["@comlino/ui-console", '@comlino/ui-portal']
+  modules: ["@comlino/ui-portal", '@comlino/ui-shared']
 `
     )
-    expect(readConfiguredModules(root)).toEqual(['@comlino/ui-console', '@comlino/ui-portal'])
+    expect(readConfiguredModules(root)).toEqual(['@comlino/ui-portal', '@comlino/ui-shared'])
   })
 
   it('reads the block list form', async () => {

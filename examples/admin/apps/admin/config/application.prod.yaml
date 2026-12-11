@@ -28,7 +28,7 @@ web:
   resourceRoot: ./src/server/yaml
   publicRoot: ./public
   hmr: false
-  modules: ["@comlino/ui-console", "@comlino/ui-admin"]
+  modules: ["@comlino/ui-admin", "@comlino/ui-shared"]
 logging:
   level: info
   format: json

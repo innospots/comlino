@@ -1,7 +1,7 @@
 # Admin shell sitemap: shell pages and navigation only.
 #
 # Business pages come from installed packages; framework console/admin pages are
-# contributed by @comlino/ui-console and @comlino/ui-admin. They need menu
+# contributed by @comlino/ui-admin and @comlino/ui-shared. They need menu
 # entries here because the web host does not yet consume module navigation.
 #
 # The login page itself lives in @comlino/ui-admin (`comlino.admin.login`,

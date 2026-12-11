@@ -1,8 +1,0 @@
-dsl: '1.0'
-page:
-  id: comlino.shared.home
-  title: Home
-body:
-  type: Page
-  props:
-    title: Comlino

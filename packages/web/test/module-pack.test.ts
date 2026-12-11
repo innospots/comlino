@@ -570,7 +570,7 @@ describe('client bundle gate', () => {
     writeClientManifest(clientRoot, createClientManifest([], 'portal'))
     // YAML-only packages report 0.0.0 and are not part of the client bundle.
     expect(() =>
-      assertClientBundleFresh(clientRoot, [{ id: 'comlino.ui-console', version: '0.0.0' }], root)
+      assertClientBundleFresh(clientRoot, [{ id: 'comlino.ui-shared', version: '0.0.0' }], root)
     ).not.toThrow()
   })
 })
