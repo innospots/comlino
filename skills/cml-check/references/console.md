@@ -33,13 +33,12 @@ base <- core <- service <- console <- admin / portal
 | capabilities | `capabilities.ts` |
 | contributions | `contracts.ts`, `preset.ts` |
 | Cordis components | `component.ts` |
-| HTTP declarations | `endpoints.ts` |
-| identity | `identity/{entities,service}.ts` |
-| IAM | `iam/{entities,service}.ts` |
-| tenant | `tenant/{entities,initializer,profile-service,service}.ts` |
-| workspace/project | `<domain>/{entity,service}.ts` |
-| navigation/dictionary/settings | `<domain>/{entity,service}.ts` |
-| audit | `audit/{entity,service}.ts` |
+| identity | `identity/domain/entity/`, `identity/service/identity.service.ts` |
+| IAM | `iam/domain/entity/`, `iam/service/iam.service.ts` |
+| tenant | `tenant/domain/entity/`, `tenant/service/{tenant,tenant.initializer,tenant-profile}.service.ts` |
+| workspace/project | `<domain>/{domain/entity,repository,service}/` |
+| navigation/dictionary/settings | `<domain>/{domain/entity,service,repository}/` |
+| audit | `audit/domain/entity/`, `audit/service/audit.service.ts` |
 
 ## Invariants
 

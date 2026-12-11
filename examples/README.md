@@ -1,7 +1,7 @@
 # Comlino Examples
 
-Each directory is a scenario project with its own config, SQLite data path and
-`.env.example`. `admin-portal` is an independent workspace; the other examples share the
+Each runnable server directory is a scenario project with its own config and SQLite data
+path; runtime examples that need secrets include `.env.example`. `admin-portal` is an independent workspace; the other examples share the
 repository workspace but keep the same `apps/<realm>` + `packages/` shape.
 
 | Example | Scenario | Entry port |
@@ -9,7 +9,7 @@ repository workspace but keep the same `apps/<realm>` + `packages/` shape.
 | `minimal` | Cordis-only minimal application | none |
 | `admin` | Admin-only operations realm | 8091 |
 | `admin-portal` | Admin + Portal shells sharing a database; business packages (core/portal/admin) and optional bootstrap/release | 8091 / 8092 |
-| `multi-tenant-portal` | SaaS portal: create/join tenants, workspace + project | 8093 |
+| `multi-tenant-portal` | API-focused multi-tenant portal (no Vite client): create/join tenants, workspace + project | 8093 |
 | `workspace-portal` | Single fixed tenant with workspace, project disabled | 8094 |
 | `project-portal` | Single fixed tenant with workspace + project | 8095 |
 
@@ -24,13 +24,14 @@ pnpm setup
 pnpm dev
 ```
 
-`admin` additionally supports controlled bootstrap credentials via
+`admin` supports controlled bootstrap credentials via
 `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD`. There is no built-in default
-account.
+account. Bootstrap user fixture files are disabled by default; replace their passwords and
+set `enabled: true` only for local demos.
 
 ## Engineering shape
 
-Each runtime example follows the same project shape:
+Each server example follows the shared `apps/<realm>` + `packages/` shape; `multi-tenant-portal` intentionally omits the Vite client.
 
 ```text
 <example>/

@@ -44,9 +44,8 @@ apps/portal/config/bootstrap/{roles.yaml,users.yaml}
 - Admin：平台角色 + system-scope 用户绑定；`administrator: true` 获得全部 Admin 资源。
 - Portal：用户走注册流程并创建个人 Tenant；角色在每个用户的 Tenant 内创建并绑定。
 - 文件不存在时跳过；已有用户不覆盖密码；重复启动幂等。
-- 示例账号：
-  - Admin：`admin / Admin12345`（若环境变量已创建，则以环境变量密码为准）、`opt01 / Opt12345`
-  - Portal：`alice / Passw0rd!123`、`bob / Bob12345`
+- Bootstrap fixture 用户默认 `enabled: false`，密码为 `CHANGE_ME_*` 占位值。需要本地演示时，
+  替换为强密码并把对应文件改为 `enabled: true`；生产不要启用示例账号。
 
 ## 包结构
 
@@ -230,7 +229,7 @@ release.json         # realm、端口、健康检查路径
 tar -xzf admin-portal-portal-0.1.0.tgz -C /opt/admin-portal-portal
 cd /opt/admin-portal-portal
 
-cp .env.example .env   # 填写密钥和 DB_*（生产）
+cp .env.example .env   # 填写密钥（生产数据库在 config/application.prod.*.yaml 配置）
 ./scripts/service.sh start
 ./scripts/service.sh status
 ./scripts/service.sh restart

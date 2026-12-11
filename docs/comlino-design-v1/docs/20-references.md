@@ -3,7 +3,7 @@
 核对日期：2026-12-03。以下为公开技术参考，Comlino API 与 Schema 是本方案自定义的拟建契约，不等于上游原生 API。
 
 - [Innospots Nexus](https://github.com/innospots/innospots-nexus)：参考 Base/Core/Console 及领域边界、最小依赖原则。已核对仓库 README 与模块列表，不宣称完整源代码审计。
-- [Pactor](https://github.com/innospots/pactor)：README 确认 Next starter server/yaml、Runtime bootstrap/pages、`createPactorApplication` 与国际化表达式。Module Pack 具体文件格式与兼容版本需 G0 从 starter/模块源码锁定，不发明替代 schema。
+- [Pactor](https://github.com/innospots/pactor)：README 确认 Next starter server/yaml、Runtime sitemap/pages/fragments、`SitemapApp` 与国际化表达式。Module Pack 具体文件格式与兼容版本需 G0 从 starter/模块源码锁定，不发明替代 schema。
 - [Cordis](https://github.com/cordiverse/cordis)、[Releases](https://github.com/cordiverse/cordis/releases)：组件、inject、effect、loader；近期 RC 有 API 变化，必须固定版本，验证异步释放。不能直接以 main 或 latest 作为生产依赖。
 - [Fastify Hooks](https://fastify.dev/docs/latest/Reference/Hooks/)、[CORS](https://github.com/fastify/fastify-cors)：使用框架原有 hooks 与 CORS adapter；验证 encapsulation、onRoute、流/异常场景。
 - [MikroORM inheritance](https://mikro-orm.io/docs/inheritance-mapping)、[Request Context](https://mikro-orm.io/docs/identity-map)、[Migrations](https://mikro-orm.io/docs/migrations)：用于 G0 实体映射、请求上下文与方言迁移验证。文档可支持能力不代表 Comlino 实测通过。

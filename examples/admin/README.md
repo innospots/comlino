@@ -81,8 +81,8 @@ pnpm typecheck
 
 两条路径都是幂等的；已有用户保留原密码。示例文件创建：
 
-- `admin / Admin12345`（`sys_admin`）
-- `opt01 / Opt12345`（`operator`）
+- Bootstrap fixture 用户默认关闭，密码为 `CHANGE_ME_*` 占位值；本地演示时替换强密码并
+  设置 `enabled: true`。生产使用 `BOOTSTRAP_ADMIN_*` 或受控初始化流程。
 
 生产环境请替换密码或禁用 bootstrap。
 

@@ -8,7 +8,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 
 ## 当前状态
 
-- TypeScript strict / ESM，目标 Node 24 LTS（已在 Node 22 上验证）。
+- TypeScript strict / ESM，Node 22 LTS 基线（兼容 Node 24）。
 - 当前 60 个测试文件，425 个测试通过（2 个跳过）；MySQL/PostgreSQL 真实数据库测试需要设置环境变量，否则跳过。
 - `pnpm build` 为所有 package 生成 ESM 与 `.d.ts`。
 - SQLite 已完整测试；MySQL/PostgreSQL 适配器和迁移已实现，但需要真实数据库服务在 CI 中验证。
@@ -199,7 +199,7 @@ flowchart TB
 | `@comlino/ui-shared` | 无 |
 | `@comlino/ui-admin` | `@comlino/ui-shared` |
 | `@comlino/ui-portal` | `@comlino/ui-shared` |
-| `@comlino/ui-modules` | `@comlino/extensions`（复用制品库与期望状态读取，不复制制品目录布局知识） |
+| `@comlino/ui-modules` | `@comlino/core`、`@comlino/extensions`（复用配置/制品库与期望状态读取） |
 
 ### 依赖方向约束
 
@@ -211,7 +211,7 @@ flowchart TB
 - **Extensions 不依赖 Admin/Portal/Web/Console**：只依赖 Base/Core 的公共契约与装配端口，避免扩展反向依赖应用。
 - **CLI 可以依赖全部框架包**：CLI 是编排工具，不是运行时内核；它不应被框架运行时包 import。
 - **UI 包只依赖 ui-shared**：不依赖服务端实现；通过 `config.web.modules` 或扩展 `frontend.modules` 由 Web 资源加载器装配。
-- **ui-modules 依赖 extensions，但不反向**：构建期工具复用制品库与期望状态读取；根入口不导入任何 Node/制品代码，可被浏览器代码 import。
+- **ui-modules 依赖 core/extensions，但不反向**：构建期工具复用配置、制品库与期望状态读取；根入口不导入任何 Node/制品代码，可被浏览器代码 import。
 - **Examples/tests 可以依赖全部包**：用于端到端验证，不参与框架发布依赖。
 
 ### 运行时关系与编译依赖的区别
@@ -226,7 +226,6 @@ flowchart TB
 
 ```text
 packages/            框架 package
-extensions/          已安装扩展制品（不预留未实现 provider）
 examples/
   README.md          场景索引
   minimal/           仅 Cordis 的可运行示例
@@ -238,7 +237,7 @@ examples/
 schemas/             JSON Schema + 默认数据库 DDL/DML
 tests/               跨 package 集成测试
 docs/                设计基线 + 实现说明
-scripts/ skills/ templates/
+scripts/ skills/
 ```
 
 ## 应用运行时
@@ -360,11 +359,11 @@ export default component
 | 10 Service API | `service/{api,http,validation,exception,openapi,stream,transfer}` |
 | 11 日志/审计 | `core/logging`、`console/audit`、HTTP Audit Port |
 | 12 数据保护 | `core/security/{crypto,secrets,password,tokens,masking}` |
-| 13 Console 域 | `console/{identity,iam,resource,navigation,dictionary,settings,tenant,workspace,project,audit}` |
+| 13 Console 域 | `console/{identity,iam,navigation,dictionary,settings,tenant,workspace,project,audit}` |
 | 14 Admin/Portal | `packages/{admin,portal}` presets |
 | 15 Pactor Web | `web/{pactor,host,vite}`、服务端 YAML 加载、页级授权 |
 | 16 CLI/脚手架 | `packages/cli` |
-| 17 最佳示例 | `examples/admin` + `examples/{personal,multi-tenant,workspace,project}-portal` |
+| 17 最佳示例 | `examples/admin`、`examples/admin-portal`、`examples/{multi-tenant,workspace,project}-portal` |
 | 18 测试/路线图 | Vitest + `tests/plugin-integration.test.ts` |
 | 19 发布部署 | 不可变构建、plan/apply、迁移任务 |
 | 20 参考资料 | 上游 API 隔离在适配层 |

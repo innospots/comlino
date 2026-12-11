@@ -127,7 +127,6 @@ packages/console/src/
 ```text
 HTTP 请求
   ↓
-endpoints.ts       只负责路由声明和参数转换
   ↓
 Service            领域规则、事务、权限检查
   ↓
@@ -536,10 +535,10 @@ createConsoleComponents({
 
 ### 8.4 增加领域服务
 
-1. 新建 `src/<domain>/entity.ts` 和 `service.ts`；
+1. 新建 `src/<domain>/domain/entity/`、`repository/` 和 `service/`；
 2. 在 `consoleEntities(realm)` 中注册实体；
 3. 在 `createConsoleComponents()` 中新增 Cordis 组件；
-4. 在 `endpoints.ts` 中通过 `ApiRegistry` 注册路由；
+4. 在对应 realm 包的 endpoint 文件中通过 `ApiRegistry` 注册路由；
 5. 在 `contracts.ts` 中增加资源/菜单/状态码；
 6. 加入测试和 README。
 
@@ -587,10 +586,10 @@ pnpm vitest run packages/console/test
 1. `createConsoleComponents()` 只包含领域组件，不包含 HTTP/Web 全量装配；完整应用使用 Admin/Portal preset。
 2. Admin 和 Portal 共享领域代码，但不共享用户、Token 或授权数据。
 3. `TenantInitializer.required`/`transferOwner` 在租户事务内执行，不能访问远程服务；远程副作用应放到 `optional` 并保证幂等。
-4. 默认 owner initializer 会给 owner 授予所有 portal 资源，但排除 `operations.*`。
+4. 默认 owner initializer 会给 owner 授予所有 portal 资源，但排除 `operations.*` 兼容运营资源。
 5. `NavigationService.update()` 修改的是菜单显示属性，不会授予资源权限。
 6. `SettingsService` 不负责 Secret 明文存储；secret 设置应走 Secret 服务。
-8. `AuditService` 的 HTTP AuditPort 需要显式装配到 `httpComponent.audit`；不传时 HTTP 路由审计使用 Noop。
+7. `AuditService` 的 HTTP AuditPort 需要显式装配到 `httpComponent.audit`；不传时 HTTP 路由审计使用 Noop。
 9. 资源/导航/字典同步是幂等的；移除的系统资源/菜单/字典项会标记 inactive，不物理删除历史数据。
 10. Admin 跨租户运营接口是 Admin 专属，不应授权给普通 Portal 角色。
 
@@ -653,7 +652,6 @@ pnpm vitest run packages/console/test
 | `createAdminPreset()` / `createPortalPreset()` | 对应 realm 的服务、路由、实体与贡献（由各 realm 包导出） |
 | `consoleContributionSource()` | 资源、菜单、页面、设置、字典等贡献 |
 | `consoleEntities()` | 指定 realm 的 ORM 实体 |
-| `seedConsole()` | 同步导航、字典 |
 | `createOwnerInitializer()` | 创建租户 owner 角色/授权/绑定 |
 | `ConsoleCodes` | Console 状态码 |
 | `CONSOLE_NAVIGATION` | 默认导航，资源清单由各 realm 提供 |

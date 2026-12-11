@@ -1,18 +1,18 @@
 # Optional Admin bootstrap users.
 # Created only if missing; an existing user keeps the password already stored.
-enabled: true
+enabled: false
 users:
   - loginName: admin
     displayName: Admin
     email: admin@demo.com
     mobile: "13800000000"
-    password: Admin12345
+    password: CHANGE_ME_ADMIN_PASSWORD
     roleCodes:
       - sys_admin
 
   - loginName: opt01
     displayName: Opt01
     email: opt01@demo.com
-    password: Opt12345
+    password: CHANGE_ME_OPERATOR_PASSWORD
     roleCodes:
       - operator

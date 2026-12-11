@@ -1,6 +1,6 @@
 # 15 Pactor 全栈、Modules 与服务端 DSL
 
-沿用 Pactor 原生 DSL、Modules、Sitemap、Runtime；不建立第二套 UI 引擎。当前 README 已确认 Next starter 的 `src/server/yaml/pages/*.page.yaml` 和 `sitemap.yaml`，后端提供 bootstrap 与 pages/{id}，客户端 `createPactorApplication({appId, api:{baseURL:'/api/runtime'}})`。具体版本的 Module Pack descriptor、资源加载和响应 schema 必须从锁定 starter 源码提取契约测试；本文件不伪造未核对字段。
+沿用 Pactor 原生 DSL、Modules、Sitemap、Runtime；不建立第二套 UI 引擎。当前 README 已确认 Next starter 的 `src/server/yaml/pages/*.page.yaml` 和 `sitemap.yaml`，后端提供 `/api/sitemap`、`/api/pages/:id` 与 `/api/fragments/:id`，客户端使用 `SitemapApp` 读取这些资源。具体版本的 Module Pack descriptor、资源加载和响应 schema 必须从锁定 starter 源码提取契约测试；本文件不伪造未核对字段。
 
 ## 目录
 ```text
@@ -22,19 +22,19 @@ sequenceDiagram
   participant I as IAM / Scope
   participant N as Navigation
   participant R as Resource loader
-  B->>S: GET /api/runtime/bootstrap
+  B->>S: GET /api/sitemap
   S->>I: Resolve identity and scope
   S->>N: Load defaults + overrides; filter by effective policy
   N-->>S: Visible menu tree
-  S-->>B: Native Pactor bootstrap
-  B->>S: GET /api/runtime/pages/{id}
+  S-->>B: Native Pactor sitemap
+  B->>S: GET /api/pages/{id}
   S->>I: Authorize page independently
   S->>R: Resolve validated page and fragments
   R-->>B: Native page DSL
   B->>S: Business API
   S->>I: Resource and row scope authorization
 ```
-Bootstrap 返回 app/user/permissions/menus/layout 等 Pactor 原生契约；匿名登录入口及静态资源显式 public。菜单按 realm、scope、资源、模块、状态、feature policy 过滤，移除空分组，外链白名单；不能通过换菜单资源解除页面固有授权。页面接口直接访问同样鉴权；按钮显隐仅 UX，API 和数据层独立校验。页面授权注册由扩展贡献（不依赖修改 Pactor DSL 字段）；布局片段需检查其访问边界。缓存公共编译资源可按 digest；个性化 bootstrap/页面响应不得跨身份复用，Cache-Control private/no-store 或正确 vary；scope/权限变更主动失效。
+Sitemap 返回 app/user/permissions/menus/layout 等 Pactor 原生契约；匿名登录入口及静态资源显式 public。菜单按 realm、scope、资源、模块、状态、feature policy 过滤，移除空分组，外链白名单；不能通过换菜单资源解除页面固有授权。页面接口直接访问同样鉴权；按钮显隐仅 UX，API 和数据层独立校验。页面授权注册由扩展贡献（不依赖修改 Pactor DSL 字段）；布局片段需检查其访问边界。缓存公共编译资源可按 digest；个性化 bootstrap/页面响应不得跨身份复用，Cache-Control private/no-store 或正确 vary；scope/权限变更主动失效。
 
 ## App 与 Package 的页面边界
 - `apps/<realm>/src/server/yaml/` 放 shell 页面（home）、布局和菜单。
@@ -56,7 +56,7 @@ Bootstrap 返回 app/user/permissions/menus/layout 等 Pactor 原生契约；匿
 开发 Vite middleware mode 挂入同一 Fastify HTTP server，HMR websocket 共享端口，限制 dev host。需要验证 Fastify middleware 插件、raw HTTP 与 upgrade handler 正确顺序，不另启动监听。生产 Vite 构建 `public/`，Fastify static 仅公开该目录；`server/yaml/`、config、modules 私有产物不能静态访问。SPA fallback 仅 GET/HEAD HTML 导航且非 `/api`, `/ws`, `/assets`, `/docs`, `/health`，未知 API 或资产 404 不返回 HTML。静态 hash assets immutable，index no-cache；资源路由防目录穿越。每个 app 一个端口，无 Next.js Server/Nginx 必需。
 
 ## Next.js 迁移
-1. 盘点 Next route handlers、Server Actions、session、YAML loader、module discovery、SSR/RSC、图像优化；按锁定版本建立 bootstrap/pages fixtures。
+1. 盘点 Next route handlers、Server Actions、session、YAML loader、module discovery、SSR/RSC、图像优化；按锁定版本建立 sitemap/pages fixtures。
 2. 框架无关 Pactor 资源解析仍归 Pactor，Comlino 只做 Fastify、认证、权限、导航、资源适配；Next API/Actions 迁移到 ctx.api 声明。
 3. 用同一 runtime SPA、复用 Pactor UI 组件；SSR/RSC 不等同替换，由需求选择可选渲染策略，首版不要求 SSR。
 4. 逐项比对响应、路由、权限、模块资源及 locale；Vite 构建只含客户端。

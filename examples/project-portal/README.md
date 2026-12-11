@@ -93,7 +93,7 @@ pnpm install:extensions
 
 1. 启动 `pnpm dev`。
 2. 打开 `http://127.0.0.1:8095`，首次使用在 `/login` 页注册新账号
-   （例如 `projdemo` / `Passw0rd!123`）。
+   （例如 `projdemo` / `<strong-password>`）。
 3. 使用 API 创建 workspace 和 project；shell 会依次解析 ACTIVE
    tenant → workspace → project，每一步调用 `POST /api/auth/scope` 让服务端把选择
    写进 cookie。之后模块请求不需要任何 scope header。

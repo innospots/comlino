@@ -49,8 +49,6 @@ export interface ExtensionInstallerOptions {
   /** Optional in-process activation manager; active records block uninstall. */
   activation?: ActivationManager
   operations?: OperationLog
-  /** @deprecated Configure ArtifactStore allowUnsigned/trustRoots instead. */
-  allowUnsigned?: boolean
 }
 
 /** Result of acquiring and committing one artifact. */

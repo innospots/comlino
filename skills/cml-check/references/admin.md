@@ -18,9 +18,9 @@ Portal tenant/user/audit tables for controlled operations.
 
 ## Required behavior
 
-- Operational routes use `scope: 'system'` and explicit `operations.*` resources.
-- `operations.tenant:disable` and other mutations have audit declarations; critical
-  mutations fail closed on audit failure.
+- Operational routes use `scope: 'system'` and `admin.*` resources; legacy `operations.*`
+  aliases remain compatibility-only.
+- Admin mutations have audit declarations; critical mutations fail closed on audit failure.
 - Admin operations read Portal data through shared entities/services, never Portal HTTP.
 - Production DB accounts need only the required Portal read/control grants.
 - `seedAdminSuperRole` is controlled bootstrap only, idempotent, and never a default
@@ -59,7 +59,7 @@ pnpm lint:arch
 ## Review checklist
 
 - [ ] Admin preset includes correct Console capabilities and conditional HTTP dependencies.
-- [ ] Operations routes use system scope and `operations.*` resources.
+- [ ] Admin routes use system scope and `admin.*` resources; `operations.*` is legacy only.
 - [ ] Cross-realm tokens/keys are impossible.
 - [ ] Admin never calls Portal HTTP.
 - [ ] Audit declarations and audit failure behavior are tested.

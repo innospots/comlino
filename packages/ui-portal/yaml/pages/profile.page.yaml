@@ -1,8 +1,0 @@
-dsl: '1.0'
-page:
-  id: comlino.portal.profile
-  title: Profile
-body:
-  type: Page
-  props:
-    title: Profile

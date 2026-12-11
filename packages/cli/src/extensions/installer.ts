@@ -78,7 +78,6 @@ export async function installerFor(
       database,
       target
     },
-    operations: new OperationLog(),
-    allowUnsigned
+    operations: new OperationLog()
   })
 }

@@ -7,7 +7,7 @@
 - Admin 身份域：运营人员登录、Session
 - Admin IAM：运营角色、Grant、Binding
 - 受控运营接口：租户、Portal 用户、Portal 审计
-- 共享 Console 领域：资源、菜单、设置、字典、文件等
+- 共享 Console 领域：资源、菜单、设置、字典、审计等
 - Pactor Web 运行时
 - Fastify HTTP 服务
 
@@ -48,7 +48,7 @@ adm_session                         ptl_session
 
 ### 2.1 Admin 接口和共享领域
 
-Admin 的路由、请求 Schema 和资源清单定义在本包。原 Console 内置权限使用 admin. 前缀，例如 admin.iam.role:list。Admin 运营接口继续使用 operations.*。已有 Admin 权限记录和启动配置中的旧资源码仍可识别，新的授权保存规范资源码。
+Admin 的路由、请求 Schema 和资源清单定义在本包。当前 Admin 接口统一使用 `admin.*` 资源，例如 `admin.iam.role:list`、`admin.tenant.tenant:list`。`operations.*` 仅作为历史兼容别名识别；新增代码和授权保存规范资源码。
 
 资源目录描述在 `resource-catalog.yaml`：它按领域、功能对象和资源操作声明中英文名称，
 由应用启动入口读取并传给 `createAdminPreset({ resourceCatalogs })`。扩展自身的
@@ -133,13 +133,9 @@ packages/admin/src/
 - 添加 API/Web/HTTP；
 - 返回 `components` / `entities` / `source`。
 
-### 3.2 `operations.ts`
+### 3.2 `operations.ts`（历史兼容）
 
-负责：
-
-- 运营数据查询/操作；
-- 注册 `/api/operations/*`；
-- `seedAdminSuperRole()`。
+负责历史兼容的 `/api/operations/*` 路由和 `seedAdminSuperRole()`；新增运营能力使用 `admin.*` 资源与 Admin 领域路由。
 
 ---
 
@@ -251,11 +247,11 @@ await seedAdminSuperRole(app.ctx, { userId: user.id })
 
 | 方法 | 路径 | 资源 | Scope |
 |---|---|---|---|
-| GET | `/api/operations/tenants` | `operations.tenant:list` | `system` |
-| GET | `/api/operations/tenants/:id` | `operations.tenant:read` | `system` |
-| POST | `/api/operations/tenants/:id/disable` | `operations.tenant:disable` | `system` |
-| GET | `/api/operations/users` | `operations.user:list` | `system` |
-| GET | `/api/operations/audit` | `operations.audit:list` | `system` |
+| GET | `/api/operations/tenants`（legacy） | `operations.tenant:list` | `system` |
+| GET | `/api/operations/tenants/:id`（legacy） | `operations.tenant:read` | `system` |
+| POST | `/api/operations/tenants/:id/disable`（legacy） | `operations.tenant:disable` | `system` |
+| GET | `/api/operations/users`（legacy） | `operations.user:list` | `system` |
+| GET | `/api/operations/audit`（legacy） | `operations.audit:list` | `system` |
 
 这些路由：
 
@@ -335,7 +331,7 @@ const app = new ComlinoApplication({
 
 1. 在 `AdminOperationsService` 增加只读/受控方法；
 2. 在 `registerOperationsEndpoints()` 注册路由；
-3. 声明 `operations.*` 资源；
+3. 声明 `admin.*` 资源；
 4. 使用 `scope: 'system'`；
 5. 加审计/测试。
 
@@ -361,7 +357,7 @@ const app = new ComlinoApplication({
 ```ts
 registrar.resources([
   {
-    code: 'operations.report:view',
+    code: 'admin.report:view',
     labelKey: 'admin.operations.report.view',
     scope: 'system',
     targets: ['admin']
@@ -380,7 +376,7 @@ registrar.resources([
 - 不同数据库账号；
 - Admin 不打开 Portal HTTP；
 - 所有运营接口要求 `scope: 'system'`；
-- 运营资源使用 `operations.*`；
+- 新增运营资源使用 `admin.*`；`operations.*` 只保留历史兼容。
 - 不自动创建默认弱密码管理员；
 - 生产禁用 `createSchema`；
 - 数据库账号只授予必要的 Portal 表/列权限；
@@ -402,8 +398,7 @@ pnpm vitest run tests/admin.test.ts
 - 运营账号注册；
 - `seedAdminSuperRole()`；
 - 未认证拒绝；
-- `/api/operations/tenants`；
-- `/api/operations/users`。
+- 历史兼容：`/api/operations/tenants`、`/api/operations/users`。
 
 ---
 
@@ -431,7 +426,7 @@ pnpm vitest run tests/admin.test.ts
 
 ### “Admin 能看到 Portal 用户吗？”
 
-可以，通过 `/api/operations/users`，但需要 `operations.user:list` 和 system scope。
+可以，通过历史兼容的 `/api/operations/users`（需要 `operations.user:list` 和 system scope）；新接口使用 `admin.*`。
 
 ### “Admin 能删除 Portal 数据吗？”
 

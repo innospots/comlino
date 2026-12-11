@@ -25,7 +25,7 @@ coverage checklist, not a substitute for reading the code.
 - resource routes check the branded context, resource and scope;
 - Pactor page access is `public`, `resource`, or omitted (private/authenticated);
 - explicit page `authenticated` is not implemented;
-- `pageResources` precedence is tested; menus never authorize;
+- `pageResources` union/tightening semantics are tested; menus never authorize;
 - cross-tenant target IDs are rejected with no side effect.
 
 ## Base

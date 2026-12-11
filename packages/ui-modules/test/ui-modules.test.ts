@@ -371,8 +371,7 @@ describe('extension module discovery', () => {
       store,
       desiredPath: join(root, 'config', 'extensions.yaml'),
       lockPath: join(root, 'config', 'extensions.lock.yaml'),
-      framework: { comlino: '1.0.0', cordis: '4.0.0', database: 'sqlite', target: 'portal' },
-      allowUnsigned: true
+      framework: { comlino: '1.0.0', cordis: '4.0.0', database: 'sqlite', target: 'portal' }
     })
     const installed = await installer.installDirectory(source)
     if (options.enable !== false) {

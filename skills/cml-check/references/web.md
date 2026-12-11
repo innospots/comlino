@@ -41,10 +41,11 @@ data come through ports.
 
 - `WebHostService.page()` checks page existence, page access, optional page-resource
   mapping, authentication and effective resources. Anonymous access to a non-public page is
-  **401**; an authenticated principal without the grant is **403**; unknown id is **404**.
+  **401**; authenticated without the grant is **403**; the route is **404** only when the
+  page id is unknown.
 - You cannot use menu visibility as page authorization.
-- `pageResources` can add protection to public/unmarked pages; an explicit page
-  `access.type: resource` takes precedence.
+- `pageResources` can add protection to public/unmarked pages; page access and
+  pageResources are both required and the mapping may only tighten access.
 - Pages the caller cannot open are dropped from the aggregated sitemap entirely, so the
   client never renders a menu entry that fails on navigation.
 - Menus come only from the application sitemap. Module and page-package sitemaps

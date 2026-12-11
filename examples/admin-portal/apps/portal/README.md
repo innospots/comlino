@@ -214,8 +214,7 @@ config/bootstrap/users.yaml
 示例账号：
 
 ```text
-alice / Passw0rd!123
-bob   / Bob12345
+fixture 用户默认 disabled；本地演示请在 bootstrap/users.yaml 替换强密码并设置 enabled: true。
 ```
 
 ## 7. 登录与身份
@@ -255,7 +254,7 @@ pnpm start
 - app sitemap 中的 pageId 可解析；
 - client bundle manifest 形状和模块差异。
 
-组合和架构测试在仓库根 `tests/`。
+组合和架构测试在 `examples/admin-portal/tests/`。
 
 ## 10. 本地注意事项
 

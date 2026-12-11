@@ -296,12 +296,6 @@ domains:
           en-US: Tenant
         orderIndex: 30
         resources:
-          - code: tenant.tenant:create
-            displayName:
-              zh-CN: 新建租户
-              en-US: Create Tenant
-            group: operation
-            orderIndex: 10
           - code: tenant.tenant:list
             displayName:
               zh-CN: 租户列表

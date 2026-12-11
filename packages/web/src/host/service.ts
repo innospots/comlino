@@ -149,7 +149,7 @@ export interface WebHostOptions {
 }
 
 /**
- * Pactor-compatible web host. It serves native bootstrap/pages/sitemap data;
+ * Pactor-compatible web host. It serves native sitemap/pages/fragments data;
  * page authorization is independent from menu visibility and business APIs.
  */
 export class WebHostService {

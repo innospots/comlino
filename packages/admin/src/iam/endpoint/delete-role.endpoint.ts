@@ -9,6 +9,7 @@ export function registerDeleteRoleEndpoint(api: ApiRegistry, iam: IamService): v
     method: 'DELETE',
     path: '/api/iam/roles/:id',
     access: { type: 'resource', resource: 'admin.iam.role:delete', scope: 'system' },
+    audit: { action: 'iam.roles.delete', resource: 'admin.iam.role:delete', targetId: 'params.id' },
     handler: async (request) => {
       const { id } = request.params as { id: string }
       await iam.deleteRole(id, tenantOf(request.context))

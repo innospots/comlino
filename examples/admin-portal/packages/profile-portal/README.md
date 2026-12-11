@@ -2,7 +2,7 @@
 
 Portal-only profile module:
 
-- endpoints: `GET/PUT /api/profile/preferences`, `GET/PUT /api/profile/contacts`
+- endpoints: `GET/PUT /api/modules/example.profile.portal/preferences`, `GET/PUT /api/modules/example.profile.portal/contacts`
 - pages: `example.profile.portal:preferences`, `example.profile.portal:contacts`
 - client components: `ProfileCard`, `ContactCard`
 

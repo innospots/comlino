@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { sanitizeForLog } from '@comlino/core/logging'
-import { normalizePageQuery, type PageQuery, type PageResult } from '@comlino/base'
+import { normalizePageQuery, scopeKey, type PageQuery, type PageResult } from '@comlino/base'
 import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { FilterQuery } from '@mikro-orm/core'
 import type { AuditPort, AuditRecordInput } from '@comlino/service'
@@ -226,20 +226,13 @@ export class AuditService {
   }
 
   private async recordHttpAudit(input: AuditRecordInput): Promise<void> {
-    const scopeKey = input.context.scope.type === 'system'
-      ? 'system'
-      : input.context.scope.type === 'platform'
-        ? 'platform'
-        : `${input.context.scope.type}:${
-            'tenantId' in input.context.scope ? input.context.scope.tenantId : ''
-          }`
     await this.record({
       actorId: input.context.principal.id,
       actorKind: input.context.principal.kind,
       action: input.declaration.action,
       resource: input.declaration.resource,
       targetId: input.targetId,
-      scopeKey,
+      scopeKey: scopeKey(input.context.scope),
       tenantId: 'tenantId' in input.context.scope ? input.context.scope.tenantId : '',
       code: input.code,
       success: input.success,

@@ -48,7 +48,7 @@ export default defineConfig({
   ],
   resolve: {
     // 模块 client bundle 把 react/pactor 设为 external，宿主必须去重
-    dedupe: ['react', 'react-dom', 'pactor-app', '@pactor-app/core', '@pactor-app/ui']
+    dedupe: ['react', 'react-dom', '@pactor-app/app', '@pactor-app/core', '@pactor-app/runtime', '@pactor-app/ui']
   }
 })
 ```
@@ -60,7 +60,7 @@ export default defineConfig({
 
 ```tsx
 // src/web/App.tsx
-import { SitemapApp } from 'pactor-app'
+import { SitemapApp } from '@pactor-app/app'
 import { moduleExtensions } from 'virtual:comlino-modules'
 import { mergeModuleExtensions } from '@comlino/ui-modules'
 

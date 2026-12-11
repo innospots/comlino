@@ -34,6 +34,7 @@
   },
   "peerDependencies": {
     "@comlino/base": "^0.1.0",
+    "@comlino/core": "^0.1.0",
     "@comlino/service": "^0.1.0",
     "@pactor-app/core": "catalog:",
     "@pactor-app/runtime": "catalog:",
@@ -44,6 +45,7 @@
   },
   "devDependencies": {
     "@comlino/base": "link:../../../../packages/base",
+    "@comlino/core": "link:../../../../packages/core",
     "@comlino/service": "link:../../../../packages/service",
     "@example/profile-core": "workspace:*",
     "@pactor-app/cli": "catalog:",

@@ -21,6 +21,6 @@ export function registerListTenantEndpoint(
     handler: (request) =>
       request.context.principal.kind === 'user'
         ? tenants.listForUser(request.context.principal.id)
-        : tenants.list({ includeDisabled: true })
+        : []
   })
 }

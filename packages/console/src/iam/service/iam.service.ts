@@ -58,7 +58,6 @@ export interface IamServiceOptions {
   scopePolicy?: ScopePolicy
   /** Decision cache TTL; 0 disables caching. */
   cacheTtlMs?: number
-  onAudit?: (event: { action: string; actorId: string; targetId?: string; success: boolean }) => void | Promise<void>
 }
 
 /** Input for creating a role. */

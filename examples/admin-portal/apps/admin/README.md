@@ -219,8 +219,7 @@ config/bootstrap/users.yaml
 示例账号：
 
 ```text
-admin / Admin12345       (若已由环境变量创建，则以环境变量密码为准)
-opt01 / Opt12345
+fixture 用户默认 disabled；本地演示请在 bootstrap/users.yaml 替换强密码并设置 enabled: true。
 ```
 
 ## 7. 登录与身份
@@ -260,7 +259,7 @@ pnpm start
 - Admin sitemap 引用 `example.profile.admin:preferences`；
 - console/admin 页面 id 允许出现。
 
-组合和架构测试在仓库根 `tests/`，包括跨 package 边界、endpoint 层级和 i18n 契约。
+组合和架构测试在 `examples/admin-portal/tests/`，包括跨 package 边界、endpoint 层级和 i18n 契约。
 
 ## 10. 本地注意事项
 

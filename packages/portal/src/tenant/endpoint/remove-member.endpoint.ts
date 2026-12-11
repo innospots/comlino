@@ -9,6 +9,7 @@ export function registerRemoveMemberEndpoint(api: ApiRegistry, tenants: TenantSe
     method: 'DELETE',
     path: '/api/tenants/:id/members/:userId',
     access: { type: 'resource', resource: 'tenant.membership:remove', scope: 'tenant' },
+    audit: { action: 'tenant.members.remove', resource: 'tenant.membership:remove', targetId: 'params.id' },
     handler: async (request) => {
       const params = request.params as { id: string; userId: string }
       await tenants.removeMember(assertTenant(request.context, params.id), params.userId, request.context.principal.id)

@@ -11,7 +11,7 @@ pnpm --filter @example/workbench build
 pnpm --filter @example/workbench pack
 ```
 
-Enable it for the portal target in `config/extensions.yaml`, then reference
+Enable it for the portal target in `config/extensions.portal.yaml`, then reference
 `example.workbench:dashboard` from the portal app's `sitemap.yaml`.
 
 ## Test

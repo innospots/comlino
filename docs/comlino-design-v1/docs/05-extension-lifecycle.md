@@ -32,7 +32,7 @@ stateDiagram-v2
 |npm|解析精确版本及 registry integrity，下载到 staging，默认禁止 lifecycle scripts；审查后构建/打包|
 |local workspace|仅开发 link，显式声明；生产必须 pack 成不可变产物|
 
-安装操作要求应用维护者权限，不向普通 Portal 用户开放。Git URL 仅允许配置的 HTTPS/SSH hosts，禁止任意本地路径/协议及 SSRF；凭据来自 Secret Provider，不写锁文件或日志。解包限制文件数、尺寸、压缩比、嵌套；拒绝绝对路径、`..`、符号/硬链接及特殊文件。校验所有文件摘要（排除签名自身）；签名信任根必须在应用外部配置，包内 hash 不能证明发布者身份。未签名包可仅在受控开发策略允许。审核依赖漏洞和许可，生成 SBOM，脚本白名单只在构建沙箱运行。可信代码 import 前完成这些检查。
+安装操作要求应用维护者权限，不向普通 Portal 用户开放。Git URL 仅允许配置的 HTTPS/SSH hosts，禁止任意本地路径/协议及 SSRF；凭据来自 Secret Provider，不写锁文件或日志。解包限制文件数、尺寸、压缩比、嵌套；拒绝绝对路径、`..`、符号/硬链接及特殊文件。校验所有文件摘要（排除签名自身）；签名信任根必须在应用外部配置，包内 hash 不能证明发布者身份。未签名包可仅在受控开发策略允许。审核依赖漏洞和许可，脚本白名单只在构建沙箱运行。可信代码 import 前完成这些检查。
 
 ## 解析及存储
 `extensions/<id>/<version>/<sha256>/` 不可变版本目录；临时 staging 与最终目录同文件系统，原子 rename。`config/extensions.yaml` 是期望状态，`extensions.lock.yaml` 是锁定图和 source/commit/digest，lock 更新原子写入并由部署版本绑定。实际运行状态由实例上报，不以数据库标记替代文件或进程状态。解析器按必需依赖拓扑排序，检测环、缺失、版本冲突，第一版每个应用每个扩展只允许一个版本，共用库的同一表所有者两端必须兼容。可选依赖失败必须显式报告降级。禁止隐式覆盖基础 provider。
@@ -42,9 +42,9 @@ stateDiagram-v2
 |发布产物/完整性|文件/制品仓库 + digest|
 |期望版本与 targets|extensions.yaml|
 |已解析图|extensions.lock.yaml|
-|运行状态|cm_extension_activation 或健康报告|
+|运行状态|进程内 ActivationManager + 健康报告|
 |迁移完成|cm_extension_migration|
-|安装/升级操作|cm_extension_operation + Audit|
+|安装/升级操作|CLI OperationLog + 业务审计|
 
 生产变更由 CI/CD 或独立受控部署工具执行；可选 Admin 扩展页面默认只读/提交部署计划，不让 HTTP 请求直接执行 git/npm/解包/重启。CLI 可在受控本地环境执行。多个部署控制器必须用部署锁和 operationId 幂等；状态记录先于外部副作用，重启后按实际制品/迁移/部署状态 reconcile。
 

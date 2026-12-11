@@ -8,6 +8,7 @@ export function registerDisableTenantEndpoint(api: ApiRegistry, tenants: TenantS
     method: 'POST',
     path: '/api/tenants/:id/disable',
     access: { type: 'resource', resource: 'admin.tenant.tenant:disable', scope: 'system' },
+    audit: { action: 'tenant.tenants.disable', resource: 'admin.tenant.tenant:disable', targetId: 'params.id' },
     handler: async (request) => {
       await tenants.disable((request.params as { id: string }).id, request.context.principal.id)
       return { disabled: true }

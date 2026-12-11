@@ -301,7 +301,7 @@ flowchart TD
 
 ### 5.2 片段
 
-`/api/fragments/:id` **不是公开端点**：匿名只能取到被某个 `public` 页面引用的片段；
+`/api/fragments/:id` 是 `public` 路由，但匿名只能取到被某个 `public` 页面引用的片段；
 已登录调用方拿到与页面相同的节点过滤结果，因此片段不能绕过页面夹带受限按钮。
 
 ---
@@ -408,7 +408,8 @@ Admin 示例账号：`admin / Admin12345`（`sys_admin`，administrator）、
 
 | 越权尝试 | 拦截点 | 结果 |
 |---|---|---|
-| 直接输入未授权页面 URL | `pageResource` 授权 | 403 |
+| 匿名直接输入非 public 页面 URL | 页级授权 | 401 |
+| 已登录直接输入未授权页面 URL | 页级授权 | 403 |
 | 隐藏按钮 → 直接调接口 | 接口 `access: resource` | 403 |
 | Portal 令牌申请 `x-comlino-scope: system` | `ScopePolicy` | 403 SCOPE.ACCESS_DENIED |
 | 令牌属于租户 A，选租户 B | `activeRoleIds` → `findActiveMembership(A,B)` 失败，角色集为空 → 无 ALLOW grant | 403 |

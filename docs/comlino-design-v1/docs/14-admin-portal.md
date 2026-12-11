@@ -14,20 +14,20 @@ sequenceDiagram
   participant D as Shared DB
   U->>P: Register and create tenant / accept invitation
   P->>I: Validate identity and credentials
-  P->>T: Create tenant with idempotency key
+  P->>T: Create tenant
   T->>D: tx: user if needed + tenant + owner membership + owner role binding
   T->>D: tx: required initializer + critical audit
   D-->>T: commit
   T-->>P: tenant + membership
   P-->>U: session and workspace context
 ```
-创建租户必须保证 tenant/owner membership/owner grant 原子性；`ctx.tenants.initializer` 贡献必须声明必要或可选，必要初始化同事务不得调用远端；可选在 commit 后幂等执行，失败可补偿。邀请 token 随机、哈希保存、过期、一次消费，绑定目标身份；并发加入不重复。所有者转移需受控事务，禁止删除最后 owner。租户停用撤销有效上下文、会话或该租户访问权限；停用不删数据。
+创建租户必须保证 tenant/owner membership/owner grant 原子性；`ctx.tenants.initializer` 贡献必须声明必要或可选，必要初始化同事务不得调用远端；可选在 commit 后幂等执行，失败可补偿。邀请 token 随机、哈希保存、过期、一次消费，绑定目标身份；并发加入不重复。所有者转移需受控事务，禁止删除最后 owner。租户停用后所有 tenant-scoped 请求重新校验 membership 并拒绝；现有登录会话仍可用于账号级接口，但不授予该租户访问。停用不删数据。
 
 ## Context 切换
 登录后返回可访问租户清单；选定 tenant/workspace/project 后服务端校验 membership/父关系和角色绑定，重新计算权限、菜单、语言及数据范围。客户端发送选择 ID，服务端不信任角色。多个浏览器 tab 可各自 scope，避免将当前租户放全局 session 可变字段导致串扰；请求携带明确 scope selector 并逐次校验。退出/切换使前端缓存失效，SSE/WS 旧 scope 断开或重建。
 
 ## Admin 运营
-功能：运营账号与角色、租户列表/详情、Portal 用户查询、成员/空间只读（默认）、租户启停、审计、扩展部署状态；业务领域可以贡献运营 API 和 Pactor Module。Admin 查询/修改必须具备运营资源和目标 tenant scope；禁止通用 impersonate 和直接读取密码/secret。跨租户操作保留原操作者、目标 tenant 和审计；不得用 Portal 身份绕过。
+功能：运营账号与角色、租户列表/详情、Portal 用户查询、成员/空间只读（默认）、租户启停、审计；业务领域可以贡献运营 API 和 Pactor Module。Admin 查询/修改必须具备运营资源和目标 tenant scope；禁止通用 impersonate 和直接读取密码/secret。跨租户操作保留原操作者、目标 tenant 和审计；不得用 Portal 身份绕过。
 
 ## 共享数据库访问
 两个服务的 IAM 表隔离，共用 cm_ 公共目录和 Portal 数据仅按权限；Admin 访问 Portal 使用 Console shared domain core，Repository 支持专用 OperationsContext；生产 DB 用户分别授权。迁移由统一任务使用 migration owner，不能两个 app 各自 schema update。应用 appId/realm 明确，双端关联由部署配置指定，而非假设 appId 相同；跨应用安装同一扩展不共享授权记录。业务扩展两端版本兼容矩阵纳入部署计划。

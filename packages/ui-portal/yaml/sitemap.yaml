@@ -1,7 +1,4 @@
 pages:
-  - id: comlino.portal.profile
-    path: /profile
-    title: 个人资料
   # Self-service pages: every signed-in user owns their account, so these declare
   # no resource (missing access = authenticated). A resource code here would make
   # them vanish for members who hold no IAM grant.

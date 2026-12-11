@@ -10,6 +10,7 @@ export function registerCreateBindingEndpoint(api: ApiRegistry, iam: IamService)
     method: 'POST',
     path: '/api/iam/bindings',
     access: { type: 'resource', resource: 'admin.iam.binding:create', scope: 'system' },
+    audit: { action: 'iam.bindings.create', resource: 'admin.iam.binding:create' },
     successStatus: 201,
     schema: { body: BINDING_SCHEMA },
     handler: (request) => iam.createBinding(request.body as BindingInput, tenantOf(request.context), request.context)

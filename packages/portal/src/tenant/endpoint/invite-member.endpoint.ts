@@ -11,6 +11,7 @@ export function registerInviteMemberEndpoint(api: ApiRegistry, tenants: TenantSe
     method: 'POST',
     path: '/api/tenants/:id/invitations',
     access: { type: 'resource', resource: 'tenant.membership:invite', scope: 'tenant' },
+    audit: { action: 'tenant.members.invite', resource: 'tenant.membership:invite' },
     successStatus: 201,
     schema: { body: INVITATION_CREATE_SCHEMA },
     // The inviter must receive the token: it is the only way to deliver the

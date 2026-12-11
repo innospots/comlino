@@ -178,11 +178,9 @@ module/ 或 frontend.modules
 典型 Extension：
 
 - `example.customer`：CRM 客户领域；
-- `knowledge-demo`：文档元数据；
-- `reporting-demo`：受限报表；
-- `agent-builder-demo`：Agent 构建器；
+- `example.profile`：用户资料扩展；
 - 只提供 UI 的 Pactor Module 包；
-- 只提供后端能力的连接器。
+- 只提供后端能力的服务扩展。
 
 ### 4.3 什么情况下不要定义 Extension
 
@@ -404,8 +402,7 @@ Application: Portal
   ├─ @comlino/console（公共领域）
   ├─ @comlino/portal（自助租户/身份）
   ├─ example.customer（CRM）
-  ├─ example.knowledge（知识库连接器，optional）
-  └─ example.reporting（受限报表）
+  └─ example.profile（用户资料，optional）
 ```
 
 - 扩展之间通过公开 Service/事件/API 协作；

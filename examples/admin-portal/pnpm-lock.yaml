@@ -288,6 +288,9 @@ importers:
       '@comlino/base':
         specifier: link:../../../../packages/base
         version: link:../../../../packages/base
+      '@comlino/core':
+        specifier: link:../../../../packages/core
+        version: link:../../../../packages/core
       '@comlino/service':
         specifier: link:../../../../packages/service
         version: link:../../../../packages/service
@@ -374,6 +377,9 @@ importers:
       '@comlino/base':
         specifier: link:../../../../packages/base
         version: link:../../../../packages/base
+      '@comlino/core':
+        specifier: link:../../../../packages/core
+        version: link:../../../../packages/core
       '@comlino/service':
         specifier: link:../../../../packages/service
         version: link:../../../../packages/service

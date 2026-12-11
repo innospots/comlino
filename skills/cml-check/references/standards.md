@@ -128,7 +128,8 @@ base <- core <- service <- console <- admin / portal
 ## Composition presets
 
 - Admin and Portal share Console code but never share tokens, sessions or HTTP calls.
-- Admin operations use explicit `operations.*` resources at system scope and must audit.
+- Admin operations use `admin.*` resources at system scope and must audit; `operations.*`
+  remains a compatibility alias only.
 - Portal profiles/capabilities must consistently drive components, entities, resources,
   routes and HTTP startup dependencies.
 - Capability defaults must be explicit: omitted profile keeps compatibility; custom

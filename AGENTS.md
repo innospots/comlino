@@ -113,7 +113,8 @@ apps/<realm>/                # 仅 realm shell
   不暴露实体、密码/密钥、内部租户/主体数据；Model → VO 在端点边界用纯函数映射。
 - **Repository**：请求级业务按 tenant/workspace/project 数据边界继承对应 Repository，
   每条查询同时强制 scope 与行谓词，调用方过滤条件只能 AND，不能绕过；系统/启动服务使用
-  `DatabaseService.boundaryRepository()` 的 `BoundaryRepository`。业务代码不得用裸 EntityManager。
+  `DatabaseService.boundaryRepository()` 的 `BoundaryRepository`。Service/Endpoint 不得直接获取
+  EntityManager；Repository 实现内部可使用 `withEntityManager`，但必须强制 scope/行谓词。
 - **Service**：拥有领域规则、规范化、默认值、事务与编排；接收
   `AuthorizationContext`，不读 HTTP 请求、不注册路由。
 - **Endpoint**：一个文件只注册一个路由，统一走 `ApiRegistry`，禁止裸 Fastify；必须
@@ -490,8 +491,9 @@ new WebHostService({
 - 密钥、Token、密文、SQL、堆栈、文件路径不得进入日志、错误、URL、审计详情或导出。
 - 审计按 `eventId` 幂等；HTTP/操作/登录审计与技术日志分离；关键操作审计失败时 fail closed。
 - 请求级业务只通过基于 `AuthorizationContext` 的 Scoped Repository（`BaseRepository` 及领域
-  Repository）访问数据；系统/启动服务只通过 `BoundaryRepository`。禁止裸 EntityManager，禁止直接
-  序列化实体。
+  Repository）访问数据；系统/启动服务只通过 `BoundaryRepository`。Service/Endpoint 禁止直接
+  获取 EntityManager；Repository 实现内部可使用 `withEntityManager`，但必须强制 scope 与行谓词。
+  禁止直接序列化实体。
 
 ## 8. 验证门禁
 

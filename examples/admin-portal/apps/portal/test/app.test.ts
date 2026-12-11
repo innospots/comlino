@@ -94,8 +94,7 @@ describe('portal shell sitemap', () => {
     expect(userSitemap.pages.map((page) => page.id)).toEqual(
       expect.arrayContaining([
         'comlino.identity.account',
-        'comlino.identity.sessions',
-        'comlino.portal.profile'
+        'comlino.identity.sessions'
       ])
     )
     expect(userSitemap.menus.map((menu) => menu.id)).toContain('account')

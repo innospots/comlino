@@ -11,6 +11,7 @@ export function registerSetRoleGrantEndpoint(api: ApiRegistry, iam: IamService):
     method: 'PUT',
     path: '/api/iam/roles/:id/grants',
     access: { type: 'resource', resource: 'admin.iam.role:grant', scope: 'system' },
+    audit: { action: 'iam.roles.grants.set', resource: 'admin.iam.role:grant', targetId: 'params.id' },
     schema: { body: GRANTS_SCHEMA },
     handler: async (request) => {
       const grants = (request.body as { grants: Array<{ resourceKey: string; fieldPolicy?: Record<string, 'read' | 'mask' | 'omit'> }> }).grants ?? []

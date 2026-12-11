@@ -190,8 +190,8 @@ GET /api/pages/:id   access: public
 未通过时抛 `AuthenticationError`（401）或 `AuthorizationError`（403）；
 页面不存在则抛 `NotFoundError`，映射为 404。
 
-`/api/fragments/:id` 不是公开的：匿名调用方只能取到被某个 `public` 页面引用的
-片段，已登录调用方拿到与页面相同的节点过滤结果。
+`/api/fragments/:id` 是 public 路由，但匿名调用方只能取到被某个 `public` 页面引用的
+片段；已登录调用方拿到与页面相同的节点过滤结果。
 
 ---
 
@@ -650,7 +650,7 @@ await vite.close()
 - 页面 DSL 校验版本、id、body、children 深度（最多 128 层）和 node 结构；片段递归最多 32 层；
 - 重复 page id、layout id、fragment id、module id 都会报错；
 - 没有 `access` 的页面默认要求登录；
-- `resource` 页面必须同时通过身份和资源校验，匿名或无资源时返回 403；
+- `resource` 页面必须同时通过身份和资源校验：匿名返回 401，已登录无资源返回 403；
 - 菜单隐藏不是授权，页面和 API 仍要独立校验；
 - sitemap 条目可以单独声明 `resource`，否则默认公开可见；
 - 前端模块只注册本地包/相对路径，不加载远程 JS。
@@ -701,6 +701,7 @@ pnpm vitest run packages/web/test
 | `webComponent` | 注册运行时 API 的 Cordis 组件 |
 | `createViteDevMiddleware` | 同端口 Vite middleware |
 | `validateResourceRoot` | CLI/测试用资源根校验 |
+| `assertClientBundleFresh` | 校验构建期模块指纹与当前模块集合 |
 | `PactorPage` / `PactorNode` | 页面 DSL 类型 |
 | `SitemapEntry` | sitemap 类型 |
 | `AuthorizationError` / `NotFoundError` | 页面授权/不存在错误（来自 base） |

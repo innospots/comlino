@@ -8,7 +8,7 @@
 - 租户、成员、邀请、owner
 - IAM 角色、资源授权、Scope
 - 工作空间、项目
-- 菜单、字典、设置、审计、文件
+- 菜单、字典、设置、审计
 - Pactor Web 运行时
 - Fastify HTTP 服务和运行时 API
 
@@ -602,7 +602,7 @@ components: [
 
 ## 9. 自定义租户初始化
 
-默认 owner initializer 会授予所有 Portal 资源，但排除 `operations.*`。
+默认 owner initializer 会授予所有 Portal 资源，但排除 `operations.*` 兼容运营资源。
 
 需要额外初始化时：
 

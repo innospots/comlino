@@ -22,7 +22,6 @@ export const PORTAL_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'>
   { code: 'profile.setting:read', labelKey: 'console.resource.profile.setting.read', scope: 'tenant' },
   { code: 'profile.setting:update', labelKey: 'console.resource.profile.setting.update', scope: 'tenant' },
   { code: 'tenant.tenant:list', labelKey: 'console.resource.tenant.list', scope: 'tenant' },
-  { code: 'tenant.tenant:create', labelKey: 'console.resource.tenant.create', scope: 'platform' },
   { code: 'tenant.tenant:read', labelKey: 'console.resource.tenant.read', scope: 'tenant' },
   { code: 'tenant.tenant:transfer', labelKey: 'console.resource.tenant.transfer', scope: 'tenant' },
   { code: 'tenant.profile:read', labelKey: 'console.resource.tenant.profile.read', scope: 'tenant' },

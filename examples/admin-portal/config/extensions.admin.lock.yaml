@@ -1,19 +1,19 @@
 schemaVersion: "1.0"
-revision: rev-217be9b3
+revision: rev-676167ae
 extensions:
   - id: example.profile.admin
     version: 0.1.0
-    digest: sha256:4a1d63865b4521e0c3330ef13d9394d1ec1ec91c0e58087ef1a0840c66eadc5d
+    digest: sha256:43b76b152594eec5e517ecf4852e8dd6e06d094acdaf5ea632f81f07b1eadce9
     source:
       type: tgz
-      uri: example-profile-admin-0.1.0.tgz
+      uri: packages/profile-admin/example-profile-admin-0.1.0.tgz
     targets:
       - admin
     dependencies:
       example.profile.core: 0.1.0
   - id: example.profile.core
     version: 0.1.0
-    digest: sha256:940d2460d975478486f2f5fdebf4f5f831a16fe1992ce9bbbd2272cff8c7daf3
+    digest: sha256:b54201d607566c88c1f87bcce765a1b11c2e85d7c69700305ef0d1dd70a2bb84
     source:
       type: tgz
       uri: packages/profile-core/example-profile-core-0.1.0.tgz

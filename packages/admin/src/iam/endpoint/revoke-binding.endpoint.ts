@@ -9,6 +9,7 @@ export function registerRevokeBindingEndpoint(api: ApiRegistry, iam: IamService)
     method: 'DELETE',
     path: '/api/iam/bindings/:id',
     access: { type: 'resource', resource: 'admin.iam.binding:revoke', scope: 'system' },
+    audit: { action: 'iam.bindings.revoke', resource: 'admin.iam.binding:revoke', targetId: 'params.id' },
     handler: async (request) => {
       await iam.revokeBinding((request.params as { id: string }).id, tenantOf(request.context))
       return { revoked: true }

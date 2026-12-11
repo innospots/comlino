@@ -424,9 +424,7 @@ export const applicationSchema = {
           "properties": {
             "type": {
               "enum": [
-                "environment",
-                "vault",
-                "kms"
+                "environment"
               ]
             },
             "reference": {

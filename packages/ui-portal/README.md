@@ -8,7 +8,6 @@ Portal 终端用户端 Pactor 页面资源包。
 
 | 页面 | 资源 | 数据源 |
 |---|---|---|
-| `comlino.portal.profile` | 缺省私有 | — |
 | `comlino.identity.account` | 缺省私有（登录即可） | `/api/auth/me`、`/api/auth/password`、`/api/auth/logout` |
 | `comlino.identity.sessions` | 缺省私有（登录即可） | `/api/auth/sessions` |
 | `comlino.identity.preferences` | `profile.setting:read` | `/api/profile/preferences` |

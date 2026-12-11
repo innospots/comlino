@@ -10,6 +10,7 @@ export function registerUpdateRoleEndpoint(api: ApiRegistry, iam: IamService): v
     method: 'PATCH',
     path: '/api/iam/roles/:id',
     access: { type: 'resource', resource: 'admin.iam.role:update', scope: 'system' },
+    audit: { action: 'iam.roles.update', resource: 'admin.iam.role:update', targetId: 'params.id' },
     schema: { body: ROLE_UPDATE_SCHEMA },
     handler: async (request) => {
       const { id } = request.params as { id: string }

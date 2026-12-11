@@ -318,7 +318,7 @@ describe('console portal application', () => {
         code: 'OK',
         success: true
       })
-      const operations = await audit.listOperations({ tenantId: aliceTenant })
+      const operations = await audit.listOperations({ tenantId: aliceTenant, action: 'TEST' })
       expect(operations.total).toBe(1)
     } finally {
       await app.stop()

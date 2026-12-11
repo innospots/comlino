@@ -18,7 +18,8 @@ It does not own domain rules, authorization grants or repository row predicates.
 ## Boundary
 
 ```text
-core/base <- service <- console/admin/portal/extensions
+core/base <- service <- console/admin/portal
+core/base <- extensions
 ```
 
 Service must not import Console or business domains. Console implements

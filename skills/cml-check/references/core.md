@@ -100,9 +100,8 @@ base YAML -> profile overlay -> ${ENV} interpolation -> env overrides
 - `ConfigService.dataDir` must reflect the loader's resolved data directory;
   `core.storage` uses it.
 - `application.timezone` feeds I18n/HTTP context; do not silently default to UTC when config exists.
-- Configured security currently supports `environment` key providers through the standard
-  security component; unsupported `vault`/`kms` providers must fail with a clear message
-  unless an explicit provider is passed.
+- Configured security supports only the `environment` key provider through the standard
+  security component; external Vault/KMS providers are out of scope.
 
 ## Database and persistence
 
@@ -117,7 +116,7 @@ One process owns one MikroORM instance. Request/task work gets a forked EntityMa
 - `expectedVersion` requires a version field; do not silently ignore it.
 - Soft-deleted rows are excluded unless `includeDeleted` is explicitly used.
 - Entities extend the narrowest base: `TenantEntity`, `WorkspaceEntity`, `ProjectEntity`,
-  `AuditedEntity`, `SoftDeletableEntity`, `VersionedEntity`.
+  `AuditableEntity`, `SoftDeletableEntity`, `VersionedEntity`.
 - `BaseEntity` has timestamps but no universal primary key. Each concrete entity declares
   its key and a 3-character `static idPrefix()`.
 - Primary/foreign-key columns use `FIELD_LENGTH.id = 32`; generated IDs are 16 chars.

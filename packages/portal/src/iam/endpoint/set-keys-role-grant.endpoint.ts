@@ -11,6 +11,7 @@ export function registerSetKeysRoleGrantEndpoint(api: ApiRegistry, iam: IamServi
     method: 'PUT',
     path: '/api/iam/roles/:id/grants/keys',
     access: { type: 'resource', resource: 'iam.role:grant', scope: 'tenant' },
+    audit: { action: 'iam.roles.grants.setKeys', resource: 'iam.role:grant', targetId: 'params.id' },
     schema: { body: GRANT_KEYS_SCHEMA },
     handler: async (request) => {
       const body = request.body as { resourceKeys: string[] }

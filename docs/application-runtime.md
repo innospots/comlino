@@ -53,7 +53,7 @@ Admin 与 Portal 是 **两个独立进程、两个独立 Application 实例**，
 | 不负责 | 归属 |
 |---|---|
 | HTTP 路由、鉴权、校验、Result 包装 | `@comlino/service` 的 `apiComponent` / `httpComponent` |
-| 业务领域规则、租户/IAM/审计/文件 | `@comlino/console` |
+| 业务领域规则、租户/IAM/审计 | `@comlino/console` |
 | Admin/Portal 运营流程 | `@comlino/admin` / `@comlino/portal` 预设 |
 | 数据库迁移执行 | 独立 migration job / `comlino db migrate` |
 | 扩展安装、校验、plan、apply | `@comlino/extensions` / `@comlino/cli` |

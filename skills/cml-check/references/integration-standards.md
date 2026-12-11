@@ -193,8 +193,8 @@ access:
 - Page `access` supports `public` and `resource`; missing access is private/authenticated.
 - Explicit page `authenticated` is not implemented.
 - Menus never authorize. `/api/pages/:id` re-authorizes independently of menu visibility.
-- `pageResources` can add a resource constraint to public/private pages; page access
-  resource takes precedence.
+- `pageResources` can add a resource constraint to public/private pages; page access and
+  pageResources are both required. The mapping may only tighten access.
 
 ### Business status codes
 
@@ -319,7 +319,7 @@ Rules:
 - [ ] Extension targets and module targets agree.
 - [ ] `pnpm build` packs, installs, plans/applies and builds the app.
 - [ ] Lock files and digests are generated, not hand-edited.
-- [ ] Per-realm release uses `scripts/service.sh` and `service.mjs`.
+- [ ] Release/deployment wrappers are documented and tested where provided.
 
 ### Verification
 

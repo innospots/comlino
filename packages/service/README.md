@@ -498,7 +498,7 @@ interface AuthProvider {
 }
 ```
 
-Console Identity 默认支持（实现：`packages/console/src/identity/service.ts`）：
+Console Identity 默认支持（实现：`packages/console/src/identity/service/identity.service.ts`）：
 
 - `Authorization: Bearer <session-token>`
 - Cookie `comlino_session=<token>`
@@ -534,7 +534,7 @@ crm.customer:download
 ```
 
 路由的 `access.resource` 必须与 `ResourceDefinition.code` 完全匹配；当前不支持通配符或前缀匹配。
-授权端口由 `packages/console/src/iam/service.ts` 的 `IamService` 实现。
+授权端口由 `packages/console/src/iam/service/iam.service.ts` 的 `IamService` 实现。
 资源集合由启动时冻结的 ContributionSnapshot 提供；路由声明的资源不在集合中时，IAM 授权拒绝。当前不维护 `cm_resource` 目录表。
 
 ### 匹配过程
@@ -848,6 +848,6 @@ const document = buildOpenApi(api.list(), {
 pnpm vitest run packages/service/test
 ```
 
-当前 33 个测试，覆盖未认证不执行 handler、资源授权、Scope 注入、query scope 只读限制、默认拒绝、400 body/header/timezone 校验、
+当前约 58 个测试，覆盖未认证不执行 handler、资源授权、Scope 注入、query scope 只读限制、默认拒绝、400 body/header/timezone 校验、
 路由声明/freeze/资源码/路径编码、OpenAPI result/native/stream/SSE/204、404、健康检查、审计与 captureFields、
 未知异常不泄漏、native/SSE、CSRF、CORS wildcard、CSP、静态资源/SPA 和路径穿越。

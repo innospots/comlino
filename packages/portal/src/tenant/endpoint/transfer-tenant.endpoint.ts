@@ -10,6 +10,7 @@ export function registerTransferTenantEndpoint(api: ApiRegistry, tenants: Tenant
     method: 'POST',
     path: '/api/tenants/:id/owner',
     access: { type: 'resource', resource: 'tenant.tenant:transfer', scope: 'tenant' },
+    audit: { action: 'tenant.tenants.transfer', resource: 'tenant.tenant:transfer', targetId: 'params.id' },
     schema: { body: TENANT_TRANSFER_SCHEMA },
     handler: async (request) => {
       const body = request.body as { userId: string }

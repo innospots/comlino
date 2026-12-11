@@ -30,6 +30,7 @@ Core 不包含业务领域；Console/Admin/Portal 通过 Cordis 服务和贡献�
 | `@comlino/core/storage` | 本地对象存储、原子写、Range、路径穿越防护 |
 | `@comlino/core/scheduler` | 定时/单次任务、single-flight、取消、Lease |
 | `@comlino/core/events` | 进程内事件 Facade、Outbox 端口 |
+| `@comlino/core/installed` | 构建期模块/客户端指纹校验 |
 | `@comlino/core`（根） | 全部公共导出，包括 `Executor` |
 
 ## 源码模块与导出清单

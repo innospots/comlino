@@ -60,4 +60,4 @@ flowchart LR
 本地两个进程共享同一绝对 SQLite 文件路径，生产两个进程使用各自受限账号连接同一 MySQL 或 PostgreSQL。连接池在单进程/同数据库身份内复用。没有独立 Web Server、Next.js 运行端、必需 Nginx。可选 TLS 终止、负载均衡不改变应用形态。
 
 ## 参考与事实边界
-Nexus 参考其基础层、领域和最小依赖设计；不照搬 Java 源码。Pactor README 已确认 Next starter 的 server/yaml 及 bootstrap/pages 协议，详细 Module Pack 版本契约需在 G0 获取源码锁定。MikroORM 当前文档支持映射继承、请求级 identity map 与迁移；不同数据库的 DDL 并不完全可移植。见 [参考资料](20-references.md)。
+Nexus 参考其基础层、领域和最小依赖设计；不照搬 Java 源码。Pactor README 已确认 Next starter 的 server/yaml 及 sitemap/pages 协议，详细 Module Pack 版本契约需在 G0 获取源码锁定。MikroORM 当前文档支持映射继承、请求级 identity map 与迁移；不同数据库的 DDL 并不完全可移植。见 [参考资料](20-references.md)。

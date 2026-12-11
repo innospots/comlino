@@ -99,7 +99,7 @@ export interface ApplicationConfig {
     requireAccessDeclaration: true
     csrf: boolean
     cookie: { secure: boolean; httpOnly: true; sameSite: 'lax' | 'strict' | 'none' }
-    keyProvider: { type: 'environment' | 'vault' | 'kms'; reference: string }
+    keyProvider: { type: 'environment'; reference: string }
     authKeyRef: string
     masking: true
   }

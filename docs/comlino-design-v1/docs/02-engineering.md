@@ -4,9 +4,7 @@
 comlino/
   packages/{base,core,service,console,admin,portal,web,extensions,cli}/
   packages/{ui-shared,ui-admin,ui-portal}/
-  extensions/                 # 已安装扩展制品
   examples/                   # 可运行验收应用
-  templates/                  # CLI 生成模板
   schemas/                    # 机器可验证配置
   tests/                      # 契约、生命周期、安全、数据库、e2e
   docs/ skills/ scripts/
@@ -16,12 +14,12 @@ comlino/
 |Package|职责和公开子路径|
 |---|---|
 |base|status, exception, response, query, identity, scope, i18n, logging, events；纯 TS，浏览器可用|
-|core|runtime, config, database, entity, repository, scope, logging, i18n, security, storage, cache, scheduler, events|
-|service|api, http, stream, websocket, transfer, context, security, validation, exception, observability, openapi|
-|console|identity, iam, resource, navigation, dictionary, settings, tenant, membership, workspace, project, audit；领域实现及公共接口|
+|core|runtime, config, database, entity, repository, scope, logging, i18n, security, storage, cache, scheduler, events, id, installed|
+|service|api, http, context, security, validation, exception, observability, openapi, stream, transfer|
+|console|identity, iam, navigation, dictionary, settings, tenant, membership, workspace, project, audit；领域实现及公共接口|
 |admin|运营策略、Portal 数据运营服务、扩展操作入口；不依赖 portal|
 |portal|注册、租户创建、成员邀请、上下文选择；不依赖 admin|
-|web|host, vite, pactor, resources, modules；通过服务契约取菜单权限|
+|web|host, vite, pactor；通过服务契约取菜单权限|
 |extensions|source, validate, store, resolve, plan, activate, lifecycle, migration coordination|
 |ui-*|Pactor 模块资源与可选客户端代码，不依赖服务端实现|
 |cli|create, generate, dev, check, build, pack, db, extension, start, doctor|

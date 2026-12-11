@@ -1,5 +1,5 @@
-import type { ProjectModel } from '../domain/model/project.model.js'
-import type { ProjectVo } from '../domain/vo/project.vo.js'
+import type { ProjectModel } from '../model/project.model.js'
+import type { ProjectVo } from '../vo/project.vo.js'
 
 /** Domain model -> transport view. Pure; no I/O. */
 export function toProjectVo(model: ProjectModel): ProjectVo {

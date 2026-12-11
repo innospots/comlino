@@ -1,6 +1,7 @@
 # 多租户 Portal 示例
 
-使用 `profile: 'saas'`：启用多租户、workspace、project 和 TenantProfile。
+使用 `profile: 'saas'`：启用多租户、workspace、project 和 TenantProfile。该示例是 API/服务端
+验证工程，不包含 Vite/Pactor 客户端构建。
 
 ## 结构
 
@@ -28,7 +29,6 @@ examples/multi-tenant-portal/
 | `server.port` | 8093 | 8093 |
 | `database.driver` | sqlite | mysql |
 | `security.authKeyRef` | `PORTAL_AUTH_KEY` | 同 |
-| `web.modules` | `@comlino/ui-shared`、`@comlino/ui-portal` | 同 |
 
 ```env
 COMLINO_MASTER_KEY=...
@@ -45,7 +45,7 @@ pnpm test
 pnpm typecheck
 ```
 
-模块页面：`example.multi-tenant.demo:overview`，菜单在 app sitemap 中引用。
+示例包保留 Pactor 页面资源；该 app 不启动客户端构建，页面/模块不在本示例验证。
 
 ## 启动初始化
 

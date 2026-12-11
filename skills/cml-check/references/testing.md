@@ -67,7 +67,7 @@ path needs a negative test.
 ### Admin / Portal / CLI
 
 - Admin/Portal realm and key isolation; no Portal HTTP access;
-- Admin operations require `operations.*` and system scope; audit is written;
+- Admin operations require `admin.*` and system scope; audit is written;
 - profiles produce matching components/entities/resources/routes;
 - personal/single provisioning idempotency and profile preservation;
 - CLI create/generate/validation/extension lifecycle;
@@ -111,7 +111,7 @@ If the URLs are absent, explicitly report `database-dialects` as skipped/unverif
 
 ## Browser acceptance for realm and permission changes
 
-Use the browser skill selected for the task. Start Admin and Portal against isolated
+Use `ego-browser` for browser verification, per root `AGENTS.md`. Start Admin and Portal against isolated
 test data. With browser sessions, check login, visible navigation, page loading and
 at least one real data action per changed feature. Test both a permitted actor and a
 limited actor against the backing API rather than inferring authorization from a

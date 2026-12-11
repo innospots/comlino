@@ -32,7 +32,7 @@ type Result<T> = { success: true; code: 'OK'; data: T; requestId: string }
       details?: Array<{ field: string; code: string; message: string }> };
 interface PageResult<T> { items: T[]; total: number; page: number; pageSize: number }
 ```
-标准 JSON API 统一包装，HTTP 语义不强制 200；204 无 body。Pactor bootstrap/pages、文件、WS/SSE、第三方协议不强制包装，各自错误适配。分页 page 从 1 开始，默认20、最大200（建议配置），固定稳定排序 + id tie-breaker；Filter/Sort 白名单及参数化，禁止动态 SQL 字符串。Cursor 绑定 scope 和过滤条件，签名防篡改。
+标准 JSON API 统一包装，HTTP 语义不强制 200；204 无 body。Pactor sitemap/pages/fragments、WS/SSE、第三方协议不强制包装，各自错误适配。分页 page 从 1 开始，默认20、最大200（建议配置），固定稳定排序 + id tie-breaker；Filter/Sort 白名单及参数化，禁止动态 SQL 字符串。Cursor 绑定 scope 和过滤条件，签名防篡改。
 
 ## 国际化
 Base `I18nMessage {key,args?}`, `I18nText = Record<string,string>`, `LocaleContext {locale,timezone}`。Core 采用成熟库（i18next 等，G0 选定），插件贡献 `resources/i18n/zh-CN.json`、`en-US.json`，键 `extension.domain.key`，默认语言必须完整。优先：明确受支持语言选择 > 用户偏好 > 租户默认 > Accept-Language > app default > 框架默认。时区独立校验 IANA zone，默认 UTC；数据库 UTC，显示 Intl。系统文案存 key，用户生成内容保持原文，确需多语字段用 I18nText。异常、校验、菜单/资源/字典标签、Pactor `${t('key')}` 共用消息命名；技术日志保持稳定非本地化。语言包冲突拒绝或显式限定覆盖，热更新原子替换。Locale/时区从请求或执行上下文取，不改全局默认。

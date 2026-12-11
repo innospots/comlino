@@ -10,6 +10,7 @@ export function registerCreateRoleEndpoint(api: ApiRegistry, iam: IamService): v
     method: 'POST',
     path: '/api/iam/roles',
     access: { type: 'resource', resource: 'iam.role:create', scope: 'tenant' },
+    audit: { action: 'iam.roles.create', resource: 'iam.role:create' },
     successStatus: 201,
     schema: { body: ROLE_CREATE_SCHEMA },
     handler: (request) =>

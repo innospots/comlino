@@ -48,8 +48,7 @@
 2. **Pactor Module Pack descriptor**：已实现 Manifest V1 读取（`packages/web/src/pactor/module-pack.ts`）——
    读 `dist-module/manifest.json`，页面命名空间化为 `<manifest.id>:<pageId>`，路由加 `basePath` 前缀，
    assets 挂 `/modules/<id>/<version>/`；无 `dist-module/` 的包回退扫描 `yaml/`、`module/yaml/`。
-   已用真实产物（`pactor-apps/general-app`）验证解析，fixtures 在
-   `packages/web/test/module-pack.test.ts`。
+   已用真实 Pactor Module 产物验证解析，fixtures 在 `packages/web/test/module-pack.test.ts`。
 3. **Vite dev middleware**：`HttpServerOptions.middleware` 已支持同端口挂载（惰性加载
    `@fastify/middie@^9`），`HttpServer.httpServer` 暴露共享 listener 供 HMR upgrade；
    `/api`、`/health`、`/docs`、`/assets`、`/ws` 永不经过中间件。客户端构建通过
@@ -65,10 +64,18 @@
    并写 `comlino-modules.json` 指纹。
 7. **签名信任根**：`ArtifactStore` 支持 Ed25519 签名并拒绝未知 key；部署必须提供外部
    信任根。CLI 开发安装可显式允许 unsigned。
-9. **CLI release 边界**：`comlino release` 生成 per-realm tgz + SHA-256；不内置 SBOM、
+8. **CLI release 边界**：`comlino release` 生成 per-realm tgz + SHA-256；不内置 SBOM、
    签名或运行时 `node_modules`。生产部署包由制品流水线补入这些内容。
-10. **Framework baseline migration**：`db migrate` 首次创建 schema 并记录 baseline；
+9. **Framework baseline migration**：`db migrate` 首次创建 schema 并记录 baseline；
     已存在的框架升级仍需独立版本化迁移，不能把 baseline 当作全部升级历史。
+
+## 已知未实现 / 债务
+
+- 扩展 Manifest 的 `configuration.schema` / `defaults` 目前只做校验，运行时尚未合并到配置。
+- Admin 没有扩展部署状态/激活详情页面；CLI 仍负责安装、plan、apply 与诊断。
+- 部分存量 Admin/Portal endpoint 尚未补 `summary`/`tags`，query-only 路由的 schema 覆盖也不完整。
+- HTTP 路由审计在响应阶段写入；IAM/角色/租户业务审计还没有全部做到与业务事务同事务。
+- `multi-tenant-portal` 是 API/服务端验收工程，不包含 Vite/Pactor 客户端构建。
 
 ## 值得注意的实现选择
 

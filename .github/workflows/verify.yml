@@ -22,7 +22,10 @@ jobs:
       - run: pnpm build
       - run: pnpm schema:test
       - run: pnpm lint:arch
-      - run: pnpm --filter @comlino/example-admin-app build
+      - run: pnpm --dir examples/admin build
+      - run: pnpm --dir examples/workspace-portal build
+      - run: pnpm --dir examples/project-portal build
+      - run: git diff --exit-code
 
   admin-portal:
     runs-on: ubuntu-latest
@@ -35,9 +38,13 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
       - run: cd examples/admin-portal && pnpm install --frozen-lockfile
       - run: cd examples/admin-portal && pnpm typecheck
       - run: cd examples/admin-portal && pnpm test
+      - run: cd examples/admin-portal && pnpm build
+      - run: git diff --exit-code -- examples/admin-portal/config
 
   databases:
     runs-on: ubuntu-latest

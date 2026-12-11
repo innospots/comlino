@@ -56,7 +56,7 @@ schemas/database/
 
 停服并备份后，对旧版 Console 库执行对应方言的 `upgrade/console_simplify.sql` 一次，再启动新版应用。脚本将字典项连同 ID、标签、顺序和状态复制进 `cm_dictionary.items`，并撤销引用旧数据策略的 ALLOW 授权，避免去掉限制后扩大权限。需要继续授权时，应按当前可用的租户、工作空间或项目范围重新配置。
 
-脚本保留旧表供核对和归档。新建数据库只执行下方的 DDL。
+`upgrade/console_simplify.sql` 是历史迁移：其中 `data_policy_id` 只用于清理旧授权，当前 schema 不再有数据策略表或字段。脚本保留旧表供核对和归档；新建数据库只执行下方的 DDL。
 
 已有库新增工作空间成员功能时，执行对应方言的 `upgrade/workspace_members.sql` 一次。
 

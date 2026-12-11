@@ -24,7 +24,8 @@ For frontend module structure, build, packing and Vite discovery, read
 
 Current page access supports only `public` and `resource`. Explicit page
 `authenticated` is not implemented. `pageResources` can add a resource constraint to
-public/omitted pages; page-level resource takes precedence. Menus never authorize.
+public/omitted pages; page access and pageResources are both required and the mapping
+can only add a constraint, never relax it. Menus never authorize.
 
 ## Rules
 
@@ -84,7 +85,7 @@ pnpm build
 ## Checklist
 
 - [ ] Access matrix behavior is tested (public/default-private/resource).
-- [ ] `pageResources` precedence is tested.
+- [ ] `pageResources` union/tightening semantics are tested.
 - [ ] YAML/path/symlink/fragment validation holds.
 - [ ] Menus cannot bypass page checks.
 - [ ] Runtime route access and response shape are correct.

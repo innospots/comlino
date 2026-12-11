@@ -98,11 +98,3 @@ function capabilityResource(code: string, capabilities: ReturnType<typeof resolv
   if (code.startsWith('tenant.profile:') && !capabilities.tenantProfile) return false
   return true
 }
-
-/** Seed navigation and dictionaries; safe to run repeatedly. */
-export async function seedConsole(ctx: Context): Promise<void> {
-  const navigation = ctx.get('navigation') as { sync(): Promise<unknown> } | undefined
-  if (navigation) await navigation.sync()
-  const dictionaries = ctx.get('dictionaries') as { sync(): Promise<unknown> } | undefined
-  if (dictionaries) await dictionaries.sync()
-}

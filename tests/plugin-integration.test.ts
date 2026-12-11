@@ -66,8 +66,7 @@ async function setup() {
     store,
     desiredPath: join(root, 'config', 'extensions.yaml'),
     lockPath: join(root, 'config', 'extensions.lock.yaml'),
-    framework: { comlino: '1.0.0', cordis: '4.0.0', database: 'sqlite', target: 'portal' },
-    allowUnsigned: true
+    framework: { comlino: '1.0.0', cordis: '4.0.0', database: 'sqlite', target: 'portal' }
   })
   const installed = await installer.installDirectory(ext)
   await installer.enable({ id: installed.artifact.id, version: installed.artifact.version, targets: { portal: true } })
