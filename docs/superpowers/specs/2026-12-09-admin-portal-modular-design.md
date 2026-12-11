@@ -1,5 +1,8 @@
 # Admin + Portal 包化模块设计
 
+> 历史设计记录：本文中的路径、端点和示例可能已被当前实现取代。
+> 当前行为以源码、测试、根 README、AGENTS 与 skills 为准。
+
 - 日期：2026-12-09
 - 状态：已实施
 - 范围：`examples/admin-portal`（由 `examples/personal-portal` 重命名）

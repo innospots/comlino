@@ -1,5 +1,8 @@
 # Comlino × Pactor 模块化前端集成设计（S1 参考实现）
 
+> 历史设计记录：本文中的路径、端点和示例可能已被当前实现取代。
+> 当前行为以源码、测试、根 README、AGENTS 与 skills 为准。
+
 日期：2026-12-08
 范围：`examples/personal-portal` 一条完整链路（结构 + 单进程 + 模块打包 + 跨工程引用）
 状态：**已被 `2026-12-09-admin-portal-modular-design.md` 取代**
