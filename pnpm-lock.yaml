@@ -504,9 +504,6 @@ importers:
       '@comlino/core':
         specifier: workspace:*
         version: link:../core
-      '@comlino/portal':
-        specifier: workspace:*
-        version: link:../portal
       '@comlino/service':
         specifier: workspace:*
         version: link:../service

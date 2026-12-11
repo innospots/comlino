@@ -12,20 +12,5 @@ pages:
     path: /500
     title: 系统错误
 
-menus:
-  # Hidden: reachable by navigation, never listed in the sidebar.
-  - id: error-404
-    type: page
-    pageId: comlino.error.404
-    title: 页面不存在
-    hidden: true
-  - id: error-forbidden
-    type: page
-    pageId: comlino.error.forbidden
-    title: 无权访问
-    hidden: true
-  - id: error-internal
-    type: page
-    pageId: comlino.error.internal
-    title: 系统错误
-    hidden: true
+# Hidden menu entries are declared by the application sitemap, not here.
+# Module/package menu declarations are ignored by the loader.

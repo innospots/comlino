@@ -1,6 +1,6 @@
 ---
 name: cml-page
-description: 'Use for Pactor pages and UI: YAML pages, sitemap, navigation, fragments, modules, page access, bootstrap/static host and page dataSources.'
+description: 'Use for Pactor pages and UI: YAML pages, sitemap, navigation, fragments, modules, page access, static host and page dataSources.'
 ---
 
 # Comlino Page
@@ -34,8 +34,9 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
 - Runtime routes are `/api/sitemap`, `/api/pages/:id`, `/api/fragments/:id` — the
   `SitemapApp` defaults. All are public routes with internal authorization; there is no
   separate `bootstrap` or `modules` endpoint.
-- Application and module sitemaps can contribute menus. The loader merges them;
-  the application entry wins when both reference the same page.
+- Navigation is defined only by the application sitemap. Module and page-package
+  sitemaps declare page routes; their `menus` are ignored. A module page is
+  navigable only when the application sitemap references its global `pageId`.
 - The aggregated sitemap is filtered by effective resources and page access, but
   `/api/pages/:id` must re-authorize: menu visibility is not authorization.
   401 = not signed in, 403 = signed in without the grant, 404 = unknown page.
@@ -44,9 +45,9 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
 - Page dataSource APIs independently enforce auth/resource/tenant rules.
 - App shell YAML owns home/login/layouts and menus; business pages live in package Pactor
   Modules (`packages/<domain>-portal|admin`), not in `apps`.
-- The Pactor host builds navigable routes from the effective menu tree. Supply a valid
-  `pageId` in a module or application menu for pages intended to be navigable; test
-  direct navigation as well as the page API.
+- The Pactor host builds navigable routes from the application menu tree. Supply a
+  valid global `pageId` in the application sitemap for pages intended to be navigable;
+  test direct navigation as well as the page API.
 - Client and page code are grouped by feature: `src/client/<feature>/` and
   `src/pages/<feature>/`. `src/client/index.tsx` only aggregates feature exports.
 - Custom React client components must explicitly `import React from 'react'` because the
@@ -60,12 +61,11 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
   at a consistent vertical position.
 - Table action columns use text links (`variant: link`), stay at the right with
   `fitContent: true`, and center their header and inline action content.
-- Admin shells may use an icon-only rail plus a permanent secondary menu
-  column: primary items show icon-only with hover labels; clicking one goes to
-  that module's first page and keeps its menu tree in the page. Do not render
-  the secondary tree as a popover/overlay. Session menus expose
-  `key/label/children`; normalize them to route-aware nodes in an app-owned
-  component.
+- Rail navigation is an application-specific choice, not a framework-wide admin
+  requirement. When an app implements it, primary items are icon-only with hover
+  labels and the secondary tree is rendered in the page rather than as a global
+  popover. Session menus expose `key/label/children`; normalize them in that app's
+  own component. Do not turn this into a shared layout dependency.
 - Resource catalogs use `resource-catalog.yaml` at the package/extension root (or
   `resources/` / `META-INF/innos-resources/`); metadata uses `catalogId`, not `pluginId`.
   Domains group functional areas, modules name objects, resource entries provide

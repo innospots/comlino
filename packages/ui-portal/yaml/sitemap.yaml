@@ -16,25 +16,5 @@ pages:
     title: 个人偏好
     resource: profile.setting:read
 
-menus:
-  - id: account
-    type: group
-    title: 账号
-    icon: user-round
-    order: 99
-    children:
-      - id: account-profile
-        type: page
-        pageId: comlino.identity.account
-        title: 个人资料
-        icon: user-round
-      - id: account-sessions
-        type: page
-        pageId: comlino.identity.sessions
-        title: 登录会话
-        icon: history
-      - id: account-preferences
-        type: page
-        pageId: comlino.identity.preferences
-        title: 个人偏好
-        icon: settings
+# Navigation is owned by each application sitemap. This package ships pages only;
+# menu declarations inside module/package sitemaps are ignored by the loader.

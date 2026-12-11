@@ -1,10 +1,10 @@
-import { PortalOperationLogEntity, PortalUserEntity } from '@comlino/portal/persistence'
+import { PortalOperationLogEntity, PortalUserEntity } from '@comlino/console'
 /**
  * Admin operations service.
  *
  * Reads/controls Portal business data through shared Console services or shared
- * Portal tables. It never calls the Portal HTTP API. Every operation requires an
- * explicit operations resource at system scope.
+ * Portal entities owned by Console. It never calls the Portal HTTP API. Every
+ * operation requires an explicit operations resource at system scope.
  */
 import {
   normalizePageQuery,

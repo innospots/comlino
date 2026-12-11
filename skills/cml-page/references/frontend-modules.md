@@ -57,10 +57,9 @@ the server loads page YAML independently. YAML-only modules without `./client` a
 skipped by client discovery but their pages can still load server-side. A declared
 client export with no built file is a build error, not a YAML-only module.
 
-Module and application sitemaps can contribute menus. The application entry wins
-for a shared page; use it to rename, relocate or hide a module entry. Refer to the
-actual loaded page ID; packed page IDs are namespaced and routes use the module base
-path. Page access and each API remain
+Menus are defined only in the application sitemap. A module sitemap declares page
+routes; its `menus` are ignored. Reference the actual loaded page ID from the app
+menu; packed page IDs are namespaced and routes use the module base path. Page access and each API remain
 independently authorized; a filtered menu is not a security boundary. Changes to
 client extension code or module selection require a host rebuild; inspect digest and
 module mismatch diagnostics instead of assuming a running bundle updated itself.

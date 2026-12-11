@@ -143,6 +143,9 @@ import { defaultAdminLayout, defaultAdminLayoutYaml, DEFAULT_ADMIN_LAYOUT_NAME }
 它只描述外壳（`Layout` + `SitemapMenu` + `PageOutlet`），菜单数据来自
 `${data.session.menus}` —— 由 `SitemapApp` 依据 `/api/sitemap` 的 `menus` 生成。
 
+这是可复制的起始布局，不是框架强制的 admin 布局。应用可以按自身导航设计替换；
+Rail / 二级导航属于应用局部实现。
+
 **不依赖 `@pactor-app/shell`**：其 client 入口硬依赖 `next/navigation`、`next/link`，
 且会引入 `next >= 15` peer。
 
@@ -152,7 +155,8 @@ import { defaultAdminLayout, defaultAdminLayoutYaml, DEFAULT_ADMIN_LAYOUT_NAME }
 
 - 不做运行期动态 `import`，不生成远程 URL（安全约束）。
 - 不含业务组件、不含 Pactor runtime、不含任何 Next 代码。
-- 不负责 `vite build` 本身，也不负责写入构建指纹（由应用/CLI 完成）。
+- 不负责执行 `vite build` 本身；`comlinoModules()` 在真实构建的 `closeBundle` 阶段写入
+  `comlino-modules.json` 模块指纹。
 - 不做模块版本兼容检查（由 `extension.yaml` 的 `compatibility` 约束）。
 
 ---

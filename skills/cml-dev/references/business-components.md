@@ -101,7 +101,7 @@ At startup `loadDeployment` returns `sources`, `components` and `moduleDigests`;
 compose them with the realm preset, pass the digest information to the web preset,
 and configure database/security. See `apps/{admin,portal}/src/server/app.ts` in the
 example. The frontend Vite target must discover the same enabled modules, and the
-app's or module's sitemap must supply the intended menu. A consumer can also call a
+app sitemap must supply the intended menu; module sitemap menus are ignored. A consumer can also call a
 service directly via Cordis when it is in the same trusted process; external clients
 use the authorized API, not Cordis context access.
 

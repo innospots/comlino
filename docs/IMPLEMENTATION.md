@@ -11,7 +11,7 @@
 | `packages/base/test` | 状态码注册表、异常安全载荷、Result/PageResult、分页/排序白名单、Scope 包含、Predicate 校验/求值/复杂度限制、i18n locale 解析、树环检测 |
 | `packages/core/test` | 配置合并/环境变量/Schema/prod 保护、日志脱敏/ALS、i18n 回退/冲突、AES-GCM envelope/篡改/AAD/轮换、Argon2id、Token 签名、脱敏、Secret purpose/scope、缓存 TTL/版本、本地存储穿越/Range、调度 single-flight/取消、Executor 并发/重试/取消、贡献冲突/target/freeze、应用顺序/释放/失败 readiness、SQLite 实体继承、Scoped Repository、跨租户 404、乐观锁、软删除、回滚、迁移 checksum/不可变 |
 | `packages/service/test` | requestId/Scope selector（query 仅 GET/HEAD、malformed selector）、路由声明/freeze/重复/资源码/路径编码/重复参数、401 不执行 handler、默认拒绝、资源授权/brand、400 body/header/timezone 校验、CSRF、CORS wildcard、CSP、OpenAPI result/native/stream/SSE/204、健康检查/404、审计成功/失败与 captureFields、stream filename、未知异常不泄漏、native/SSE、CSV/SSE 安全、静态资源/SPA/路径穿越 |
-| `packages/console/test` | 注册/登录/Session、租户创建 + owner 角色、owner 转移 IAM 绑定、personal/single provision、TenantProfile、跨租户与跨 application 隔离、用户列表/停用、IAM 角色/Grant/Binding tenant 过滤与 system role 保护、导航过滤/父子解析/移除停用、设置优先级/security floor/realm 隔离/非法 scope、字典同步/租户覆盖去重、组织树、空间/项目唯一性、审计幂等、文件上传/下载/删除/大小上限 |
+| `packages/console/test` | 注册/登录/Session、租户创建 + owner 角色、owner 转移 IAM 绑定、personal/single provision、TenantProfile、跨租户与跨 application 隔离、用户列表/停用、IAM 角色/Grant/Binding tenant 过滤与 system role 保护、导航过滤/父子解析/移除停用、设置优先级/security floor/realm 隔离/非法 scope、字典同步/租户覆盖去重、空间/项目唯一性、审计幂等 |
 | `packages/portal/test` | 默认完整兼容装配、personal/single/saas/custom profile 的组件/实体过滤、custom 显式最小默认值、personal/single 注册 provision、profile 登录不覆盖 |
 | `packages/extensions/test` | Manifest Schema/语义/路径安全/版本不一致/缺失文件、不可变制品库/幂等/篡改/未签名策略、TGZ 打包/解包/integrity、依赖顺序/可选/环/缺失、plan diff/无副作用、激活状态机/持久化/target 隔离/失败/cascade、desired+lock roundtrip |
 | `packages/web/test` | 页面/sitemap/fragment/menus 加载、重复/非法 DSL、非法资源/sitemap path/menu、缺失/symlink root、非法 fragment、Module 注册、Manifest V1 解析（路径穿越/绝对路径/symlink/basePath/id 不匹配）、sitemap 聚合过滤（401/403/404）、模块静态资源映射 |
@@ -52,19 +52,21 @@
    `packages/web/test/module-pack.test.ts`。
 3. **Vite dev middleware**：`HttpServerOptions.middleware` 已支持同端口挂载（惰性加载
    `@fastify/middie@^9`），`HttpServer.httpServer` 暴露共享 listener 供 HMR upgrade；
-   `/api`、`/health`、`/docs`、`/assets`、`/ws` 永不经过中间件。客户端构建（`virtual:comlino-modules`
-   与 `vite build` 产物契约）仍待实现，见 `docs/superpowers/specs/2026-12-08-comlino-pactor-module-integration-design.md`。
-4. **在线代码安装**：激活采用 restart 模式（设计 A07）。`apply` 更新 lock 并执行迁移；
-   部署控制器随后重启应用，不通过 HTTP 安装任意代码。
+   `/api`、`/health`、`/docs`、`/assets`、`/ws` 永不经过中间件。客户端构建通过
+   `@comlino/ui-modules/vite` 的 `virtual:comlino-modules` 生成静态 import，并在构建时写
+   `comlino-modules.json` 指纹；启动时 `assertClientBundleFresh()` 校验模块集合。
+4. **在线代码安装**：激活采用 restart 模式（设计 A07）。`apply` 只写 lock，不执行迁移；
+   迁移由独立 migration job 执行，部署控制器随后重启应用，不通过 HTTP 安装任意代码。
 5. **可选 provider**：S3、Redis、OIDC/MFA、通知、OTel 和外部连接器不内置。
    `extensions/` 说明契约；只有出现真实消费者时才增加独立扩展。
 6. **Pactor 客户端构建**：服务端 Host 已输出 Pactor 原生 `SitemapResource`（`/api/sitemap`）与
-   `PageResource` 信封（`/api/pages/:id`）；生产客户端构建（生成 Module imports、`vite build`、
-   `module-manifest.json` 指纹）尚未实现。
+   `PageResource` 信封（`/api/pages/:id`）；客户端构建已生成模块静态 import、执行 `vite build`，
+   并写 `comlino-modules.json` 指纹。
 7. **签名信任根**：`ArtifactStore` 支持 Ed25519 签名并拒绝未知 key；部署必须提供外部
    信任根。CLI 开发安装可显式允许 unsigned。
-8. **MFA/SSO/限流/Idempotency-Key**：认证已支持密码、Session 和 API Key；其他 provider
-   应实现 Auth Port，不得修改 HTTP hook 绕过安全顺序。
+8. **MFA/SSO/限流/Idempotency-Key/API Key**：认证当前支持密码、Session 和 Cookie；
+   API Key、MFA、SSO、限流和 Idempotency-Key 尚未接入 Auth Port。新增 provider 不得修改
+   HTTP hook 绕过安全顺序。
 
 ## 值得注意的实现选择
 

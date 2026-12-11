@@ -118,12 +118,14 @@ pages:
     title: 系统错误
 ```
 
-错误页菜单是 `hidden: true`，可导航但不进入侧栏。`console.home` 不写进 sitemap，
-避免与应用自己的 `/` 首页冲突；应用菜单通过 `pageId: console.home` 引用它。
+错误页要可导航时，应用需在自己的 `sitemap.yaml` 中为
+`comlino.error.404/forbidden/internal` 添加 `hidden: true` 菜单项。`console.home`
+不写进 sitemap，避免与应用自己的 `/` 首页冲突；应用菜单通过
+`pageId: console.home` 引用它。
 
 通过 `webComponent` 注册 UI 包时，`registerModule()` 会加载包内
-`sitemap.yaml` / `yaml/sitemap.yaml` / `module/yaml/sitemap.yaml`，并与应用
-resourceRoot 的 sitemap 合并。重复 id 或 path 会报错。
+`sitemap.yaml` / `yaml/sitemap.yaml` / `module/yaml/sitemap.yaml` 的页面路由；
+包内 `menus` 会被忽略。菜单只在应用 sitemap 定义，重复 id 或 path 会报错。
 
 ## 6. 打包
 

@@ -123,3 +123,9 @@ menus:
     title: 管理员登录
     layout: login
     hidden: true
+
+  # Error pages are supplied by @comlino/ui-shared. Navigation is app-owned, so
+  # the hidden route entries must live here.
+  - { id: error-404, type: page, pageId: comlino.error.404, title: 页面不存在, hidden: true }
+  - { id: error-forbidden, type: page, pageId: comlino.error.forbidden, title: 无权访问, hidden: true }
+  - { id: error-internal, type: page, pageId: comlino.error.internal, title: 系统错误, hidden: true }

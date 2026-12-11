@@ -139,7 +139,7 @@ packages/<domain>-portal|admin/
   pactor.module.json          # Pactor 模块身份与构建入口
   src/server/                 # 本 realm 的 endpoint/贡献/组件
   src/pages/<feature>/*.page.yaml
-  src/pages/sitemap.yaml      # 模块页面与菜单声明
+  src/pages/sitemap.yaml      # 模块页面路由声明；菜单只在应用 sitemap
   src/client/<feature>/       # components/models/styles/messages
   src/client/index.tsx        # 只聚合 feature 导出
   public/                     # 可选模块静态资源
@@ -168,8 +168,8 @@ packages/<domain>-portal|admin/
   `authenticated` 未实现。菜单可见性永远不是授权。
 - `dataSources` 的 URL 必须对应真实端点；页面授权和后端 API 授权相互独立，必须分别
   验证。不能因为菜单隐藏或页面可打开就推断 API 有权限。
-- 模块 `sitemap.yaml` 与应用 `sitemap.yaml` 都可贡献菜单；同一页面应用条目优先，可用
-  它重命名、移动或隐藏模块入口。
+- 菜单只在应用 `sitemap.yaml` 定义；模块或页面包的 `sitemap.yaml` 只声明页面路由，
+  其中 `menus` 会被忽略。模块页面要可导航，必须由应用 sitemap 用全局 `pageId` 引用。
 - YAML 只留在服务端；不得复制到 `public/`、`dist/web/` 或任何静态目录。
 - 编写 `.page.yaml` 前可加载 `pactor-dsl` 技能获取 DSL 语法；Comlino 的装配、授权、
   路由与资源码规则仍以 `cml-page` 和本节为准。

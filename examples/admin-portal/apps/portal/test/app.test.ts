@@ -139,7 +139,7 @@ describe('login page layout', () => {
 })
 
 describe('sitemap source of truth', () => {
-  it('declares every app page and only references module pages with a namespace', () => {
+  it('declares app pages and references package/module pages explicitly', () => {
     const sitemap = parse(readFileSync(join(yamlRoot, 'sitemap.yaml'), 'utf8')) as {
       pages: Array<{ id: string }>
       menus: Array<{ id: string; type?: string; pageId?: string; children?: Array<{ pageId?: string }> }>
@@ -150,7 +150,9 @@ describe('sitemap source of truth', () => {
       ...(menu.children ?? []).flatMap((child) => (child.pageId !== undefined ? [child.pageId] : []))
     ])
     const local = referenced.filter((pageId) => !pageId.includes(':'))
-    expect(local.every((pageId) => pageIds.has(pageId))).toBe(true)
+    expect(
+      local.every((pageId) => pageIds.has(pageId) || pageId.startsWith('comlino.'))
+    ).toBe(true)
     const modulePages = referenced.filter((pageId) => pageId.includes(':'))
     expect(modulePages).toEqual(
       expect.arrayContaining(['example.profile.portal:preferences', 'example.profile.portal:contacts', 'example.workbench:dashboard'])

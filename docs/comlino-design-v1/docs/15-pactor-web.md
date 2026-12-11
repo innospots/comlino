@@ -61,4 +61,4 @@ Bootstrap 返回 app/user/permissions/menus/layout 等 Pactor 原生契约；匿
 3. 用同一 runtime SPA、复用 Pactor UI 组件；SSR/RSC 不等同替换，由需求选择可选渲染策略，首版不要求 SSR。
 4. 逐项比对响应、路由、权限、模块资源及 locale；Vite 构建只含客户端。
 
-验收：同端口 HMR/WS、静态资产、深链接、未知 API 404、DSL 私有、直接页越权、模块安装菜单自动出现/停用消失、权限撤销后缓存失效、Next fixtures 兼容；新增 DSL-only 不改客户端源码，含 JS 的扩展构建自动生成 imports。
+验收：同端口 HMR/WS、静态资产、深链接、未知 API 404、DSL 私有、直接页越权、模块页面由应用 sitemap 菜单引用后出现/应用移除后消失、权限撤销后缓存失效、Next fixtures 兼容；新增 DSL-only 不改客户端源码，含 JS 的扩展构建自动生成 imports。

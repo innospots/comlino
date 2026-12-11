@@ -4,7 +4,7 @@
 
 它不是 UI，也不是 Portal 的另一份实现，而是把 Admin 需要的服务组合好：
 
-- Admin 身份域：运营人员登录、Session、API Key
+- Admin 身份域：运营人员登录、Session
 - Admin IAM：运营角色、Grant、Binding
 - 受控运营接口：租户、Portal 用户、Portal 审计
 - 共享 Console 领域：资源、菜单、设置、字典、文件等
@@ -22,7 +22,7 @@
 ```text
 Admin 进程                          Portal 进程
 adm_user / adm_role                 ptl_user / ptl_role
-adm_session / adm_api_key          ptl_session / ptl_api_key
+adm_session                         ptl_session
         │                                  │
         └──────── 共享物理数据库 ──────────┘
                            │
@@ -37,7 +37,8 @@ adm_session / adm_api_key          ptl_session / ptl_api_key
 - 两端使用不同 `authKeyRef`；
 - 两端应使用不同数据库账号；
 - Admin 不通过 Portal HTTP 调用数据；
-- Admin 通过共享 Console 领域服务或共享 Portal 表读取数据。
+- Admin 通过共享 Console 领域服务或 Console 中的共享 Portal 实体读取数据；
+- `@comlino/admin` 不依赖 `@comlino/portal`。
 
 更详细的身份差异见 `@comlino/console` 的 README。
 

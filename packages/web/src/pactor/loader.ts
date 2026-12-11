@@ -99,14 +99,6 @@ export class PactorResourceLoader {
   private readonly fragments = new Map<string, unknown>()
   private readonly sitemap: SitemapEntry[] = []
   private menus: MenuEntry[] = []
-  /**
-   * Menus contributed by installed modules, kept separate from the application's.
-   *
-   * Merged on read (`menuEntries()`) rather than at load time: the application
-   * sitemap may be loaded before or after a module, and the app must win when both
-   * describe the same page, so the merge has to happen once both are known.
-   */
-  private readonly moduleMenus: MenuEntry[] = []
   private readonly modules = new Map<string, { id: string; pages: string[] }>()
   private readonly packed = new Map<string, PackedModule>()
 
@@ -201,20 +193,12 @@ export class PactorResourceLoader {
         ...(moduleId ? { moduleId } : {})
       })
     }
-    // Menus contributed by a module are collected separately and merged once the
-    // application sitemap is known (the app's entry wins for the same page).
-    if (record.menus !== undefined && record.menus !== null) {
+    // Menus are application-owned. Module sitemap files may contain `menus`, but
+    // they are intentionally ignored: every navigable module page must be
+    // referenced from the application sitemap with its global page id.
+    if (options.menus && record.menus !== undefined && record.menus !== null) {
       if (!Array.isArray(record.menus)) throw new ResourceValidationError('Sitemap menus must be an array', path)
-      if (!options.menus) {
-        this.moduleMenus.push(
-          ...parseMenus(record.menus as unknown[], path, {
-            ...(options.moduleId !== undefined ? { moduleId: options.moduleId } : {}),
-            ...(options.basePath !== undefined ? { basePath: options.basePath } : {})
-          })
-        )
-      } else {
-        this.menus = parseMenus(record.menus as unknown[], path)
-      }
+      this.menus = parseMenus(record.menus as unknown[], path)
     }
   }
 
@@ -281,8 +265,8 @@ export class PactorResourceLoader {
     ].find((path) => existsSync(path))
     if (moduleSitemap) {
       // `menus: false` marks a module contribution. A plain resource package keeps
-      // its own page ids (no namespace), so its menus keep theirs too; the app's
-      // entries still win on a shared page.
+      // its own page ids (no namespace), but its sitemap `menus` are ignored:
+      // navigation is defined only by the application sitemap.
       await this.loadSitemapFile(moduleSitemap, { menus: false })
     }
     this.modules.set(input.id, { id: input.id, pages: pageFiles })
@@ -352,18 +336,8 @@ export class PactorResourceLoader {
           moduleId: packed.id
         })
       }
-      // A packed module's menus are namespaced like its pages, so `<moduleId>:<id>`
-      // stays unique across modules and a `pageId` reference resolves globally.
-      if (Array.isArray(record.menus)) {
-        this.moduleMenus.push(
-          ...parseMenus(record.menus as unknown[], sitemapFile, {
-            moduleId: packed.id,
-            basePath: packed.basePath
-          })
-        )
-      } else if (record.menus !== undefined && record.menus !== null) {
-        throw new ResourceValidationError('Sitemap menus must be an array', sitemapFile)
-      }
+      // Module menus are intentionally ignored. Packed pages still get global
+      // ids and routes, but the application sitemap owns every navigation entry.
     }
     for (const globalId of pageFiles) {
       if (routed.has(globalId)) continue
@@ -397,17 +371,15 @@ export class PactorResourceLoader {
   }
 
   /**
-   * The effective menu tree: application menus plus module contributions.
+   * The effective menu tree: application sitemap only.
    *
-   * A module that ships pages almost always wants them in the sidebar; requiring
-   * the application to hand-maintain a copy of every module menu means every new
-   * page needs an edit in each app's `sitemap.yaml`. Modules can therefore declare
-   * their own menus, and the application still wins: if it declares an entry for
-   * the same page, the app's entry replaces the module's, so a deployment can
-   * reorder, rename, relocate or hide a module page without patching the module.
+   * Module and page-package sitemaps may declare `pages` (including namespaced
+   * routes), but their `menus` are deliberately ignored. Every navigation entry
+   * is owned by the application sitemap so deployments cannot inherit hidden or
+   * duplicate navigation from an installed package.
    */
   menuEntries(): MenuEntry[] {
-    return cloneMenus(mergeMenus(this.menus, this.moduleMenus))
+    return cloneMenus(this.menus)
   }
 
   /** Loaded packed modules (Manifest V1), keyed by manifest id. */
@@ -487,45 +459,6 @@ export class PactorResourceLoader {
  * Deep copy a menu tree so callers can filter or annotate entries without
  * mutating the loader's cached declaration.
  */
-/**
- * Merge module menus under the application's, page-by-page.
- *
- * Rules, in order:
- * 1. an application entry always wins for its page, and module entries for that
- *    page are dropped (the app may also have moved it into a different group);
- * 2. otherwise a module entry is appended, namespaced, at the end of the tree;
- * 3. a module's own parent/child structure is preserved, since the module knew how
- *    its pages relate;
- * 4. app groups keep their `order`; module entries without one sort last.
- */
-function mergeMenus(app: ReadonlyArray<MenuEntry>, modules: ReadonlyArray<MenuEntry>): MenuEntry[] {
-  const appPages = new Set<string>()
-  const collect = (entries: ReadonlyArray<MenuEntry>): void => {
-    for (const entry of entries) {
-      if (entry.pageId !== undefined) appPages.add(entry.pageId)
-      if (entry.children) collect(entry.children)
-    }
-  }
-  collect(app)
-  const keepModuleEntry = (entry: MenuEntry): boolean => {
-    if (entry.pageId !== undefined && appPages.has(entry.pageId)) return false
-    return true
-  }
-  const prune = (entries: ReadonlyArray<MenuEntry>): MenuEntry[] => {
-    const result: MenuEntry[] = []
-    for (const entry of entries) {
-      if (!keepModuleEntry(entry)) continue
-      const children = entry.children ? prune(entry.children) : undefined
-      // A group whose every child was taken over by the app has nothing left to
-      // show and would render as an empty expander.
-      if (entry.type === 'group' && (children === undefined || children.length === 0)) continue
-      result.push(children === undefined ? entry : { ...entry, children })
-    }
-    return result
-  }
-  return [...cloneMenus([...app]), ...prune(modules)]
-}
-
 function cloneMenus(menus: MenuEntry[]): MenuEntry[] {
   return menus.map((menu) => ({
     ...menu,

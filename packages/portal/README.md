@@ -4,7 +4,7 @@
 
 它不是新的框架，也不是一套 UI，而是把 Portal 需要的组件预先组合好：
 
-- Portal 身份域：注册、登录、Session、API Key
+- Portal 身份域：注册、登录、Session
 - 租户、成员、邀请、owner
 - IAM 角色、资源授权、Scope
 - 组织、工作空间、项目
@@ -26,9 +26,7 @@
 > - `personal`：个人 tenant + TenantProfile
 > - `custom`：显式组合能力
 >
-> 不传 `profile` 时仍使用完整兼容装配（tenant/organization/workspace/project）。
-> `organization` 作为旧兼容能力保留，但 profiles 默认关闭；目标方向仍是不把
-> organization 作为隔离层。
+> 不传 `profile` 时仍使用完整兼容装配（tenant/workspace/project）。
 
 ---
 
@@ -71,9 +69,9 @@ preset.source     // Portal contribution source
 
 | 组件 | 作用 |
 |---|---|
-| Console Portal 领域 | identity、IAM、tenant、resource、navigation、dictionary、settings、organization、workspace、project、audit、file |
+| Console Portal 领域 | identity、IAM、tenant、resource、navigation、dictionary、settings、workspace、project、audit |
 | `apiComponent()` | 提供 `ctx.api`，注册 API 声明 |
-| `webComponent()` | Pactor bootstrap、页面、sitemap、module |
+| `webComponent()` | Pactor sitemap、页面、fragment、module |
 | `httpComponent()` | Fastify 监听、认证、授权、校验、Result、静态资源 |
 
 Portal 的资源目录描述在 `resource-catalog.yaml`，按领域、功能对象和资源操作声明
@@ -98,14 +96,14 @@ consoleEntities('portal', portalRealmEntities, capabilities)
 
 基础能力包括：
 
-- Portal 用户、凭证、Session、API Key
+- Portal 用户、凭证、Session
 - Portal 角色和 RoleBinding
-- Grant、DataPolicy
+- Grant、FieldPolicy
 - Tenant、Membership、Invitation
 - Resource、Navigation、Dictionary、Setting
-- Audit、File
+- Audit
 
-`organization`、`workspace`、`project`、`tenantProfile` 仅在对应能力启用时加入。
+`workspace`、`project`、`tenantProfile` 仅在对应能力启用时加入；`organization` 当前未实现。
 
 ### 2.3 贡献
 
@@ -132,7 +130,7 @@ portalContributionSource()
 |---|---|---|
 | 身份/IAM | 包含 | 包含 |
 | Tenant | 包含 | 按模式启用 |
-| Organization | 包含（兼容） | profiles 默认关闭 |
+| Organization | 未实现 | 未实现 |
 | Workspace | 包含 | 可选 |
 | Project | 包含 | 可选 |
 | TenantProfile | 不启用 | 可选，个人/团队/组织都可使用 |
@@ -171,8 +169,7 @@ createPortalPreset({
 原则：
 
 - Tenant 仍是唯一稳定的数据隔离边界；
-- Organization 是旧兼容能力，profiles 默认关闭；
-- 目标模型会移除 Organization Scope，机构资料放在 TenantProfile；
+- Organization 领域和 Organization Scope 当前未实现；机构/企业信息只放在 TenantProfile；
 - Personal、Team、Organization、Enterprise 都使用同一个 Tenant 模型；
 - 不启用的能力不创建对应组件、实体、菜单和路由。
 
@@ -488,7 +485,7 @@ ptl_tenant_profile
 `personal` 和 `single` 在用户注册/登录时只做 `ensure`：仅当资料不存在时用用户
 displayName 初始化，已有资料不会被登录覆盖。
 
-Organization 不再作为 Scope；组织/企业信息只存在 TenantProfile。
+Organization 不作为 Scope；组织/企业信息只存在 TenantProfile。
 
 ---
 
@@ -518,7 +515,6 @@ Organization 不再作为 Scope；组织/企业信息只存在 TenantProfile。
 | `tenant.name` | single 模式的固定 Tenant 名称 |
 | `tenant.type` | `PERSONAL` / `TEAM` / `ORGANIZATION` / `ENTERPRISE` / `OTHER` |
 | `capabilities.tenantProfile` | 是否启用 TenantProfile |
-| `capabilities.organization` | 是否启用旧 organization 兼容模块 |
 | `capabilities.workspace` | 是否启用 workspace |
 | `capabilities.project` | 是否启用 project |
 
@@ -715,7 +711,7 @@ Console/集成测试继续覆盖：
 9. 多进程共享数据库时，不共享 Session、Token、内存缓存或数据库连接池。
 10. 生产不要开启 `web.hmr` 或使用未签名扩展。
 11. 不传 `profile` 时仍保留完整兼容装配。
-12. `organization` 作为兼容能力仍可能启用；profiles 默认不启用。
+12. `organization` 当前未实现；`workspace`/`project` 按 profile 启用。
 13. TenantProfile 已实现，但只在启用 `tenantProfile` 时注册实体/路由。
 14. personal/single 模式已实现自动 provision；single 的后续成员默认只加入 membership，角色授权仍需配置。
 
@@ -741,7 +737,7 @@ Console/集成测试继续覆盖：
 
 ### “Portal 有自己的用户表吗？”
 
-有 Portal realm 的用户/凭证/Session/API Key 表；不会和 Admin 共用身份域。
+有 Portal realm 的用户/凭证/Session 表；不会和 Admin 共用身份域。
 
 ### “Portal 能改配置吗？”
 
@@ -757,7 +753,7 @@ Console/集成测试继续覆盖：
 
 ### “组织是独立隔离层吗？”
 
-不是。Organization 是 Tenant 类型；组织/企业资料放在 TenantProfile，不是 Scope。
+不是。Organization 不是独立 Scope；组织/企业资料放在 TenantProfile。
 
 ### “现在能直接用 personal/single 配置吗？”
 

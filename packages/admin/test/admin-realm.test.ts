@@ -117,6 +117,9 @@ menus:
         type: page
         pageId: admin.roles
         title: 角色与权限
+  - { id: error-404, type: page, pageId: comlino.error.404, title: 页面不存在, hidden: true }
+  - { id: error-forbidden, type: page, pageId: comlino.error.forbidden, title: 无权访问, hidden: true }
+  - { id: error-internal, type: page, pageId: comlino.error.internal, title: 系统错误, hidden: true }
 `
   )
   return root

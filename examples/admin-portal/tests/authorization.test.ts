@@ -155,7 +155,10 @@ describe('admin page and menu resources', () => {
     for (const file of yamlFiles(join(root, 'apps/admin/src/server/yaml/pages'))) {
       declared.add((parse(readFileSync(file, 'utf8')) as { page: { id: string } }).page.id)
     }
-    const moduleSitemaps = ['../../packages/ui-admin/yaml/sitemap.yaml']
+    const moduleSitemaps = [
+      '../../packages/ui-admin/yaml/sitemap.yaml',
+      '../../packages/ui-shared/yaml/sitemap.yaml'
+    ]
     for (const path of moduleSitemaps) {
       for (const page of readYaml<{ pages: Array<{ id: string }> }>(path).pages) declared.add(page.id)
     }

@@ -67,7 +67,7 @@ YAML 不会作为静态文件暴露，也不会被前端直接 import。
 
 1. 只有服务端 YAML，没有 React/客户端 JS。
 2. 页面是基础自助示例，不包含完整产品工作流。
-3. 页面已带包内 sitemap；应用可扩展菜单/路径，但不能重复 id/path。
+3. 页面已带包内 sitemap；该 sitemap 只声明页面路由，菜单必须在应用 sitemap 中定义，不能重复 id/path。
 4. 公共首页与错误页由 `@comlino/ui-shared` 提供。
 5. 页面访问权限和业务 API 权限分别校验。
 

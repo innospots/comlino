@@ -390,8 +390,7 @@ user > tenant > application > definition default
 
 `securityFloor: true` 的设置不能被 tenant/user 覆盖，。
 设置行按 `applicationId + realm + scopeKey + key` 唯一，Admin 与 Portal 的同名设置
-互不覆盖。`console.file.maxBytes` 由 FileService 在上传时读取，并在写入对象存储
-前用流式计数强制执行。
+互不覆盖。`console.file.maxBytes` 作为设置定义存在；FileService 尚未实现。
 
 Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 
@@ -578,7 +577,7 @@ pnpm vitest run packages/console/test
 - 导航过滤、声明父子解析、移除菜单停用；
 - 设置优先级/security floor/realm 隔离/非法 scope；
 - 字典同步/租户覆盖去重；
-- 组织树、owner 转移后的 IAM 绑定；
+- owner 转移后的 IAM 绑定；
 - 空间/项目唯一性；
 - 审计幂等；
 

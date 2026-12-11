@@ -104,7 +104,9 @@ pnpm typecheck
 
 `apps/admin/test/pages.test.ts` 会校验 ui-admin 包内每一个页面都能在菜单中找到。
 
-## 导航（Rail + 二级导航）
+## 导航（本示例的 Rail + 二级导航）
+
+Rail 是本示例应用的局部实现，不是框架统一的 admin 布局要求。
 
 - 后台布局是固定三列：左侧 icon rail、中间二级导航、右侧页面内容。
   - 一级导航只显示 icon，hover 显示名称；

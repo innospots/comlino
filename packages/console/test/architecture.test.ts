@@ -99,6 +99,20 @@ describe('console follows the feature-first standard', () => {
     expect(problems).toEqual([])
   })
 
+  it('keeps Admin and Portal packages independent', () => {
+    const [adminRoot, portalRoot] = realmRoots
+    const forbidden = [
+      [adminRoot, '@comlino/portal'],
+      [portalRoot, '@comlino/admin']
+    ] as const
+    const problems = forbidden.flatMap(([root, specifier]) =>
+      walk(root!)
+        .filter((file) => source(file).includes(specifier))
+        .map((file) => `${relative(root!, file)} imports ${specifier}`)
+    )
+    expect(problems).toEqual([])
+  })
+
   it('registers exactly one route per endpoint file', () => {
     const endpoints = realmRoots.flatMap(walk).filter((path) => path.endsWith('.endpoint.ts'))
     expect(endpoints.length).toBeGreaterThan(0)

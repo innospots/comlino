@@ -130,8 +130,8 @@ Reference: [core](../cml-check/references/core.md),
 - Business domain packages: `<domain>-core` owns entity/DB/service/migrations;
   `<domain>-portal` and `<domain>-admin` own endpoint/pages/client and depend on core.
 - Each realm owns its endpoint layer. For the controlled Admin persistence exception, follow the code standard.
-- Package pages intended for navigation need an effective module or app sitemap menu
-  entry; application entries override module entries for the same page.
+- Package pages intended for navigation need an application sitemap menu entry.
+  Module sitemap menus are ignored; navigation has one source of truth.
 - Optional bootstrap files: `config/bootstrap/{roles,users}.yaml`. Admin roles use system
   scope; Portal roles are tenant-scoped and applied to bootstrapped users' tenants.
   `resources` is a flat resource-code list; `administrator: true` means all realm resources.

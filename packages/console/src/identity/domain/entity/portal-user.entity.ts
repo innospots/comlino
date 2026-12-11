@@ -1,18 +1,19 @@
 /**
- * Identity persistence entities.
+ * Shared Portal persistence entities.
  *
- * Separate Admin and Portal user, credential and session tables keep realms
- * isolated while sharing the same service logic.
+ * The Portal realm owns the tables, but Admin operations are allowed to read
+ * them through shared Console persistence classes. Keeping these entities in
+ * Console prevents `@comlino/admin` from importing `@comlino/portal`.
  */
 
-import { Entity, Unique, PrimaryKey } from '@mikro-orm/decorators/legacy'
+import { Entity, PrimaryKey, Unique } from '@mikro-orm/decorators/legacy'
 import { FIELD_LENGTH } from '@comlino/core/database'
 import { createEntityId } from '@comlino/core/id'
-import { UserBase } from '@comlino/console'
+import { UserBase } from './user.entity.js'
 
 @Entity({ tableName: 'ptl_user' })
 @Unique({ properties: ['applicationId', 'usernameNormalized'] })
-/** Portal user table. */
+/** Portal user table shared with controlled Admin operations readers. */
 export class PortalUserEntity extends UserBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
   userId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
@@ -20,5 +21,4 @@ export class PortalUserEntity extends UserBase {
   static override idPrefix(): string {
     return 'usr'
   }
-
 }

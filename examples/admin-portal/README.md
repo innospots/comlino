@@ -267,7 +267,7 @@ pnpm typecheck
 
 ## 已知框架缺口
 
-1. 模块菜单仍需 app `sitemap.yaml` 增加一条；`WebHostService` 还不消费模块 navigation。
+1. 模块 sitemap 的 `menus` 不生效；模块页面必须由 app `sitemap.yaml` 用全局 `pageId` 增加导航入口。
 2. `web.modules` 仍可绕过扩展启停；示例不再用它声明业务包。
 3. 扩展 `configuration.schema/defaults` 还没有运行时读取入口。
 4. `comlino extension install` 只接受路径/归档，不接受 npm spec；示例用 tgz 路径。

@@ -5,7 +5,7 @@
 它做三件事：
 
 1. 读取服务端的 Pactor YAML 页面、菜单、布局和片段；
-2. 根据当前用户和权限，返回 Pactor 需要的 bootstrap、page、sitemap、modules 数据；
+2. 根据当前用户和权限，返回 Pactor 需要的 sitemap、page、fragment 数据；
 3. 把这些能力包装成一个 Cordis 组件，挂到 Comlino 应用里。
 
 它不包含浏览器里的 Pactor 运行时，也不自己发明一套前端 DSL。
@@ -22,7 +22,7 @@
 | **Layout** | 页面外壳 | 导航、侧边栏、页头等公共布局 |
 | **Fragment** | 可复用片段 | 页面里通过 `FragmentRef` 引用的公共组件树 |
 | **Module** | 前端功能模块 | 一个包含 Pactor 页面资源的包 |
-| **Bootstrap** | 首屏初始化数据 | 用户、权限、菜单、语言、时区、模块列表 |
+| **Sitemap 首屏数据** | 首屏初始化数据 | 用户、权限、菜单、语言、布局和页面目录 |
 | **Runtime API** | 前端读取数据的接口 | `/api/sitemap`、`/api/pages/:id`、`/api/fragments/:id` |
 | **Resource** | 权限资源码 | 例如 `crm.customer:list`，决定页面/菜单是否可见 |
 
@@ -49,7 +49,7 @@
 ```text
 packages/web/src/
   pactor/loader.ts    读取和校验 YAML 资源
-  host/service.ts     组装 bootstrap、页面授权、sitemap
+  host/service.ts     组装 sitemap、页面授权、页面/片段
   component.ts        Cordis 组件，注册 /api/sitemap、/api/pages/:id、/api/fragments/:id 路由
   vite/index.ts       可选的 Vite middleware 适配器
   index.ts            公共入口
@@ -58,7 +58,7 @@ packages/web/src/
 | 模块 | 负责什么 | 不负责什么 |
 |---|---|---|
 | `PactorResourceLoader` | 文件发现、YAML 解析、DSL 校验、重复 id 检查、路径安全、片段解析 | 用户身份、权限判断 |
-| `WebHostService` | bootstrap、页面授权、sitemap 过滤、module 列表 | 读文件、注册 HTTP 路由 |
+| `WebHostService` | sitemap 聚合、页面授权、module 列表 | 读文件、注册 HTTP 路由 |
 | `webComponent` | 装配 loader/host，注册运行时 API，接入可选的 Console 端口 | Pactor 客户端渲染 |
 | `createViteDevMiddleware` | 开发期把 Vite 挂到现有 HTTP 服务 | 生产构建、第二个端口 |
 
@@ -290,7 +290,7 @@ await loader.registerModule({
 
 ---
 
-## 6. WebHostService：bootstrap 和授权
+## 6. WebHostService：Sitemap 与页面授权
 
 ### 6.1 创建 host
 
@@ -303,51 +303,34 @@ await loader.load('apps/portal/src/server/yaml')
 const host = new WebHostService({
   applicationId: 'my-app',
   loader,
+  defaultLayout: 'admin',
   pageResources: new Map([
     ['crm.customer.list', 'crm.customer:list']
   ])
 })
 ```
 
-### 6.2 Bootstrap 返回什么
+### 6.2 Sitemap 返回什么
 
 ```ts
-const data = await host.bootstrap(requestContext)
+const data = await host.mergedSitemap(requestContext)
 ```
 
-大致结构：
-
-```json
-{
-  "app": { "id": "my-app" },
-  "user": {
-    "id": "u1",
-    "kind": "user",
-    "displayName": "Alice",
-    "anonymous": false
-  },
-  "permissions": ["crm.customer:list"],
-  "menus": [],
-  "layout": { "id": "default" },
-  "locale": "zh-CN",
-  "timezone": "Asia/Shanghai",
-  "modules": [
-    { "id": "example.customer-ui", "pages": 3 }
-  ]
-}
-```
+返回 Pactor 原生 `SitemapResource` 信封：`app`、`user`、`permissions`、`menus`、`layouts`、
+`pages`、`auth`、`locale`。`layout` 是默认布局名；`layouts` 保存布局 DSL。没有
+`/api/runtime/bootstrap` 兼容层。
 
 说明：
 
 - `permissions` 来自 `PermissionPort`；没有端口时为空；
-- `menus` 来自 `NavigationPort`；没有端口时为空；
-- `layout` 当前固定 `default`，布局资源可由 loader 读取；
-- `modules` 是已注册模块的 id 和页面数量。
+- 菜单只来自应用 `sitemap.yaml`，模块或页面包的 `menus` 会被忽略；
+- 页面条目按页面 `access` 和有效资源过滤；
+- 页面目录、菜单、布局和身份信息都在同一个 Sitemap 信封中返回。
 
 ### 6.3 页面授权
 
 ```ts
-const page = await host.page('crm.customer.list', requestContext)
+const page = await host.pageResource('crm.customer.list', requestContext)
 ```
 
 授权顺序：
@@ -367,7 +350,7 @@ const page = await host.page('crm.customer.list', requestContext)
 ### 6.4 Sitemap 过滤
 
 ```ts
-const sitemap = await host.sitemap(requestContext)
+const menus = await host.sitemap(requestContext)
 ```
 
 只返回：
@@ -376,7 +359,8 @@ const sitemap = await host.sitemap(requestContext)
 - 或者当前权限集合包含该资源的条目。
 
 注意：sitemap 没写 `resource` 的条目会被所有访问者看到，包括匿名用户。
-如果某个页面本身是私有的，请在 sitemap 条目上补 `resource`，或者不要放进公共 sitemap。
+如果某个页面本身是私有的，请在应用 sitemap 条目上补 `resource`，或者不要放进公共 sitemap。
+菜单可见性不是授权；页面和 API 仍独立校验。
 
 ---
 
@@ -695,12 +679,16 @@ pnpm vitest run packages/web/test
 ## 13. 当前边界
 
 1. 本包不包含 Pactor 浏览器运行时，也不包含 Pactor 客户端组件实现。
-2. 精确的 Pactor Module Pack descriptor 需要从锁定的上游 starter 源码提取；当前实现只读取 `yaml/` 和 `module/yaml/` 下的页面资源。
-3. 同端口 Vite HMR 的完整 upgrade 处理仍属于适配边界；当前提供 middleware 适配器。
-4. bootstrap 的 `layout` 当前固定为 `default`，布局资源加载能力已提供，但布局选择策略未内建。
+2. Manifest V1 的 `dist-module/` 解析、页面命名空间、`basePath` 和模块资源挂载已实现；
+   无 `dist-module/` 的页面包回退读取 `yaml/` 和 `module/yaml/`。
+3. 同端口 Vite middleware、共享 HTTP listener 和 HMR upgrade 已提供；完整生产构建由
+   `@comlino/ui-modules/vite` 和应用的 `vite build` 负责。
+4. `defaultLayout` 可配置；未配置时使用第一个声明的布局。布局选择和布局链由 sitemap
+   与 Pactor 运行时解析。
 5. sitemap 条目不会自动校验对应 page id 是否存在；需要构建/测试阶段额外检查。
 6. 已安装模块中的页面资源错误会让启动失败；未安装的 `config.web.modules` 包仍只由构建步骤报告。
-6. 页面授权依赖传入的 `PermissionPort`；没有 IAM 时资源页面会拒绝访问。
+7. 页面授权依赖传入的 `PermissionPort`；没有 IAM 时资源页面会拒绝访问。
+8. 模块和页面包的 sitemap `menus` 会被忽略；导航只由应用 sitemap 定义。
 
 ---
 
@@ -709,7 +697,7 @@ pnpm vitest run packages/web/test
 | 导出 | 用途 |
 |---|---|
 | `PactorResourceLoader` | 加载页面、sitemap、布局、片段和模块 |
-| `WebHostService` | bootstrap、页面授权、sitemap、modules |
+| `WebHostService` | sitemap 聚合、页面授权、modules |
 | `webComponent` | 注册运行时 API 的 Cordis 组件 |
 | `createViteDevMiddleware` | 同端口 Vite middleware |
 | `validateResourceRoot` | CLI/测试用资源根校验 |

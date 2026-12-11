@@ -29,3 +29,17 @@ menus:
     title: 工作空间笔记
     icon: sparkles
     order: 2
+
+  - id: account
+    type: group
+    title: 账号
+    icon: user-round
+    order: 99
+    children:
+      - { id: account-profile, type: page, pageId: comlino.identity.account, title: 个人资料, icon: user-round }
+      - { id: account-sessions, type: page, pageId: comlino.identity.sessions, title: 登录会话, icon: history }
+      - { id: account-preferences, type: page, pageId: comlino.identity.preferences, title: 个人偏好, icon: settings }
+
+  - { id: error-404, type: page, pageId: comlino.error.404, title: 页面不存在, hidden: true }
+  - { id: error-forbidden, type: page, pageId: comlino.error.forbidden, title: 无权访问, hidden: true }
+  - { id: error-internal, type: page, pageId: comlino.error.internal, title: 系统错误, hidden: true }

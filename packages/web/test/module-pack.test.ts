@@ -301,27 +301,19 @@ describe('packed module registration', () => {
     expect(loader.listModules()).toEqual([{ id: 'pactor-app-profile', version: '0.1.0', pages: 2 }])
   })
 
-  it('contributes a packed module menu, namespaced like its pages', async () => {
+  it('ignores menus declared by a packed module', async () => {
     const loader = new PactorResourceLoader()
     await loader.registerPackedModule(await packedModule())
-    // A module that ships pages can ship their navigation too; otherwise every
-    // app has to hand-maintain a copy and a new page needs an edit in each one.
-    expect(loader.menuEntries()).toEqual([
-      {
-        id: 'pactor-app-profile:must-be-ignored',
-        type: 'page',
-        title: '不应被读取',
-        // `pageId: overview` resolves to the module's global page id.
-        pageId: 'pactor-app-profile:overview'
-      }
-    ])
+    // Navigation is application-owned. The fixture deliberately declares a menu;
+    // the loader must keep the page route but drop the module menu.
+    expect(loader.menuEntries()).toEqual([])
   })
 
-  it('lets the application override a module menu for the same page', async () => {
+  it('keeps navigation solely in the application sitemap', async () => {
     const loader = new PactorResourceLoader()
     await loader.registerPackedModule(await packedModule())
     // The app declares its own entry for the module page: it renames it and puts
-    // it in its own group, and the module's entry must not appear twice.
+    // it in its own group. This is the only menu entry served.
     const appDir = await tempDir()
     await mkdir(join(appDir, 'pages'), { recursive: true })
     await mkdir(join(appDir, 'layouts'), { recursive: true })
@@ -451,11 +443,8 @@ menus:
     expect(loader.sitemapEntries()).toEqual([
       { id: 'comlino.shared.home', path: '/shared', title: 'Home', resource: undefined }
     ])
-    // ...and contribute their menus under those same ids, so `pageId` still
-    // resolves without a namespace.
-    expect(loader.menuEntries()).toEqual([
-      { id: 'shared', type: 'page', title: 'Shared', pageId: 'comlino.shared.home' }
-    ])
+    // ...but menu declarations inside a module/resource package are ignored.
+    expect(loader.menuEntries()).toEqual([])
   })
 })
 

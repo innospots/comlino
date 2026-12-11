@@ -111,7 +111,7 @@
 - Service 只做协议/DTO 转换，不承载领域规则；业务规则在领域 Service，数据范围在 Repository。
 - 业务代码只能使用 `ctx.api.register()`，不能直接调用 Fastify 注册路由。
 - Service 不 import Console；`AuthProvider`/`AuthorizationPort` 由 Identity/IAM 实现。
-- JSON API 默认使用 `Result` 包装；Pactor bootstrap/pages、文件、SSE、第三方协议使用原生响应。
+- JSON API 默认使用 `Result` 包装；Pactor sitemap/pages、文件、SSE、第三方协议使用原生响应。
 - 字段策略和脱敏在响应边界执行，但不替代 API/Repository 授权。
 - 未知异常统一映射为 `SYSTEM.INTERNAL_ERROR`，不返回 SQL/配置/Secret。
 
@@ -153,7 +153,7 @@ ctx.get('api').register({
 
 - `result`（默认）：`{ success: true, code: 'OK', data, requestId }`；HTTP status 可配
   `successStatus: 201`。
-- `native`：直接返回原生响应，用于 Pactor/bootstrap、health、docs；可返回 `{ statusCode, headers, body }`。
+- `native`：直接返回原生响应，用于 Pactor sitemap/pages、health、docs；可返回 `{ statusCode, headers, body }`。
 - `stream`：handler 返回 `{ body, contentType, fileName }`，用于文件/二进制/长文本。
 - `sse`：handler 返回 `SseChannel` 或 AsyncIterable；适配器负责心跳、断开和安全响应头。重放需要 handler 用 `acceptLastEventId()` 校验游标并自行保存事件。
 
@@ -332,10 +332,10 @@ sequenceDiagram
 |---|---|---|
 | HTTP / hooks / CORS / CSRF | Fastify 适配、hooks、访问策略、结果包装 | `core` 提供配置、i18n、日志、readiness |
 | requestId / traceId / ALS | 生成、校验、写入请求状态 | `core/logging` 提供 `withLogContext()` |
-| 认证 | 调用 `AuthProvider`，保证认证在授权前 | `console/identity` 实现 Session、API Key、Cookie |
+| 认证 | 调用 `AuthProvider`，保证认证在授权前 | `console/identity` 实现 Session 和 Cookie |
 | Scope 解析 | 解析 selector，构造 `RequestContext` | `console/iam` 重新校验 membership 和父子关系 |
-| 授权 | 调用 `AuthorizationPort`，校验 resource/scope | `console/iam` 查询 RoleBinding、Grant、DataPolicy |
-| 资源目录 | 声明 `access.resource` | `console/resource` 同步 `cm_resource` |
+| 授权 | 调用 `AuthorizationPort`，校验 resource/scope | `console/iam` 查询 RoleBinding、Grant 和字段策略 |
+| 资源目录 | 声明 `access.resource` | 启动时冻结的 ContributionSnapshot 资源集合 |
 | Schema 校验 | Ajv 校验 params/query/body/headers | 各域模块提供 JSON Schema |
 | handler | 只在认证、授权、校验通过后调用 | `console` / `admin` / `portal` / 扩展实现业务 |
 | 数据范围 | 传递 `AuthorizationContext` | `core` 的 `ScopedRepository` 应用 scope + rowPredicate |
@@ -349,11 +349,11 @@ sequenceDiagram
 HTTP
   -> [service] HttpServer / hooks
   -> [service] AuthProvider 调用
-  -> [console/identity] Session / API Key / Cookie
+  -> [console/identity] Session / Cookie
   -> [service] RequestContext + Scope
   -> [service] AccessGuard
   -> [console/iam] AuthorizationPort
-  -> Resource + RoleBinding + Grant + DataPolicy
+  -> Resource + RoleBinding + Grant + FieldPolicy
   -> [service] Schema 校验
   -> [console/admin/portal/extension] handler
   -> [core] ScopedRepository / Database
@@ -365,18 +365,18 @@ HTTP
 
 - **认证**：`console/identity` 的 `authProvider`；没有它时 `public` 仍可匿名，但 `authenticated`/`resource` 会 401。
 - **授权**：`console/iam` 的 `IamService`；`httpComponent` 找不到 authorization port 会启动失败，直接 `new HttpServer()` 则默认拒绝。
-- **资源目录**：`console/resource` 的 `ResourceService.sync()`；路由声明了资源但目录中没有 active resource 时会 403。
+- **资源目录**：启动时冻结的 ContributionSnapshot 资源集合；路由声明了未贡献资源时，授权阶段拒绝。
 - **数据范围**：`core` 的 `ScopedRepository`；handler 绕过 Repository 直接查库，`rowPredicate` 不会自动生效。
 - **审计**：`console/audit` 的 `asAuditPort()`；`audit`/`auditService` 未配置时 Service 使用 `NoopAuditPort`。
 - **业务处理**：各领域 Service 和扩展 handler；Service 不承载领域规则。
-- **页面协议**：`web` 的 Pactor bootstrap/pages/sitemap 适配。
+- **页面协议**：`web` 的 Pactor sitemap/pages 适配。
 
 装配检查：
 
 1. 同时挂载 `apiComponent()` 和 `httpComponent()`。
 2. `httpComponent.after` 包含 `identity`、`iam`、`resources` 等依赖。
 3. 独立应用显式传 `authProvider` / `authorizationPort`；需要 HTTP 路由审计时传 `audit` 或 `auditService`。
-4. 扩展/领域贡献必须注册 route、resource 和 handler，并让 `ResourceService.sync()` 同步资源。
+4. 扩展/领域贡献必须注册 route、resource 和 handler；资源在贡献冻结阶段进入快照。
 5. handler 使用 `ScopedRepository`，不要直接使用裸 EntityManager 绕过数据范围。
 
 边界规则：
@@ -418,7 +418,6 @@ x-comlino-scope: tenant:t1
 | Header | 用途 |
 |---|---|
 | `Authorization: Bearer ...` | 会话令牌；Console Identity 也接受 Cookie `comlino_session` |
-| `x-api-key` | API Key 认证 |
 | `Cookie: comlino_tenant=...` | **浏览器默认的 scope 选择**；登录后用 `POST /api/auth/scope` 写入 |
 | `x-comlino-scope` | 紧凑或 JSON scope selector，仅用于程序化调用，优先级最高 |
 | `x-comlino-tenant` / `x-comlino-workspace` / `x-comlino-project` | 分字段 scope selector，程序化调用覆盖 cookie 时使用 |
@@ -502,10 +501,9 @@ interface AuthProvider {
 Console Identity 默认支持（实现：`packages/console/src/identity/service.ts`）：
 
 - `Authorization: Bearer <session-token>`
-- `x-api-key: cmk_...`
 - Cookie `comlino_session=<token>`
 
-优先级：Bearer/Cookie 先于 `x-api-key`；如果 Bearer 存在但无效，不会回退到 API Key。
+认证优先级：`Authorization: Bearer` 先于 Cookie；无效 Bearer 不会回退到 Cookie。
 
 认证结果：
 
@@ -520,7 +518,7 @@ HTTP 行为：
 - `resource`：先认证，再授权；
 - `service/internal`：要求 service/system Principal。
 
-认证失败不会执行 handler、schema 校验或业务 Repository 操作（AuthProvider 自身可能查询会话/API Key）。
+认证失败不会执行 handler、schema 校验或业务 Repository 操作（AuthProvider 自身可能查询会话）。
 
 ## 权限（Authorization）
 
@@ -532,23 +530,23 @@ HTTP 行为：
 <extension>.<entity>:<action>
 crm.customer:list
 crm.customer:update
-cm.file:download
+crm.customer:download
 ```
 
 路由的 `access.resource` 必须与 `ResourceDefinition.code` 完全匹配；当前不支持通配符或前缀匹配。
 授权端口由 `packages/console/src/iam/service.ts` 的 `IamService` 实现。
-资源目录由 Console `ResourceService.sync()` 从冻结贡献快照同步，缺失资源标记 `INACTIVE`，不会自动删除历史授权记录。
+资源集合由启动时冻结的 ContributionSnapshot 提供；路由声明的资源不在集合中时，IAM 授权拒绝。当前不维护 `cm_resource` 目录表。
 
 ### 匹配过程
 
 1. `AccessGuard` 检查 route access；
 2. `AuthorizationPort.authorize({ context, resource, requiredScope })`；
-3. IAM 查询 `cm_resource` 的 `(applicationId, realm, code)`，必须 `ACTIVE`；
-4. 校验请求 scope（tenant/workspace/project/organization）与 membership/父关系；
+3. IAM 使用启动时冻结的资源集合校验 `(realm, resourceCode)`；
+4. 校验请求 scope（tenant/workspace/project）与 membership/父关系；
 5. 找 principal 的有效 RoleBinding（subject/scope/有效期/状态）；
 6. 找 role 的 ALLOW grant；显式 DENY 优先；
-7. 加载 DataPolicy/FieldPolicy；
-8. 签发带 brand 的 `AuthorizationContext`（resource、rowPredicate、fields、policyVersion）；
+7. 加载 FieldPolicy；
+8. 签发带 brand 的 `AuthorizationContext`（resource、scope row predicate、fields、policyVersion）；
 9. `AccessGuard` 再次校验返回的 resource 相同、scope 不宽于请求 scope；
 10. Repository 用 rowPredicate + mandatory scope 执行查询。
 
@@ -660,7 +658,6 @@ server:
       [
         authorization,
         content-type,
-        x-api-key,
         x-comlino-scope,
         x-comlino-tenant,
         x-comlino-workspace,

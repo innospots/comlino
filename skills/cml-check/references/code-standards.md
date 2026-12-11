@@ -50,9 +50,9 @@ Choose layers by ownership:
   when it owns a query/scope contract; avoid wrappers around simple ORM calls.
 - Admin and Portal each own HTTP endpoints, request schemas and resource catalogs.
   Core/Console services can serve both realms through independent endpoint adapters.
-- Realm adapters and bootstraps do not depend on the other realm. Admin operations may
-  import the explicit `@comlino/portal/persistence` entity exports for application-scoped,
-  read-only queries, through audited system routes.
+- Realm adapters and bootstraps never import the other realm. Shared Portal persistence
+  entities live in Console; Admin operations import those Console entity exports for
+  application-scoped, read-only queries through audited system routes.
 - `<feature>` is singular, lower-case and kebab-case when multi-word.
 - Fullstack extensions use the same feature-first layout. App shells compose presets,
   config, deployment, menus and the Pactor host.

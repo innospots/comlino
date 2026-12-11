@@ -1,8 +1,8 @@
 # Admin shell sitemap: shell pages and navigation only.
 #
 # Business pages come from installed packages; framework console/admin pages are
-# contributed by @comlino/ui-admin and @comlino/ui-shared. They need menu
-# entries here because the web host does not yet consume module navigation.
+# contributed by @comlino/ui-admin and @comlino/ui-shared. Navigation is defined
+# only here: menus declared inside module/package sitemaps are ignored.
 #
 # The login page itself lives in @comlino/ui-admin (`comlino.admin.login`,
 # declared at /admin/login). The menu below re-points it at /login, which is what
@@ -121,4 +121,22 @@ menus:
     pageId: comlino.console.iam-detail
     path: /iam/detail
     title: 角色详情
+    hidden: true
+
+  # Error pages are supplied by @comlino/ui-shared; their hidden route entries
+  # are app-owned like every other menu.
+  - id: error-404
+    type: page
+    pageId: comlino.error.404
+    title: 页面不存在
+    hidden: true
+  - id: error-forbidden
+    type: page
+    pageId: comlino.error.forbidden
+    title: 无权访问
+    hidden: true
+  - id: error-internal
+    type: page
+    pageId: comlino.error.internal
+    title: 系统错误
     hidden: true

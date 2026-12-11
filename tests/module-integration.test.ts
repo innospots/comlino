@@ -142,6 +142,9 @@ body:
 menus:
   - { id: home, type: page, pageId: example.home, title: 首页 }
   - { id: profile, type: page, pageId: "pactor-app-profile:overview", path: /profile/overview, title: 个人资料 }
+  - { id: error-404, type: page, pageId: comlino.error.404, title: Not found, hidden: true }
+  - { id: error-forbidden, type: page, pageId: comlino.error.forbidden, title: Forbidden, hidden: true }
+  - { id: error-internal, type: page, pageId: comlino.error.internal, title: Internal error, hidden: true }
 `
   )
   const config: ApplicationConfig = {
@@ -203,8 +206,8 @@ describe('extension-declared frontend modules', () => {
       // The application's own menus come first and are never replaced...
       const menuIds = web.allMenus().map((menu) => menu.id)
       expect(menuIds.slice(0, 2)).toEqual(['home', 'profile'])
-      // ...and the module's menu for that same page is dropped, because the app
-      // already placed it (modules may contribute menus, but never override one).
+      // ...and module menu declarations are ignored: the app sitemap is the only
+      // navigation source.
       expect(menuIds).not.toContain('pactor-app-profile:ignored')
       expect(new Set(menuIds).size).toBe(menuIds.length)
       // Packed assets are mounted for the module version.
@@ -283,7 +286,8 @@ describe('extension-declared frontend modules', () => {
       expect(pageBody.dslVersion).toBe('1.0')
       expect(pageBody.schema.page.id).toBe('overview')
 
-      // The authenticated sitemap now includes the module page and its menu.
+      // The authenticated sitemap now includes the module page and the app-owned
+      // menu entry that references it.
       const authed = await server.inject({
         method: 'GET',
         url: '/api/sitemap',
