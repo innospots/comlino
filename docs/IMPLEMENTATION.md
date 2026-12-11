@@ -15,7 +15,7 @@
 | `packages/portal/test` | 默认完整兼容装配、personal/single/saas/custom profile 的组件/实体过滤、custom 显式最小默认值、personal/single 注册 provision、profile 登录不覆盖 |
 | `packages/extensions/test` | Manifest Schema/语义/路径安全/版本不一致/缺失文件、不可变制品库/幂等/篡改/未签名策略、TGZ 打包/解包/integrity、依赖顺序/可选/环/缺失、plan diff/无副作用、激活状态机/持久化/target 隔离/失败/cascade、desired+lock roundtrip |
 | `packages/web/test` | 页面/sitemap/fragment/menus 加载、重复/非法 DSL、非法资源/sitemap path/menu、缺失/symlink root、非法 fragment、Module 注册、Manifest V1 解析（路径穿越/绝对路径/symlink/basePath/id 不匹配）、sitemap 聚合过滤（401/403/404）、模块静态资源映射 |
-| `packages/cli/test` | create portal 应用与 applicationId、profile/service skeleton、非空目录拒绝、点分隔扩展 ID、domain skeleton、validate/pack/install/enable/plan/apply/disable/uninstall |
+| `packages/cli/test` | create web/server skeleton、profile/service skeleton、非空目录拒绝、点分隔扩展 ID、domain skeleton、validate/pack/install/enable/plan/apply/disable/uninstall、Git host/ref 安全拒绝 |
 | `tests/plugin-integration.test.ts` | 安装后的扩展贡献资源/导航/页面/组件，无需改应用即可注册路由；owner 自动授权；未认证拒绝 |
 | `tests/admin.test.ts` | Admin realm/preset、Console capability 裁剪、运营账号 bootstrap、运营租户/用户接口 |
 | `tests/database-schema.test.ts` | 默认 SQLite DDL 实际执行、迁移表、DML 幂等、MySQL/PostgreSQL 表/索引目录一致性 |
@@ -67,6 +67,10 @@
 8. **MFA/SSO/限流/Idempotency-Key/API Key**：认证当前支持密码、Session 和 Cookie；
    API Key、MFA、SSO、限流和 Idempotency-Key 尚未接入 Auth Port。新增 provider 不得修改
    HTTP hook 绕过安全顺序。
+9. **CLI release 边界**：`comlino release` 生成 per-realm tgz + SHA-256；不内置 SBOM、
+   签名或运行时 `node_modules`。生产部署包由制品流水线补入这些内容。
+10. **Framework baseline migration**：`db migrate` 首次创建 schema 并记录 baseline；
+    已存在的框架升级仍需独立版本化迁移，不能把 baseline 当作全部升级历史。
 
 ## 值得注意的实现选择
 

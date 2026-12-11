@@ -22,12 +22,19 @@ describe('cli scaffolding', () => {
     await runCommand('create', { cwd, json: true, profile: 'dev', name: 'demo', preset: 'portal' })
     const root = join(cwd, 'demo')
     expect(existsSync(join(root, 'apps', 'portal', 'src', 'server', 'main.ts'))).toBe(true)
+    expect(existsSync(join(root, 'apps', 'portal', 'src', 'server', 'dev.ts'))).toBe(true)
+    expect(existsSync(join(root, 'apps', 'portal', 'src', 'web', 'App.tsx'))).toBe(true)
+    expect(existsSync(join(root, 'apps', 'portal', 'vite.config.ts'))).toBe(true)
     expect(existsSync(join(root, 'apps', 'portal', 'config', 'application.dev.yaml'))).toBe(true)
     expect(existsSync(join(root, 'config', 'extensions.yaml'))).toBe(true)
+    const app = await readFile(join(root, 'apps', 'portal', 'src', 'server', 'app.ts'), 'utf8')
+    expect(app).toContain('createPortalPreset')
+    expect(app).toContain("applicationId: config.application.id")
     const main = await readFile(join(root, 'apps', 'portal', 'src', 'server', 'main.ts'), 'utf8')
-    expect(main).toContain('createPortalPreset')
-    expect(main).toContain("applicationId: 'demo'")
-    expect(main).toContain('bootstrapApplication')
+    expect(main).toContain('createApp')
+    const config = await readFile(join(root, 'apps', 'portal', 'config', 'application.dev.yaml'), 'utf8')
+    expect(config).toContain('clientRoot: ./dist/web')
+    expect(config).toContain('defaultLayout: admin')
   })
 
   it('writes the requested profile and a service-only skeleton', async () => {
@@ -120,3 +127,24 @@ describe('cli scaffolding', () => {
     expect(desiredAfter).not.toContain('example.customer')
   })
 })
+
+  it('rejects unsafe remote Git sources before cloning', async () => {
+    const cwd = await temp()
+    await writeFile(join(cwd, 'package.json'), '{}\n')
+    await expect(runCommand('extension-install', {
+      cwd,
+      root: cwd,
+      json: true,
+      profile: 'dev',
+      source: 'git+https://example.com/repo.git#main',
+      gitHosts: ['github.com']
+    })).rejects.toThrow(/Git host is not allowed/)
+    await expect(runCommand('extension-install', {
+      cwd,
+      root: cwd,
+      json: true,
+      profile: 'dev',
+      source: 'git+https://github.com/repo.git',
+      gitHosts: ['github.com']
+    })).rejects.toThrow(/requires #<ref>/)
+  })

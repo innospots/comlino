@@ -74,7 +74,8 @@ comlino --help
 | `check` | 检查配置、DSL、扩展、资源 |
 | `doctor` | 诊断环境、密钥、配置、制品 |
 | `test` | 运行项目测试 |
-| `build` | 生成部署目录骨架 |
+| `build` | 构建 server 与 Vite client，写入模块指纹 |
+| `release` | 构建并打包 per-realm tgz + SHA-256 |
 | `start` | 启动已构建 server |
 | `db status/plan/migrate/generate/seed` | 数据库迁移编排 |
 | `extension ...` | 扩展生命周期 |
@@ -119,10 +120,14 @@ my-app/
       package.json
       config/application.<profile>.yaml
       config/application.prod.yaml
+      src/server/app.ts
       src/server/main.ts
-      src/server/yaml/pages/
-      src/server/yaml/sitemap.yaml
-      src/web/main.ts
+      src/server/dev.ts
+      src/server/yaml/{pages,layouts,sitemap.yaml}
+      src/web/{main.tsx,App.tsx,http-adapter.ts,env.d.ts}
+      vite.config.ts
+      tsconfig.json
+      tsconfig.server.json
       index.html
       public/
     portal/
@@ -130,24 +135,15 @@ my-app/
   modules/
 ```
 
-生成的应用入口使用：
+生成入口分为：
 
-```ts
-const preset = createPortalPreset({ applicationId: '...', listen: true })
-const production = process.env.NODE_ENV === 'production' || process.env.COMLINO_PROFILE === 'prod'
-const app = await bootstrapApplication({
-  root,
-  target: 'portal',
-  sources: [preset.source],
-  components: preset.components,
-  core: {
-    database: { createSchema: !production, entities: preset.entities },
-    security: { /* ... */ }
-  }
-})
-```
+- `src/server/app.ts`：加载配置、扩展部署、包资源目录和 realm preset；
+- `src/server/main.ts`：生产启动，`serveClient: true`；
+- `src/server/dev.ts`：开发启动，Vite middleware 与 API 共用端口；
+- `src/web/App.tsx`：`SitemapApp` + `virtual:comlino-modules`；
+- `vite.config.ts`：`comlinoModules()` 构建期静态导入已启用模块。
 
-生成入口按 `NODE_ENV`/`COMLINO_PROFILE=prod` 关闭自动建表；生产必须使用迁移任务。
+`createSchema` 仅在 dev 开启；生产使用 `comlino db migrate` 或独立 migration job。
 
 ---
 
@@ -219,11 +215,11 @@ comlino dev [--target admin|portal|all]
 
 行为：
 
-- 查找 `apps/<target>/src/server/main.ts`；
-- 使用 `tsx` 启动（生成应用已包含 `tsx` devDependency）；
+- 优先查找 `apps/<target>/src/server/dev.ts`，不存在时回退 `main.ts`；
+- 在 app 目录用 `pnpm exec tsx` 启动；
 - 传入 `COMLINO_PROFILE`；
+- 生成应用的 `dev.ts` 将 Vite middleware 与 API 挂到同一端口；
 - 不执行数据库迁移；
-- 不生成代码；
 - `all` 会同时启动存在的 admin/portal 入口。
 
 ---
@@ -290,13 +286,27 @@ npx vitest run
 comlino build [--target admin|portal|all]
 ```
 
-当前行为：
+行为：
 
-- 为存在的 `apps/<target>` 创建 `dist/`；
-- 写入 `BUILD-INFO.json`；
-- 不执行 ESM 编译、Vite client build、SBOM 或签名。
+- 对存在的 `apps/<target>` 执行 `vite build`（有 `vite.config.ts` 时）；
+- 执行 `tsc -p tsconfig.server.json`，输出 `dist/server`；
+- 校验 `dist/web/index.html`、`dist/web/comlino-modules.json`、`dist/server/main.js`；
+- 写入 `dist/BUILD-INFO.json`。
 
-生产构建仍由应用 CI 完成。
+### 10.1 release
+
+```bash
+comlino release [--target admin|portal|all]
+```
+
+先执行 build，然后为每个 realm 打包：
+
+- app `dist`、config、壳层 YAML、public；
+- 根配置与扩展制品；
+- `release.json`；
+- `release/` 下的 `.tgz` 与 `.sha256`。
+
+当前 release **不内置 SBOM、签名或 vendored runtime node_modules**；生产应将 release 交给独立制品/签名流水线。
 
 ---
 
@@ -343,15 +353,16 @@ comlino db seed
 
 ### 12.3 migrate
 
-当前 CLI 会：
+CLI 会：
 
 1. 读取 Portal/Admin 配置；
-2. 创建当前 Admin + Portal 共享 schema（`createSchema`）；
-3. 收集已安装扩展迁移；
-4. 通过 `ExtensionMigrationCoordinator` 执行；
-5. 失败时退出码 5。
+2. 确保 `cm_extension_migration` 存在；
+3. 首次执行时：空库创建共享 schema；已有框架表则直接 adopt，不重建；
+4. 记录 `comlino.framework:001_console_schema` baseline；已记录时不再重复 `createSchema`；
+5. 收集已安装扩展迁移并通过 `ExtensionMigrationCoordinator` 执行；
+6. 失败时退出码 5。
 
-生产迁移应使用受控 migration job/owner 账号，不建议直接使用开发 CLI 的 `createSchema` 行为。
+生产迁移仍应由受控 migration owner 执行，并先备份。
 
 ### 12.4 generate
 
@@ -370,17 +381,18 @@ comlino db generate add-customer-index --extension modules/customer --dialect po
 migrations/postgresql/<timestamp>_add-customer-index.sql
 ```
 
-只生成占位 SQL；需要手工填写并在 CI 测试。
+从当前 ORM schema diff 生成迁移草稿（不生成 drop table 语句）；必须人工 review，并在三方言 CI 中验证。`--dialect` 必须与当前配置驱动一致。
 
 ### 12.5 seed
 
-当前 `db seed` 只是占位命令，输出：
+执行以下目录中的 `.sql` 文件（按文件名排序）：
 
-```json
-{ "seeded": false, "message": "No seed script generated." }
+```text
+<root>/database/seed/<driver>/
+<apps/realm>/database/seed/<driver>/
 ```
 
-应用应提供自己的 seed 脚本。
+没有文件时返回 `seeded: 0`。CLI 按文件顺序逐条执行 SQL；seed 文件必须幂等，需要事务时在文件中显式 `BEGIN`/`COMMIT`。
 
 ---
 
@@ -396,9 +408,15 @@ comlino extension <command>
 comlino extension install <source>
 ```
 
-`<source>` 可以是目录、ZIP 或 TGZ。安装只写不可变制品，不 enable、不激活。
+`<source>` 可以是：
 
-`--format` 仍可传入，但当前实现按 source 是目录还是文件自动识别。
+- 本地目录；
+- ZIP/TGZ；
+- Git：`git+https://host/repo.git#ref`、`git@host:repo.git#ref`，需要 `--git-host` 允许 hosts；
+- npm spec：`package`、`@scope/package@version`，使用 `npm pack --ignore-scripts`。
+
+Git 必须固定到 ref/commit；npm spec 必须精确或满足 registry 规则。安装只写不可变制品，不 enable、不激活。
+`--format` 仍可传入，但当前实现按 source 类型自动识别。
 `prod` profile 默认拒绝未签名制品；开发 profile 允许本地未签名扩展。
 
 ### 13.2 validate
@@ -453,7 +471,7 @@ comlino extension disable <id> [--target admin|portal|standalone]
 comlino extension upgrade <id> [--source <source>] [--version <version>]
 ```
 
-- 带 `--source`：安装新制品并 enable；
+- 带 `--source`：安装新制品并 enable；支持目录、归档、Git 和 npm；
 - 不带 source：只切换 desired 版本。
 
 ### 13.8 uninstall
@@ -551,13 +569,13 @@ pnpm vitest run packages/cli/test
 
 ## 17. 当前边界
 
-1. `build` 只生成部署骨架，不执行真实 ESM/Vite 构建。
-2. `dev` 不自动迁移数据库。
-3. `db migrate` 当前会 `createSchema`，生产应由受控迁移任务替代。
-4. `db seed` 是占位命令，不生成业务种子。
-5. `start` 需要手工先构建出 `dist/server/main.js`。
-6. `extension apply` 只写 lock，不迁移、不重启。
-7. 扩展安装/启用不激活；激活需要部署和重启。
-8. `--json` 会输出机器结果，但 CLI 不保证诊断日志也 JSON 化。
-9. `generate` 只生成骨架，不自动修改 manifest、路由或数据库迁移。
-10. 生产扩展 apply 应由部署系统执行，不应通过 HTTP/Admin 页面执行。
+1. `dev` 不自动迁移数据库。
+2. production `start` 需要先执行 `build`；release 产物默认不内置 runtime `node_modules`。
+3. `db migrate` 的 framework baseline 只在首次创建时写入；已有升级迁移仍需补充为版本化框架迁移。
+4. `db generate` 只生成当前驱动下的 schema diff 草稿，跨方言需分别生成并 review。
+5. `db seed` 执行应用提供的 SQL；CLI 不生成业务 seed 内容。
+6. `release` 不内置 SBOM、签名或依赖漏洞扫描。
+7. `extension apply` 只写 lock，不迁移、不重启。
+8. 扩展安装/启用不激活；激活需要部署和重启。
+9. `--json` 会输出机器结果，但 CLI 不保证诊断日志也 JSON 化。
+10. `generate` 只生成骨架，不自动修改 manifest、路由或数据库迁移。

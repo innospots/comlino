@@ -1,7 +1,7 @@
 {
   "name": "@comlino/cli",
   "version": "0.1.0",
-  "description": "Comlino CLI: create, generate, dev, check, db, extension, build, start and doctor",
+  "description": "Comlino CLI: create, generate, dev, check, db, extension, build, release, start and doctor",
   "license": "MIT",
   "type": "module",
   "bin": {

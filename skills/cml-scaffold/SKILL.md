@@ -30,8 +30,9 @@ For actual CLI output, supported flags and template gaps, read
   `module/yaml/sitemap.yaml`; keep module IDs/paths consistent with the manifest.
 - Generated pages use `PageHeader` first, no first-level breadcrumb, and table actions
   as inline links in a right-side `fitContent`/`align: center` column.
-- Generated app entry loads package resource catalogs with
-  `loadPackageResourceCatalogs()` and passes `resourceCatalogs` to the Admin/Portal preset.
+- Generated web apps include `src/server/{app,main,dev}.ts`, `src/web/{main.tsx,App.tsx,http-adapter.ts,env.d.ts}`,
+  `vite.config.ts`, client/server tsconfigs and a Pactor login/home layout. `dev` uses
+  the app `dev.ts` with Vite middleware; `main` serves the built client.
 - Generated domain skeletons currently contain entity, repository, status and index only;
   add the missing feature layers and realm-specific endpoints required by the task.
 - In completed code, use one primary definition per file and one endpoint per route.
@@ -42,12 +43,12 @@ For actual CLI output, supported flags and template gaps, read
 - Remove dead commands, unused dependencies and nonexistent template/package paths.
 - `--json` keeps stdout machine-readable; errors use stderr and stable exit codes.
 - Recommended project shape: `apps/<realm>` shells + `packages/<domain>-{core,portal,admin}`.
-  Current `create/generate` still emits `modules/*`; document this gap instead of claiming
-  package templates already exist.
+  `generate extension` currently emits `modules/*` by default; move it under `packages/<domain>-*`
+  when the project uses the split-domain layout.
 - Generated apps may include optional `config/bootstrap/{roles,users}.yaml`; roles use
   flat `resources`, never `grants`; never generate weak default passwords for production.
-- Release scripts should produce per-realm tgz plus `scripts/service.sh` and `service.mjs`;
-  service wrapper uses POSIX sh and delegates PID/health handling to Node.
+- `comlino release` produces per-realm tgz + SHA-256. Production deployment packages add
+  vendored runtime dependencies, SBOM/signature and `scripts/service.sh`/`service.mjs`.
 - Multi-realm extension state is per realm (`extensions.<realm>.yaml/.lock.yaml`); CLI
   `extension install|plan --target admin|portal` selects the matching app config.
 

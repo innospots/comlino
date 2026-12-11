@@ -138,8 +138,9 @@ Reference: [core](../cml-check/references/core.md),
   Resource codes follow `<extension>.<entity>:<action>` and must be declared by the owning
   package with matching scope/targets.
 - Bootstrap is idempotent; never overwrite existing passwords or duplicate bindings.
-- Per-realm release: build, package tgz, ship extensions + runtime packages + node_modules,
-  and expose `scripts/service.sh` (POSIX) over `service.mjs` for lifecycle commands.
+- `comlino release` builds and packages per-realm tgz plus SHA-256; a production deployment
+  package additionally vendors runtime `node_modules`, SBOM/signature and `scripts/service.sh`
+  over `service.mjs` for lifecycle commands.
 
 ## Workflow
 

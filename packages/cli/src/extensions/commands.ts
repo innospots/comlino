@@ -1,11 +1,70 @@
-import { readFile,stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { join,resolve } from 'node:path'
-import { diagnoseExtension,packExtension,validateExtensionDirectory,type ExtensionPlan } from '@comlino/extensions'
+import { tmpdir } from 'node:os'
+import { diagnoseExtension, fetchGitSource, fetchNpmSource, packExtension, SourceSecurityError, validateExtensionDirectory, type ExtensionPlan } from '@comlino/extensions'
 import type { Realm } from '@comlino/base'
 import { CliError,type CommandContext,emit,rootOf,assertOneOf,write } from '../shared/command-context.js'
 import { installerFor } from './installer.js'
 
 const EXTENSION_TARGETS = ['admin', 'portal', 'standalone'] as const
+
+interface AcquiredSource { directory?: string; archive?: string; cleanup: () => Promise<void> }
+
+function gitRef(source: string): string | undefined { const index = source.lastIndexOf('#'); return index >= 0 ? source.slice(index + 1) : undefined }
+
+function gitUrl(source: string): string {
+  const withoutPrefix = source.startsWith('git+') ? source.slice(4) : source
+  const index = withoutPrefix.lastIndexOf('#')
+  return index >= 0 ? withoutPrefix.slice(0, index) : withoutPrefix
+}
+
+function looksGit(source: string): boolean { return source.startsWith('git+') || source.startsWith('git@') || source.startsWith('ssh://') || /(^|\/)git@/.test(source) || /\.git(?:#|$)/.test(source) }
+
+function looksNpm(source: string): boolean { return /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+(@[^/\s]+)?$/i.test(source) }
+
+async function acquireSource(context: CommandContext): Promise<AcquiredSource> {
+  const raw = String(context.source ?? '')
+  const local = resolve(context.cwd, raw)
+  if (existsSync(local)) {
+    const info = await stat(local)
+    return info.isDirectory()
+      ? { directory: local, cleanup: async () => undefined }
+      : { archive: local, cleanup: async () => undefined }
+  }
+  if (looksGit(raw)) {
+    const ref = (context.ref as string | undefined) ?? gitRef(raw)
+    if (!ref) throw new CliError('Git source requires #<ref> or --ref <ref>', 2)
+    const hosts = Array.isArray(context.gitHosts)
+      ? context.gitHosts.map(String)
+      : typeof context.gitHosts === 'string' ? context.gitHosts.split(',').map((entry) => entry.trim()).filter(Boolean) : []
+    try {
+      const fetched = await fetchGitSource(gitUrl(raw), ref, { allowedHosts: hosts })
+      return { directory: fetched.directory, cleanup: fetched.cleanup }
+    } catch (error) {
+      if (error instanceof SourceSecurityError) throw new CliError(error.message, 4)
+      throw error
+    }
+  }
+  if (looksNpm(raw)) {
+    const destination = await mkdtemp(join(tmpdir(), 'comlino-npm-'))
+    try {
+      const fetched = await fetchNpmSource(raw, destination)
+      return { archive: fetched.archive, cleanup: async () => rm(destination, { recursive: true, force: true }) }
+    } catch (error) {
+      await rm(destination, { recursive: true, force: true }).catch(() => undefined)
+      if (error instanceof SourceSecurityError) throw new CliError(error.message, 4)
+      throw error
+    }
+  }
+  throw new CliError(`Extension source not found: ${raw}`, 2)
+}
+
+async function installSource(installer: Awaited<ReturnType<typeof installerFor>>, acquired: AcquiredSource) {
+  return acquired.directory !== undefined
+    ? installer.installDirectory(acquired.directory)
+    : installer.installArchive(acquired.archive!)
+}
 
 export async function extensionInstall(context: CommandContext): Promise<void> {
   const format = context.format as string | undefined
@@ -13,16 +72,17 @@ export async function extensionInstall(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const target = (context.target as 'admin' | 'portal' | 'standalone' | undefined) ?? 'portal'
   const installer = await installerFor(root, context.profile, target)
-  const source = resolve(context.cwd, context.source as string)
-  const info = await stat(source)
-  const result = info.isDirectory()
-    ? await installer.installDirectory(source)
-    : await installer.installArchive(source)
-  await emit(
-    context,
-    { id: result.artifact.id, version: result.artifact.version, digest: result.artifact.digest, operationId: result.operationId },
-    `Installed ${result.artifact.id}@${result.artifact.version} (${result.artifact.digest})`
-  )
+  const acquired = await acquireSource(context)
+  try {
+    const result = await installSource(installer, acquired)
+    await emit(
+      context,
+      { id: result.artifact.id, version: result.artifact.version, digest: result.artifact.digest, operationId: result.operationId },
+      `Installed ${result.artifact.id}@${result.artifact.version} (${result.artifact.digest})`
+    )
+  } finally {
+    await acquired.cleanup().catch(() => undefined)
+  }
 }
 
 export async function extensionValidate(context: CommandContext): Promise<void> {
@@ -97,11 +157,14 @@ export async function extensionUpgrade(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const installer = await installerFor(root, context.profile)
   if (context.source) {
-    const source = resolve(context.cwd, context.source as string)
-    const info = await stat(source)
-    const result = info.isDirectory() ? await installer.installDirectory(source) : await installer.installArchive(source)
-    await installer.enable({ id: result.artifact.id, version: result.artifact.version })
-    await emit(context, { id: result.artifact.id, version: result.artifact.version }, `Installed and enabled ${result.artifact.id}@${result.artifact.version}`)
+    const acquired = await acquireSource(context)
+    try {
+      const result = await installSource(installer, acquired)
+      await installer.enable({ id: result.artifact.id, version: result.artifact.version })
+      await emit(context, { id: result.artifact.id, version: result.artifact.version }, `Installed and enabled ${result.artifact.id}@${result.artifact.version}`)
+    } finally {
+      await acquired.cleanup().catch(() => undefined)
+    }
   } else {
     await installer.enable({ id: context.id as string, version: context.version as string | undefined })
     await emit(context, { id: context.id, version: context.version }, `Enabled ${context.id}`)

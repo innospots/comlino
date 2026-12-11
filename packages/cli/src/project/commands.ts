@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdir,readdir } from 'node:fs/promises'
+import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadApplicationConfig, type AppProfile } from '@comlino/core/config'
 import { ArtifactStore,diagnoseExtension } from '@comlino/extensions'
@@ -33,15 +34,18 @@ export async function checkProject(context: CommandContext): Promise<void> {
       }
     }
   }
-  const modules = join(root, 'modules')
-  if (existsSync(modules)) {
-    for (const entry of await readdir(modules, { withFileTypes: true })) {
+  for (const container of ['modules', 'packages']) {
+    const directory = join(root, container)
+    if (!existsSync(directory)) continue
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue
+      const extensionRoot = join(directory, entry.name)
+      if (!existsSync(join(extensionRoot, 'extension.yaml'))) continue
       try {
-        const result = await diagnoseExtension(join(modules, entry.name))
-        for (const issue of result.issues) issues.push({ severity: issue.severity, code: issue.code, message: `modules/${entry.name}: ${issue.message}` })
+        const result = await diagnoseExtension(extensionRoot)
+        for (const issue of result.issues) issues.push({ severity: issue.severity, code: issue.code, message: `${container}/${entry.name}: ${issue.message}` })
       } catch (error) {
-        issues.push({ severity: 'error', code: 'EXTENSION', message: `modules/${entry.name}: ${(error as Error).message}` })
+        issues.push({ severity: 'error', code: 'EXTENSION', message: `${container}/${entry.name}: ${(error as Error).message}` })
       }
     }
   }
@@ -99,15 +103,19 @@ export async function dev(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const target = assertOneOf(context.target as string | undefined, APP_TARGETS, 'target', 'all')
   const apps = (target === 'all' ? ['admin', 'portal'] : [target]).filter((app) =>
+    existsSync(join(root, 'apps', app, 'src', 'server', 'dev.ts')) ||
     existsSync(join(root, 'apps', app, 'src', 'server', 'main.ts'))
   )
-  const children = apps.map((app) =>
-    spawn('npx', ['tsx', join(root, 'apps', app, 'src', 'server', 'main.ts')], {
-      cwd: root,
+  const children = apps.map((app) => {
+    const appRoot = join(root, 'apps', app)
+    const devEntry = join(appRoot, 'src', 'server', 'dev.ts')
+    const entry = existsSync(devEntry) ? devEntry : join(appRoot, 'src', 'server', 'main.ts')
+    return spawn('pnpm', ['exec', 'tsx', '--env-file-if-exists=../../.env', entry], {
+      cwd: appRoot,
       stdio: 'inherit',
       env: { ...process.env, COMLINO_PROFILE: context.profile }
     })
-  )
+  })
   if (children.length === 0) throw new CliError('No app entry found', 2)
   await emit(context, { started: apps }, `Started ${apps.join(', ')}`)
   await new Promise<void>((resolve) => {
@@ -120,21 +128,101 @@ export async function dev(context: CommandContext): Promise<void> {
   })
 }
 
-/** Prepare deployment skeleton directories for targets. */
+/** Build server ESM and every frontend module into per-realm dist output. */
 export async function build(context: CommandContext): Promise<void> {
   const root = rootOf(context)
   const target = assertOneOf(context.target as string | undefined, APP_TARGETS, 'target', 'all')
-  const built: string[] = []
+  const built: Array<{ target: string; client: boolean; server: boolean }> = []
   for (const app of target === 'all' ? ['admin', 'portal'] : [target]) {
     const appRoot = join(root, 'apps', app)
     if (!existsSync(appRoot)) continue
+    const packageFile = join(appRoot, 'package.json')
+    const packageVersion = existsSync(packageFile)
+      ? JSON.parse(await readFile(packageFile, 'utf8')).version ?? '0.1.0'
+      : '0.1.0'
+    const client = existsSync(join(appRoot, 'vite.config.ts'))
+    if (client) await runCommandIn(appRoot, 'pnpm', ['exec', 'vite', 'build'], 'Vite build')
+    const server = existsSync(join(appRoot, 'tsconfig.server.json'))
+    if (server) await runCommandIn(appRoot, 'pnpm', ['exec', 'tsc', '-p', 'tsconfig.server.json'], 'TypeScript server build')
     const dist = join(appRoot, 'dist')
     await mkdir(dist, { recursive: true })
-    await write(join(dist, 'BUILD-INFO.json'), `${JSON.stringify({ target: app, builtAt: new Date().toISOString(), version: '0.1.0' }, null, 2)}\n`)
-    built.push(app)
+    await write(join(dist, 'BUILD-INFO.json'), `${JSON.stringify({
+      target: app,
+      version: packageVersion,
+      builtAt: new Date().toISOString(),
+      client,
+      server
+    }, null, 2)}\n`)
+    if (client && !existsSync(join(dist, 'web', 'index.html'))) {
+      throw new CliError(`Client build did not produce dist/web/index.html for ${app}`, 1)
+    }
+    if (client && !existsSync(join(dist, 'web', 'comlino-modules.json'))) {
+      throw new CliError(`Client build did not produce dist/web/comlino-modules.json for ${app}`, 1)
+    }
+    if (server && !existsSync(join(dist, 'server', 'main.js'))) {
+      throw new CliError(`Server build did not produce dist/server/main.js for ${app}`, 1)
+    }
+    built.push({ target: app, client, server })
   }
   if (built.length === 0) throw new CliError('No apps found to build', 2)
-  await emit(context, { built }, `Prepared distributions for ${built.join(', ')} (run your ESM build next).`)
+  await emit(context, { built }, `Built ${built.map((entry) => entry.target).join(', ')}`)
+}
+
+async function runCommandIn(cwd: string, command: string, args: string[], label: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(command, args, { cwd, stdio: 'inherit', env: process.env })
+    child.on('exit', (code) => code === 0 ? resolve() : reject(new CliError(`${label} failed with exit code ${code}`, 1)))
+    child.on('error', reject)
+  })
+}
+
+/** Build and package one immutable artifact per realm. */
+export async function release(context: CommandContext): Promise<void> {
+  const root = rootOf(context)
+  const target = assertOneOf(context.target as string | undefined, APP_TARGETS, 'target', 'all')
+  await build({ ...context, target })
+  const releaseRoot = join(root, 'release')
+  await mkdir(releaseRoot, { recursive: true })
+  const released: Array<{ target: string; output: string; digest: string }> = []
+  const rootPackage = existsSync(join(root, 'package.json'))
+    ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name?: string; version?: string }
+    : {}
+  for (const app of target === 'all' ? ['admin', 'portal'] : [target]) {
+    const appRoot = join(root, 'apps', app)
+    if (!existsSync(appRoot)) continue
+    if (!existsSync(join(appRoot, 'dist', 'server', 'main.js'))) throw new CliError(`Build output missing for ${app}; run comlino build first`, 1)
+    const appPackage = JSON.parse(readFileSync(join(appRoot, 'package.json'), 'utf8')) as { version?: string }
+    const staging = join(releaseRoot, `.staging-${app}`)
+    rmSync(staging, { recursive: true, force: true })
+    mkdirSync(join(staging, 'apps', app), { recursive: true })
+    cpSync(appRoot, join(staging, 'apps', app), {
+      recursive: true,
+      filter: (path) => !['node_modules', 'test', 'data', '.env', 'release'].includes(path.split('/').at(-1) ?? '')
+    })
+    if (existsSync(join(root, 'config'))) cpSync(join(root, 'config'), join(staging, 'config'), { recursive: true })
+    if (existsSync(join(root, 'extensions'))) cpSync(join(root, 'extensions'), join(staging, 'extensions'), { recursive: true })
+    mkdirSync(join(staging, 'data'), { recursive: true })
+    writeFileSync(join(staging, 'data', '.gitkeep'), '')
+    writeFileSync(join(staging, 'release.json'), `${JSON.stringify({
+      realm: app,
+      name: rootPackage.name ?? 'comlino-app',
+      version: rootPackage.version ?? appPackage.version ?? '0.1.0',
+      builtAt: new Date().toISOString(),
+      appDir: `apps/${app}`,
+      profile: 'prod'
+    }, null, 2)}\n`)
+    writeFileSync(join(staging, 'README.md'), `# ${rootPackage.name ?? 'Comlino'} ${app}\n\nThis release contains built app assets, config, shell YAML and extension artifacts. Runtime dependencies are not vendored; install them with the same package manager used by the deployment.\n`)
+    const releaseName = (rootPackage.name ?? 'comlino-app').replace(/^@[^/]+\//, '')
+    const output = join(releaseRoot, `${releaseName}-${app}-${appPackage.version ?? '0.1.0'}.tgz`)
+    const result = spawnSync('tar', ['-czf', output, '-C', staging, '.'], { stdio: 'inherit' })
+    if (result.status !== 0) throw new CliError(`tar failed for ${app}`, 1)
+    const digest = createHash('sha256').update(readFileSync(output)).digest('hex')
+    writeFileSync(`${output}.sha256`, `${digest}\n`)
+    rmSync(staging, { recursive: true, force: true })
+    released.push({ target: app, output, digest })
+  }
+  if (released.length === 0) throw new CliError('No apps found to release', 2)
+  await emit(context, { released }, released.map((entry) => `${entry.target}: ${entry.output} (${entry.digest})`).join('\n'))
 }
 
 /** Start a built server entry with the selected profile. */
@@ -143,7 +231,7 @@ export async function start(context: CommandContext): Promise<void> {
   const target = assertOneOf(context.target as string | undefined, START_TARGETS, 'target', 'portal')
   const main = join(root, 'apps', target, 'dist', 'server', 'main.js')
   if (!existsSync(main)) throw new CliError(`Built entry not found: ${main}`, 2)
-  const child = spawn(process.execPath, [main], {
+  const child = spawn(process.execPath, ['--env-file-if-exists=../../.env', main], {
     cwd: join(root, 'apps', target),
     stdio: 'inherit',
     env: { ...process.env, COMLINO_PROFILE: context.profile }

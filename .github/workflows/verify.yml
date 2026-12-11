@@ -22,6 +22,22 @@ jobs:
       - run: pnpm build
       - run: pnpm schema:test
       - run: pnpm lint:arch
+      - run: pnpm --filter @comlino/example-admin-app build
+
+  admin-portal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.8.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: cd examples/admin-portal && pnpm install --frozen-lockfile
+      - run: cd examples/admin-portal && pnpm typecheck
+      - run: cd examples/admin-portal && pnpm test
 
   databases:
     runs-on: ubuntu-latest

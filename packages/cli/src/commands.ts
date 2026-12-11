@@ -3,7 +3,7 @@ import { createApp } from './scaffold/create-app.js'
 import { generateExtension } from './scaffold/generate-extension.js'
 import { generateDomain } from './scaffold/generate-domain.js'
 import { extensionInstall,extensionValidate,extensionPack,extensionList,extensionInspect,extensionEnable,extensionDisable,extensionUpgrade,extensionUninstall,extensionPlan,extensionApply,extensionLink } from './extensions/commands.js'
-import { checkProject,doctor,runTests,dev,build,start } from './project/commands.js'
+import { checkProject,doctor,runTests,dev,build,start,release } from './project/commands.js'
 import { dbStatus,dbPlan,dbMigrate,dbGenerate,dbSeed } from './database/commands.js'
 
 /** Dispatch a parsed CLI command to its implementation. */
@@ -25,6 +25,8 @@ export async function runCommand(name: string, context: CommandContext): Promise
       return dev(context)
     case 'build':
       return build(context)
+    case 'release':
+      return release(context)
     case 'start':
       return start(context)
     case 'db-status':

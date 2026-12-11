@@ -81,6 +81,13 @@ export async function runCli(argv = process.argv): Promise<void> {
       await runCommand('build', { ...contextOf(), target: options.target })
     })
   program
+    .command('release')
+    .description('build and package immutable per-realm artifacts')
+    .option('--target <target>', 'admin|portal|all', 'all')
+    .action(async (options: { target: string }) => {
+      await runCommand('release', { ...contextOf(), target: options.target })
+    })
+  program
     .command('start')
     .description('start a built application')
     .option('--target <target>', 'admin|portal|standalone', 'portal')
@@ -104,8 +111,10 @@ export async function runCli(argv = process.argv): Promise<void> {
     .command('install <source>')
     .option('--format <format>', 'auto|zip|tgz|dir')
     .option('--target <target>', 'admin|portal|standalone', 'portal')
-    .action(async (source: string, options: { format?: string; target: string }) => {
-      await runCommand('extension-install', { ...contextOf(), source, format: options.format, target: options.target })
+    .option('--ref <ref>', 'Git ref/commit')
+    .option('--git-host <hosts>', 'comma-separated allowed Git hosts')
+    .action(async (source: string, options: { format?: string; target: string; ref?: string; gitHost?: string }) => {
+      await runCommand('extension-install', { ...contextOf(), source, format: options.format, target: options.target, ref: options.ref, gitHosts: options.gitHost })
     })
   extension
     .command('validate <path>')
@@ -136,10 +145,12 @@ export async function runCli(argv = process.argv): Promise<void> {
     })
   extension
     .command('upgrade <id>')
-    .option('--source <source>', 'archive or directory')
+    .option('--source <source>', 'archive, directory, Git or npm source')
     .option('--version <version>')
-    .action(async (id: string, options: { source?: string; version?: string }) => {
-      await runCommand('extension-upgrade', { ...contextOf(), id, source: options.source, version: options.version })
+    .option('--ref <ref>', 'Git ref/commit')
+    .option('--git-host <hosts>', 'comma-separated allowed Git hosts')
+    .action(async (id: string, options: { source?: string; version?: string; ref?: string; gitHost?: string }) => {
+      await runCommand('extension-upgrade', { ...contextOf(), id, source: options.source, version: options.version, ref: options.ref, gitHosts: options.gitHost })
     })
   extension
     .command('uninstall <id>')

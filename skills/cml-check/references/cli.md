@@ -18,17 +18,22 @@ second runtime kernel.
 ## Required behavior
 
 - Root discovery prefers the workspace marker and works from nested app directories.
-- `create` generates a coherent app: correct appId, profiles, dependencies, runtime
-  entry, YAML, tests and production schema/security flags.
+- `create` generates a coherent app: correct appId, profiles, dependencies, server
+  app/main/dev entries, Pactor host client, Vite config, YAML/layouts, tests and production
+  schema/security flags.
 - `generate extension` preserves fully qualified IDs, writes manifest, package metadata,
   tsconfig, contribution/component, migrations, config and a runnable test skeleton.
 - `generate domain` generates matching entity/repository/contract/index skeletons for
   tenant/workspace/project/system scopes, including the correct ID field and base
   repository.
-- `db migrate` handles schema/migration boundaries and closes ORM resources on failure;
-  production auto-create behavior is explicit and documented.
-- Extension commands use immutable artifacts; `prod` rejects unsigned installs and
+- `db migrate` creates a one-time framework baseline record, then runs extension migrations;
+  it closes ORM resources on failure. `db generate` emits a schema-diff draft and `db seed`
+  executes application seed SQL.
+- Extension install supports local directories/archives, pinned Git refs with host allowlists,
+  and npm specs with lifecycle scripts disabled. `prod` rejects unsigned installs and
   development local links. `apply` never migrates/activates/restarts.
+- `build` runs Vite client and server TypeScript builds and validates the module fingerprint;
+  `release` produces per-realm tgz + SHA-256.
 - `--json` keeps stdout machine-readable; errors go to stderr with stable exit codes.
 - Do not leave dead commands, unused dependencies, nonexistent package dirs or stale
   template references.

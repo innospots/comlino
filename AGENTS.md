@@ -273,9 +273,12 @@ tsc -p tsconfig.server.json             # -> dist/server
 
 发布包：
 
-- 每个 realm 独立打包，包含：应用 `dist/server` + `dist/web` + config + shell YAML、
+- 生产部署包每个 realm 独立打包，包含：应用 `dist/server` + `dist/web` + config + shell YAML、
   该 realm 已启用的扩展制品、运行时 `node_modules`、`scripts/service.sh` 与
   `service.mjs`、`release.json`。
+- `comlino release` 生成通用 per-realm tgz（dist/config/壳层 YAML/扩展制品/release.json）与
+  SHA-256；生产部署包还需由部署流水线补入运行时 `node_modules`、`service.sh|mjs`、
+  SBOM 与签名。
 - 发布包不包含 TypeScript/Vite/Vitest/React/Pactor UI 等仅构建期依赖，不带 source map。
 - 数据迁移是独立任务，不在应用启动、`apply` 或前端构建时执行。
 - 参考实现与脚本：`examples/admin-portal/scripts/{pack-module,install-extensions,package-release}.mjs`；

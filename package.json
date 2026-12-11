@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dev": "tsx packages/cli/src/bin.ts dev",
-    "lint:arch": "tsx packages/cli/src/bin.ts check",
+    "lint:arch": "tsx packages/cli/src/bin.ts check --root examples/admin && tsx packages/cli/src/bin.ts check --root examples/admin-portal && tsx packages/cli/src/bin.ts check --root examples/multi-tenant-portal && tsx packages/cli/src/bin.ts check --root examples/project-portal && tsx packages/cli/src/bin.ts check --root examples/workspace-portal",
     "clean": "rm -rf packages/*/dist examples/*/dist",
     "schema:generate": "node scripts/generate-db-schema.mjs",
     "schema:test": "vitest run tests/database-schema.test.ts"

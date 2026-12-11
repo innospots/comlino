@@ -19,6 +19,13 @@ these examples. Generate in a fresh directory; existing destinations are rejecte
 
 ## What generators actually create
 
+- `create` for web presets writes `src/server/{app,main,dev}.ts`, a Pactor host under
+  `src/web/`, `vite.config.ts`, client/server tsconfigs, layouts/login/home YAML and
+  SQLite dev config. `dev` prefers `dev.ts` and mounts Vite middleware on the API port;
+  `build` runs Vite plus server TypeScript; `release` produces per-realm tgz + SHA-256.
+- `db migrate` records one framework baseline (create on empty, adopt existing tables)
+  and then runs installed extension migrations. `db generate` emits a non-destructive
+  schema-diff draft; `db seed` runs app `database/seed/<driver>/*.sql`.
 - Extension generation writes `extension.yaml`, package and TypeScript config. Backend
   variants add contribution/component stubs, prebuilt placeholder entries, config,
   migration directories and a placeholder test. UI variants add a basic YAML module.
