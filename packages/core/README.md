@@ -167,17 +167,14 @@ usr_0k3m9q2xlpab
 | 前缀 | 实体/领域 | 前缀 | 实体/领域 |
 |---|---|---|---|
 | `usr` | User | `crd` | Credential |
-| `ses` | Session | `—` | API Key（未实现） |
-| `rol` | Role | `rbd` | Role Binding |
-| `grt` | Permission Grant | `dpl` | Data Policy（未实现） |
-| `res` | Resource（未实现） | `nav` | Navigation |
+| `ses` | Session | `rol` | Role |
+| `rbd` | Role Binding | `grt` | Permission Grant |
+| `res` | Resource | `nav` | Navigation |
 | `dic` | Dictionary | `dit` | Dictionary Item |
 | `set` | Setting | `tnt` | Tenant |
 | `mbr` | Membership | `inv` | Invitation |
-| `org` | Organization | `omr` | Organization Member |
 | `wsp` | Workspace | `prj` | Project |
 | `opl` | Operation Log | `lgl` | Login Log |
-| `sec` | Security Event | `fil` | File |
 | `ext` | Extension | `cus` | Customer（示例业务） |
 
 ```ts

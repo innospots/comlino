@@ -38,7 +38,7 @@ flowchart TD
 生产迁移由外部任务提前完成；开发 CLI 先迁移后启动两个 app。收集阶段如果失败不得进入监听。就绪需所有必需组件健康，不以 import 成功代替就绪。停止先 readiness false，拒绝新业务，取消/等待任务和流（有上限），按逆依赖顺序释放组件，再关闭 ORM/pool、日志 flush。资源实际所有者负责 cleanup，幂等；超时记录并退出非零。组件自有事件订阅/定时器用 Cordis effect 绑定，具体异步释放语义在 G0 验证。
 
 ## 扩展点公共接口草案
-`ctx.database`、`ctx.logging`、`ctx.i18n`、`ctx.config`、`ctx.api`、`ctx.identity`、`ctx.authorization`、`ctx.resources`、`ctx.settings`、`ctx.dictionary`、`ctx.navigation`、`ctx.files`、`ctx.cache`、`ctx.scheduler`、`ctx.secrets`、`ctx.audit`；以 package subpath 导出契约及 Cordis 类型扩展。`registrar.entities() / migrations() / statusCodes() / messages() / resources() / settings() / dictionaries() / modules()` 为启动前贡献；`ctx.api.register()` 为装配阶段运行注册。示例签名见 reference/extension-contract.ts，全部是拟定 API。
+`ctx.database`、`ctx.logging`、`ctx.i18n`、`ctx.config`、`ctx.api`、`ctx.identity`、`ctx.authorization`、`ctx.resources`、`ctx.settings`、`ctx.dictionary`、`ctx.navigation`、`ctx.cache`、`ctx.scheduler`、`ctx.secrets`、`ctx.audit`；以 package subpath 导出契约及 Cordis 类型扩展。`registrar.entities() / migrations() / statusCodes() / messages() / resources() / settings() / dictionaries() / modules()` 为启动前贡献；`ctx.api.register()` 为装配阶段运行注册。
 
 ## 运行时变化策略
 可在线修改字典值、菜单、设置、翻译、兼容 DSL（原子换快照、重新校验权限）；仅在组件本身支持可取消资源时热启停任务/订阅。新增实体、路由、认证 provider、客户端 JS、依赖版本默认整应用重建或重启。不要假定 Fastify listen 后可注册路由。插件停用后清除资源注册、菜单、缓存及订阅；进程内 ESM 模块不能保证真正卸载，重启为安全基线。

@@ -44,8 +44,7 @@ path needs a negative test.
 - role/grant/binding tenant filtering; system-role protection;
 - owner transfer and membership removal authorization;
 - settings realm/scope/security floor; dictionary/navigation removal and overrides;
-- credential/setting/channel unique keys;
-- file size limit, cleanup and object scope;
+- credential/setting unique keys;
 - audit idempotency and route audit persistence.
 
 ### Web / pages

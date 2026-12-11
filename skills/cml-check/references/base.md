@@ -9,7 +9,7 @@ SDK clients and server code:
 - success/failure envelopes and page results;
 - pagination and stable sort rules;
 - identity, Scope, ownership and authorization context types;
-- data-policy predicates and field policies;
+- structured row predicates and field policies;
 - locale/timezone helpers and interpolation;
 - in-process event/audit contracts;
 - small pure helpers such as `buildTree()`.
@@ -42,7 +42,7 @@ database, filesystem, network or a service, it belongs in `core` or above.
 | `scope.ts` | Access position and containment | `Scope`, `parseScope()`, `scopeContains()`, `scopeKey()`, `tenantIdOf()`, `sameTenant()` |
 | `ownership.ts` | Owned-resource vocabulary | `Ownership`, `OwnerType`, `isOwner()`, `ownershipKey()` |
 | `context.ts` | Request/execution/authorization context | `RequestContext`, `ExecutionContext`, `AuthorizationContext`, `FieldAccess`, `Predicate`, `isAuthorizationContext()` |
-| `predicate.ts` | Safe data-policy predicate AST | `validatePredicate()`, `mergePredicates()`, `evaluatePredicate()`, `predicateFields()`, `intersectFieldPolicies()` |
+| `predicate.ts` | Safe row predicate AST and field-policy intersection | `validatePredicate()`, `mergePredicates()`, `evaluatePredicate()`, `predicateFields()`, `intersectFieldPolicies()` |
 | `events.ts` | Domain/audit/outbox contracts | `DomainEvent`, `AuditEvent`, `OutboxEntry`, `EventHandler` |
 | `types.ts` | Small shared types/tree helper | `Mapper`, `Codec`, `TreeNode`, `buildTree()` |
 
@@ -70,7 +70,6 @@ export const CustomerCodes = defineCodes('CRM', {
 - `system` and `platform` are deployment-wide control positions.
 - `tenant` is the mandatory data boundary for tenant data.
 - `workspace` and `project` are optional nesting inside a tenant.
-- `organization` is a legacy compatibility scope; new profiles should not mount it.
 - `scopeContains(parent, child)` is a containment check, not a role check.
 - `parseScope()` validates shape; it must not be treated as authorization proof.
   Authorization services must still verify membership, bindings and parent relationships.

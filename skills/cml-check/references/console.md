@@ -2,13 +2,13 @@
 
 ## Purpose
 
-`@comlino/console` owns shared enterprise domains for Admin and Portal:
+`@comlino/console` owns shared platform domains for Admin and Portal:
 
 - identity: users, password credentials, sessions and login audit;
-- IAM: resources, roles, grants, scoped bindings, data/field policies;
+- IAM: resources, roles, grants, scoped bindings and field policies;
 - tenant lifecycle: tenants, memberships, invitations, owner transfer, tenant profile;
-- organization / workspace / project optional scope modules;
-- navigation, dictionaries, settings, operation/security audit and files.
+- workspace / project optional scope modules;
+- navigation, dictionaries, settings and operation audit.
 
 It is a domain and composition package. It does not own Fastify, Pactor rendering or
 the application bootstrap. Admin/Portal presets compose it with Service and Web.
@@ -37,10 +37,9 @@ base <- core <- service <- console <- admin / portal
 | identity | `identity/{entities,service}.ts` |
 | IAM | `iam/{entities,service}.ts` |
 | tenant | `tenant/{entities,initializer,profile-service,service}.ts` |
-| organization/workspace/project | `<domain>/{entity,service}.ts` |
+| workspace/project | `<domain>/{entity,service}.ts` |
 | navigation/dictionary/settings | `<domain>/{entity,service}.ts` |
 | audit | `audit/{entity,service}.ts` |
-| files | `file/{entity,service}.ts` |
 
 ## Invariants
 
@@ -67,29 +66,23 @@ base <- core <- service <- console <- admin / portal
   admin bootstrap role is seeded through the admin realm path.
 - Owner role/membership binding is created transactionally with the tenant. Owner transfer
   revokes the old binding and activates the new one in the same transaction.
-- Data policies are loaded only from the current application/realm; tenant policies must
-  be global (`''`) or match the request tenant.
 - Authorization cache must be invalidated after role/grant/binding/resource changes.
 
 ### Tenant and optional modules
 
 - Tenant creation writes tenant + owner membership + required IAM initializer atomically.
 - Personal/single provisioning is idempotent; multi mode leaves tenant selection to users.
-- Organization members must be active tenant members. Organization/workspace/project
-  mutations carry tenant scope; project creation requires an active tenant workspace.
+- Workspace/project mutations carry tenant scope; project creation requires an active
+  tenant workspace. `ORGANIZATION` is only a tenant type value, not an organization domain.
 - `TenantProfile` is metadata, not a scope, and cannot authorize data.
 
-### Projections and files
+### Projections
 
 - Resource sync deactivates removed resources; grants remain recorded but stop matching.
 - Navigation sync resolves declared parents, updates system path/resource/order, preserves
   user overrides (`system = false`), and disables removed system entries.
 - Dictionary sync updates/retires declared items and preserves tenant overrides. Listing
   must return one effective dictionary per namespace/code, with tenant overriding app.
-- File object keys are framework generated. File limit comes from
-  `console.file.maxBytes` (security floor) and is enforced while streaming. Metadata
-  persistence failure deletes the object; deletion is soft metadata + object removal.
-
 ## HTTP rules
 
 - Every route has an explicit `access` policy and uses the Service auth/scope/IAM order.
@@ -134,7 +127,6 @@ databases require a migration; generated `001_console_schema.sql` is for fresh i
 - [ ] Settings resolve per realm; security floor cannot be overridden.
 - [ ] Credential/setting unique keys include application/realm where designed.
 - [ ] Navigation/dictionary sync handles removal and override precedence.
-- [ ] File limit enforced before full object persistence; cleanup on failure.
 - [ ] Errors use stable Console codes and do not leak internals.
 - [ ] Tests cover cross-tenant reads and mutations, not only list filtering.
 - [ ] Docs/schema/test counts match the implemented behavior.

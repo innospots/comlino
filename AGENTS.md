@@ -398,8 +398,6 @@ pnpm --filter <app> build
   初始化路径。
 - 租户创建必须原子写入 tenant + owner membership + 必需 IAM 初始化；owner 转移在同一
   事务内撤销旧 binding、激活新 binding。
-- 数据策略只从当前 application/realm 加载；租户策略必须是全局（`''`）或匹配请求
-  租户。角色/grant/binding/资源变化后必须清空授权缓存。
 - `TenantProfile` 是元数据，不是 scope，不能用于授权。
 
 Bootstrap 角色/用户：
@@ -488,9 +486,9 @@ new WebHostService({
   语义声明；跨租户 ID 返回 404，不泄露存在性。
 - 认证与授权失败必须在执行 handler 前终止，且不产生数据、会话或审计之外的副作用。
 - 密码用 Argon2id；Session 只存键控摘要；Secret 用带 AAD 和版本号的
-  AES-256-GCM envelope；比较使用常量时间。API Key 尚未实现。
+  AES-256-GCM envelope；比较使用常量时间。
 - 密钥、Token、密文、SQL、堆栈、文件路径不得进入日志、错误、URL、审计详情或导出。
-- 审计按 `eventId` 幂等；HTTP/安全审计与技术日志分离；关键操作审计失败时 fail closed。
+- 审计按 `eventId` 幂等；HTTP/操作/登录审计与技术日志分离；关键操作审计失败时 fail closed。
 - 请求级业务只通过基于 `AuthorizationContext` 的 Scoped Repository（`BaseRepository` 及领域
   Repository）访问数据；系统/启动服务只通过 `BoundaryRepository`。禁止裸 EntityManager，禁止直接
   序列化实体。

@@ -43,10 +43,10 @@ Fastify hooks: onRequest 初始化 request context 和 request/trace id；认证
 |第三方协议|原生响应适配，仍经过安全、审计、脱敏|
 
 ## 治理
-RequestId 可信生成，外来 correlation ID 验证长度/字符；Trace ID OTel 可选。Pino 与 Fastify 共用 logger 机制。Body、query、headers 限制；timeout/AbortSignal，幂等操作有限重试；限流按 IP/用户/租户/route，集群选 Redis 等。Idempotency-Key 按 app/realm/actor/scope/route 命名，存请求摘要，冲突 409，结果与副作用一致；过期及并发处理。服务间认证选短时 JWT/mTLS/HMAC（按协议）；HMAC 防重放 timestamp/nonce、签规范化 method/path/body digest，nonce 原子登记，TLS 必需；不自行开发 ECDHE 等传输加密协议。健康检查 liveness 不泄露详情，readiness 检查依赖/迁移/扩展，draining false。
+RequestId 可信生成，外来 correlation ID 验证长度/字符。Pino 与 Fastify 共用 logger 机制。Body、query、headers 限制；timeout/AbortSignal。服务间认证使用明确的内部凭据；TLS 由部署层终止或应用提供。健康检查 liveness 不泄露详情，readiness 检查依赖/迁移/扩展，draining false。
 
 ## CORS
 默认 same-origin，`server.cors.enabled=false`；按精确 origin allowlist 开启，methods/allowedHeaders/exposedHeaders/credentials/maxAge 见 schema。credentials=true 禁止 wildcard，禁止任意反射 Origin 或危险正则；OPTIONS 不要求登录，但实际请求必须鉴权。浏览器 CORS 不限制 server-to-server，也不能替代 CSRF。WebSocket 单独 Origin 校验。Cookie Secure/HttpOnly/SameSite，跨站 cookie 需明确配置并 CSRF token+Origin 校验；同源也应防 CSRF。插件只声明需求，不得放宽应用级策略。`@fastify/cors` 适配按锁版本测试。
 
 ## 验收
-所有 route 通过声明检查；未认证/越权/schema 错误不执行业务；预检不触发业务，跨域禁任意凭据；错误映射、中英消息、requestId 一致；流取消、WS 撤权、超时、上传失败清理、限流、并发上下文、审计 exactly-once 逻辑去重。
+所有 route 通过声明检查；未认证/越权/schema 错误不执行业务；预检不触发业务，跨域禁任意凭据；错误映射、中英消息、requestId 一致；流取消、WS 撤权、超时、并发上下文和审计去重。

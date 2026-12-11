@@ -55,7 +55,7 @@ erDiagram
 ```
 
 **读法**：`USER → MEMBERSHIP → BINDING → ROLE → GRANT → RESOURCE` 是授权链路；
-`TENANT` 是最外层的业务隔离边界，工作空间和项目逐级缩小范围。组织通过 `TenantType.ORGANIZATION` 表达。工作空间成员关系用于成员管理，接口权限仍由 IAM 角色与作用域决定。
+`TENANT` 是最外层的业务隔离边界，工作空间和项目逐级缩小范围。`TenantType.ORGANIZATION` 只是租户类型元数据，不构成独立组织域或组织 Scope。工作空间成员关系用于成员管理，接口权限仍由 IAM 角色与作用域决定。
 
 
 ---

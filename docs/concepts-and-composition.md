@@ -131,7 +131,7 @@ Component 的职责是：
 
 - `core.logging`、`core.i18n`、`core.security`、`core.database`
 - `service.api`、`service.http`
-- `console.iam`、`console.audit`、`console.files`
+- `console.iam`、`console.audit`
 - 扩展的 `dist/component.js`
 
 ### 3.3 什么情况下不要定义 Component

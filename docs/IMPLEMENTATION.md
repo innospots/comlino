@@ -57,16 +57,14 @@
    `comlino-modules.json` 指纹；启动时 `assertClientBundleFresh()` 校验模块集合。
 4. **在线代码安装**：激活采用 restart 模式（设计 A07）。`apply` 只写 lock，不执行迁移；
    迁移由独立 migration job 执行，部署控制器随后重启应用，不通过 HTTP 安装任意代码。
-5. **可选 provider**：S3、Redis、OIDC/MFA、通知、OTel 和外部连接器不内置。
-   `extensions/` 说明契约；只有出现真实消费者时才增加独立扩展。
+5. **当前阶段范围**：Organization 域、File 域、DataPolicy 持久化、API Key、独立安全
+   事件审计、MFA/SSO/OIDC、S3/Redis/Vault/OTel、通知、外部连接器、限流和
+   Idempotency-Key 不在当前工程范围；不为这些能力保留路由、表或 provider 设计。
 6. **Pactor 客户端构建**：服务端 Host 已输出 Pactor 原生 `SitemapResource`（`/api/sitemap`）与
    `PageResource` 信封（`/api/pages/:id`）；客户端构建已生成模块静态 import、执行 `vite build`，
    并写 `comlino-modules.json` 指纹。
 7. **签名信任根**：`ArtifactStore` 支持 Ed25519 签名并拒绝未知 key；部署必须提供外部
    信任根。CLI 开发安装可显式允许 unsigned。
-8. **MFA/SSO/限流/Idempotency-Key/API Key**：认证当前支持密码、Session 和 Cookie；
-   API Key、MFA、SSO、限流和 Idempotency-Key 尚未接入 Auth Port。新增 provider 不得修改
-   HTTP hook 绕过安全顺序。
 9. **CLI release 边界**：`comlino release` 生成 per-realm tgz + SHA-256；不内置 SBOM、
    签名或运行时 `node_modules`。生产部署包由制品流水线补入这些内容。
 10. **Framework baseline migration**：`db migrate` 首次创建 schema 并记录 baseline；

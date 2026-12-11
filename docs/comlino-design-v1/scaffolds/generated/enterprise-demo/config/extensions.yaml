@@ -1,6 +1,0 @@
-schemaVersion: '1.0'
-extensions:
-  example.customer:
-    version: '0.1.0'
-    targets: {admin: true, portal: true}
-    config: {}

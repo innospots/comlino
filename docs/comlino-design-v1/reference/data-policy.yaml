@@ -1,9 +1,0 @@
-kind: CUSTOM
-resource: crm.customer:list
-fields:
-  contactEmail: mask
-  apiKey: omit
-predicate:
-  field: status
-  op: eq
-  values: [ACTIVE]

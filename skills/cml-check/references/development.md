@@ -76,8 +76,8 @@ Do not import Console or business domains; use the AuthProvider/AuthorizationPor
 
 ## console
 
-Read [console.md](console.md) before changing identity, IAM, tenants, organization,
-workspace/project, navigation, dictionaries, settings, audit or files.
+Read [console.md](console.md) before changing identity, IAM, tenants, workspace/project,
+navigation, dictionaries, settings or audit.
 
 Workflow:
 

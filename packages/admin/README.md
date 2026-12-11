@@ -69,7 +69,7 @@ createAdminComponents({ applicationId })
 - 共享 Tenant、Membership 服务
 - Admin 权限资源、导航、字典和设置
 - 审计
-- `organization` / `workspace` / `project` / `tenantProfile` 需要显式能力启用
+- `workspace` / `project` / `tenantProfile` 需要显式能力启用
 
 ### 2.2 Admin 运营服务
 
@@ -291,10 +291,10 @@ await seedAdminSuperRole(app.ctx, { userId: user.id })
 | `csrf` | 未配置 | Cookie 请求的 CSRF 校验器 |
 | `bodyLimit` | HTTP 默认 | 请求体大小限制 |
 | `tenantInitializer` | Console owner initializer | 共享租户初始化 |
-| `capabilities` | Console 默认完整能力 | 裁剪 organization/workspace/project/tenantProfile 等可选模块 |
+| `capabilities` | Console 默认完整能力 | 裁剪 workspace/project/tenantProfile 等可选模块 |
 
 Admin preset 默认保持 Console 的完整兼容能力集合；需要精简运营端时，可传
-`capabilities: { organization: false, workspace: false, project: false }`，对应组件、
+`capabilities: { workspace: false, project: false }`，对应组件、
 实体、资源和 HTTP 启动依赖会一起裁剪。
 
 ---

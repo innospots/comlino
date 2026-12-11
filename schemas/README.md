@@ -10,7 +10,6 @@ schemas/
     extensions.schema.json
     extension-lock.schema.json
     access-policy.schema.json
-    data-policy.schema.json
     resource-declaration.schema.json
   database/               # 默认数据库 DDL/DML
     README.md
@@ -25,7 +24,7 @@ schemas/
 
 - 应用配置 `application.<profile>.yaml`；
 - 扩展 Manifest、期望状态 `extensions.yaml`、锁文件；
-- Access/Data Policy 的结构校验。
+- Access Policy 的结构校验。
 
 运行时在 `packages/{core,extensions}/src/**/*.schema.ts` 内嵌生成副本，避免 package
 消费者依赖仓库相对路径。设计基线变化时需同步两处。结构校验不能替代语义校验

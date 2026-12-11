@@ -180,7 +180,7 @@ const app = new ComlinoApplication({
     apiComponent(),                        // 提供 ctx.api
     httpComponent({
       listen: true,
-      after: ['identity', 'iam', 'tenants', 'resources', 'navigation', 'audit', 'files'],
+      after: ['identity', 'iam', 'tenants', 'resources', 'navigation', 'audit'],
       static: { root: 'public', spa: true },
       csp: "default-src 'none'",
       docs: { enabled: true }

@@ -13,7 +13,7 @@ flowchart LR
   C --> F[Immutable app distribution]
   D --> F
   E --> F
-  F --> G[Digest / SBOM / signature]
+  F --> G[Digest]
 ```
 发布目录按 realm 独立，示例结构：
 
@@ -35,7 +35,7 @@ node_modules，生产镜像可改为独立缓存层。仅 public 静态托管，
 SIGTERM 优雅关闭。启动初始化只读取发布包内可选 bootstrap 文件，不联网、不迁移、不改 DDL。
 
 ## 部署顺序
-1. CI frozen install → test 三库/安全 → build → package → digest/sign。
+1. CI frozen install → test 三库/安全 → build → package → digest。
 2. 安装制品校验并锁定扩展版本；检查双端 schema 兼容及迁移计划，备份。
 3. migration job 单独以 migration owner 执行；必要时 maintenance 停写；非事务 DDL 失败人工恢复。
 4. 启动新 Admin/Portal 各自独立发布包，readiness 后切流；滚动更新仅在兼容窗口内。监听不自动联网、不自动升级、不修改 DDL。

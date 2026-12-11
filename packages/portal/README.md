@@ -7,7 +7,7 @@
 - Portal 身份域：注册、登录、Session
 - 租户、成员、邀请、owner
 - IAM 角色、资源授权、Scope
-- 组织、工作空间、项目
+- 工作空间、项目
 - 菜单、字典、设置、审计、文件
 - Pactor Web 运行时
 - Fastify HTTP 服务和运行时 API
@@ -103,7 +103,7 @@ consoleEntities('portal', portalRealmEntities, capabilities)
 - Resource、Navigation、Dictionary、Setting
 - Audit
 
-`workspace`、`project`、`tenantProfile` 仅在对应能力启用时加入；`organization` 当前未实现。
+`workspace`、`project`、`tenantProfile` 仅在对应能力启用时加入。
 
 ### 2.3 贡献
 
@@ -130,7 +130,6 @@ portalContributionSource()
 |---|---|---|
 | 身份/IAM | 包含 | 包含 |
 | Tenant | 包含 | 按模式启用 |
-| Organization | 未实现 | 未实现 |
 | Workspace | 包含 | 可选 |
 | Project | 包含 | 可选 |
 | TenantProfile | 不启用 | 可选，个人/团队/组织都可使用 |
@@ -169,8 +168,8 @@ createPortalPreset({
 原则：
 
 - Tenant 仍是唯一稳定的数据隔离边界；
-- Organization 领域和 Organization Scope 当前未实现；机构/企业信息只放在 TenantProfile；
-- Personal、Team、Organization、Enterprise 都使用同一个 Tenant 模型；
+- `ORGANIZATION`/`ENTERPRISE` 只是 TenantType 元数据；机构/企业资料放在 TenantProfile；
+- 所有 `TenantType` 元数据共用同一个 Tenant 模型；
 - 不启用的能力不创建对应组件、实体、菜单和路由。
 
 ---
@@ -454,7 +453,7 @@ Tenant B
 Tenant C
 ```
 
-保留当前企业 SaaS 流程：用户创建/加入/切换租户。
+保留当前多租户 SaaS 流程：用户创建/加入/切换租户。
 
 #### TenantProfile
 
@@ -484,8 +483,6 @@ ptl_tenant_profile
 
 `personal` 和 `single` 在用户注册/登录时只做 `ensure`：仅当资料不存在时用用户
 displayName 初始化，已有资料不会被登录覆盖。
-
-Organization 不作为 Scope；组织/企业信息只存在 TenantProfile。
 
 ---
 
@@ -711,7 +708,7 @@ Console/集成测试继续覆盖：
 9. 多进程共享数据库时，不共享 Session、Token、内存缓存或数据库连接池。
 10. 生产不要开启 `web.hmr` 或使用未签名扩展。
 11. 不传 `profile` 时仍保留完整兼容装配。
-12. `organization` 当前未实现；`workspace`/`project` 按 profile 启用。
+12. `workspace`/`project` 按 profile 启用。
 13. TenantProfile 已实现，但只在启用 `tenantProfile` 时注册实体/路由。
 14. personal/single 模式已实现自动 provision；single 的后续成员默认只加入 membership，角色授权仍需配置。
 
@@ -750,10 +747,6 @@ Console/集成测试继续覆盖：
 ### “个人产品也需要 Tenant 吗？”
 
 需要。个人产品使用 `profile: 'personal'`，每个用户自动拥有一个个人 Tenant；底层仍是统一隔离模型。
-
-### “组织是独立隔离层吗？”
-
-不是。Organization 不是独立 Scope；组织/企业资料放在 TenantProfile。
 
 ### “现在能直接用 personal/single 配置吗？”
 

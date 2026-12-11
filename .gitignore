@@ -63,4 +63,3 @@ examples/*/data/*
 examples/*/logs/
 examples/*/extensions/*
 !examples/*/extensions/.gitkeep
-docs/comlino-design-v1/scaffolds/generated/*/node_modules/

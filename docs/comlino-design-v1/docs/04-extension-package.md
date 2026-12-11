@@ -1,7 +1,7 @@
 # 04 扩展工程、发布包与 Manifest
 
 ## 交付模型
-业务产品独立 Git 仓库开发，可被多个不同应用安装；完整扩展由 Cordis 服务端组件 + 一个或多个原生 Pactor Modules + 迁移、语言、配置资源构成。只提供后端、只提供 UI、集成连接器、基础设施 provider 亦使用同一交付规范。大型平台可 Monorepo，简单扩展单 package，不设置强制多层目录。
+业务产品独立 Git 仓库开发，可被多个不同应用安装；完整扩展由 Cordis 服务端组件 + 一个或多个原生 Pactor Modules + 迁移、语言、配置资源构成。只提供后端、只提供 UI 的扩展使用同一交付规范。大型平台可 Monorepo，简单扩展单 package，不设置强制多层目录。
 
 ```text
 agent-builder/
@@ -28,8 +28,7 @@ core 是独立 extension，portal/admin 声明 `dependencies.extensions` 指向 
 entity/model/request/repository/service/mapper。endpoint 是 realm 适配层，必须按 target
 分包，不能复用。
 
-本地开发扩展和外部扩展使用相同规范，构建时统一形成发布包。依赖只通过公开 API、Service key、事件契约；不跨领域表 JOIN 或 FK，不引用 builder 工程私有目录。Agent Builder 仅依赖发布态 capability 查询/调用契约；用户生成代码不获得框架插件信任。
-
+本地开发扩展和外部扩展使用相同规范，构建时统一形成发布包。依赖只通过公开 API、Service key、事件契约；不跨领域表 JOIN 或 FK，不引用 builder 工程私有目录。
 ## 发布产物
 ```text
 extension/                    # ZIP/TGZ 根目录，或 npm 包根
@@ -63,4 +62,7 @@ extension/                    # ZIP/TGZ 根目录，或 npm 包根
 JSON Schema 校验形状，不代替语义验证：SemVer parser、文件存在、路径 realpath 安全、target 一致、资源冲突、锁定依赖、数据库能力与签名必须额外检查。manifest 本身不得包含可执行字符串或远程 JS 地址。
 
 ## 组合示例
-企业 AI 工作台安装 knowledge、capability-builder、agent-builder、reporting；知识库可为完整本地组件或连接独立知识服务的 adapter，两种部署由应用选择。知识库、报表、用户运营、本体、能力、Agent Builder 都复用同一角色/数据范围/菜单/审计。跨进程调用用服务身份 + 显式委派 scope，不能将浏览器身份头直接转发为可信凭据。插件特有的数据引擎独立服务不等于框架新增第二个业务数据库。
+业务工作台可安装 customer-core、customer-portal、customer-admin 三个扩展：core 提供实体/
+服务/迁移，两个 realm 包分别提供 endpoint/page/client。三包复用同一资源码、角色绑定、
+数据范围、菜单和审计。跨进程调用使用服务身份和显式 scope，不能把浏览器身份头转发为
+可信凭据。

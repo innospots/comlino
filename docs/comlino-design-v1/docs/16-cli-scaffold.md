@@ -8,7 +8,7 @@ CLI 由 `@comlino/cli` 提供 bin `comlino`；应用 scripts 调用本地 CLI，
 |comlino create <name> --preset minimal/service/console/portal/admin-portal|生成应用工程、配置、scripts、Pactor shell（适用时）|不包含框架源码；默认 SQLite|
 |comlino generate extension <name> --type backend/ui/fullstack|生成独立扩展或 `modules/` 领域模块|Manifest、component、contribution、测试、Pactor Module 引用|
 |comlino generate domain <name> --scope tenant/workspace/project/system|在选中扩展生成实体、Repository、Service、Endpoint、资源和迁移占位|不生成重复公共功能|
-|comlino dev --profile dev --target all|校验配置、统一迁移+dev seed，再启动 app；Vite middleware HMR|每个 app 单端口；Ctrl-C 释放两端|
+|comlino dev --profile dev --target all|校验配置并启动 app；Vite middleware HMR；迁移/seed 由独立命令执行|每个 app 单端口；Ctrl-C 释放两端|
 |comlino check|检查依赖方向、manifest、代码、资源、状态码、DSL、schema|报告位置及修复建议|
 |comlino test --driver sqlite/mysql/postgresql|领域契约/集成测试，临时 DB|报告及退出码|
 |comlino db status / plan / migrate|迁移目录收集、校验、计划、统一执行|迁移锁、checksum、失败状态|
@@ -33,8 +33,8 @@ CLI 由 `@comlino/cli` 提供 bin `comlino`；应用 scripts 调用本地 CLI，
 ## 目标开发体验
 ```bash
 # 框架 CLI 发布后
-pnpm dlx @comlino/cli create enterprise-demo --preset admin-portal
-cd enterprise-demo
+pnpm dlx @comlino/cli create demo-app --preset admin-portal
+cd demo-app
 pnpm install
 pnpm dev
 # 默认 SQLite，同一文件；8081 admin，8082 portal
@@ -49,14 +49,14 @@ pnpm exec comlino test --driver mysql
 pnpm exec comlino test --driver postgresql
 pnpm exec comlino build --target all
 ```
-本包提供 `tools/scaffold.py` 可立即生成研发用空骨架及配置文件，不依赖尚不存在的 Comlino CLI。它生成的是工程建设模板，而不是已可启动的成品框架。正式 CLI 需按上述契约实现；见 `scaffolds/README.md`。
 
 ## 脚手架与模板要求
 框架工程、应用工程、业务扩展三种模板；默认只生成必要目录与 README；无虚假实现、无弱默认密码、无明文 secret。
 
-应用工程推荐 `apps/<realm>` + `packages/<domain>-{core,portal,admin}` 的多包领域结构，
-但当前 `create/generate` 生成器仍以 `apps/* + modules/*` 单包为中心；`examples/admin-portal`
-是新结构的验收工程，模板对齐属于后续 CLI 工作。应用模板可生成可选的
-`config/bootstrap/{roles.yaml,users.yaml}` 占位，但不得写入默认弱账号。
+应用工程推荐 `apps/<realm>` + `packages/<domain>-{core,portal,admin}` 的多包领域结构。
+`create` 生成 `apps/<realm>`；`generate extension` 默认生成 `modules/*` 单包扩展，
+需要在多包项目中移动到对应 `packages/<domain>-*`。`examples/admin-portal` 是新结构的
+验收工程。应用模板可生成可选的 `config/bootstrap/{roles.yaml,users.yaml}` 占位，但
+不得写入默认弱账号。
 
 模板参数以 schema 校验，名称规范、文件冲突默认拒绝，生成后检查相对路径。应用 preset 仅组合组件，不复制公共逻辑；生成扩展与安装扩展同一 manifest。框架开发与业务开发版本锁定；CLI 发布后生成真实 package.json、lockfile 和 native dependencies；本包模板的未来 @comlino 依赖留待实现阶段填充。CLI 每项功能有 golden file / end-to-end 测试，支持 Windows 路径与 macOS/Linux 本地开发。

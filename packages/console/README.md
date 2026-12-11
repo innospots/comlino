@@ -1,6 +1,6 @@
 # @comlino/console
 
-`@comlino/console` 是 Comlino 的**共享企业后台领域层**。
+`@comlino/console` 是 Comlino 的**共享平台领域层**。
 
 它把 Admin 和 Portal 都要用的能力集中在一处：
 
@@ -19,7 +19,7 @@ Admin 和 Portal 复用同一套领域逻辑，但使用不同的 realm、不同
 
 ## 1. 一句话理解
 
-> **Console 负责“企业后台的业务规则和权限”，不负责 HTTP 框架，也不负责页面渲染。**
+> **Console 负责共享后台的业务规则和权限，不负责 HTTP 框架，也不负责页面渲染。**
 
 它提供服务和 Cordis 组件。HTTP 路由与请求 Schema 由 Admin 和 Portal 分别定义，页面由 `@comlino/web` 提供。
 
@@ -388,19 +388,18 @@ contribution 移除的系统菜单；用户通过 `update()` 产生的 label/ord
 user > tenant > application > definition default
 ```
 
-`securityFloor: true` 的设置不能被 tenant/user 覆盖，。
+`securityFloor: true` 的设置不能被 tenant/user 覆盖。
 设置行按 `applicationId + realm + scopeKey + key` 唯一，Admin 与 Portal 的同名设置
-互不覆盖。`console.file.maxBytes` 作为设置定义存在；FileService 尚未实现。
+互不覆盖。
 
 Secret 设置不会以明文写入普通 Settings，需要走 Secret 服务。
 
 ### 6.6 审计
 
-审计分三类：
+审计分两类：
 
 - 操作审计：谁做了什么业务动作；
 - 登录审计：成功/失败登录；
-- 安全事件：异常登录、权限变更等。
 
 `eventId` 用于幂等：重复写入同一个 eventId 不会产生重复记录。
 

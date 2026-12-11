@@ -53,8 +53,8 @@ scope-specific guardrails but must not create conflicting rules.
   are separate packages and never import each other.
 - Startup bootstrap is optional: `config/bootstrap/{roles,users}.yaml`; roles use flat
   `resources` codes. Existing users keep passwords; repeated startup is idempotent.
-- Release packages are per realm (`admin`/`portal`) and expose `scripts/service.sh|mjs`
-  for start/stop/restart/status.
+- `comlino release` produces per-realm tgz + SHA-256; deployment wrappers add
+  `scripts/service.sh|mjs` for start/stop/restart/status when required.
 - Production migration is independent from application startup.
 - Keep code/docs/tests/schema references synchronized; remove dead code and empty dirs.
 - Business code is feature-first; server layers are `<feature>/{domain,repository,service,endpoint}`; one endpoint file registers one route and model/VO/request/constants stay in separate files.

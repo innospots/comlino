@@ -24,7 +24,7 @@ function fail(message: string): never {
 }
 
 /**
- * Validate a structured data-policy predicate. This prevents arbitrary SQL
+ * Validate a structured row predicate. This prevents arbitrary SQL
  * from ever entering the persistence layer.
  */
 export function validatePredicate(input: unknown, options: PredicateOptions = {}): Predicate {

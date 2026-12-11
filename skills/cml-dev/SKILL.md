@@ -76,7 +76,7 @@ Reference: [console](../cml-check/references/console.md),
 - Portal role/grant/binding/user operations filter by tenant.
 - Owner transfer updates IAM bindings transactionally; removal/disable invalidates cache.
 - Credentials unique by `(applicationId, type, identifier)`.
-- Session tokens store digests; introduce API keys only for a concrete supported use case.
+- Session tokens store digests; no API-key domain is part of the current stage.
 - Test cross-tenant read + mutation, system-role protection and revocation.
 
 ## 5. Domain and data

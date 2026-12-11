@@ -39,7 +39,7 @@ development-use guide:
 - base: pure contracts and boundary tests;
 - core: runtime, data/migrations, security, storage and lifecycle;
 - service: API registry/HTTP/auth ports/validation/response modes;
-- console: identity/IAM/tenant/settings/audit/files;
+- console: identity/IAM/tenant/settings/audit;
 - web: YAML resource loading, page/sitemap authorization, runtime routes;
 - extensions: validate/pack/install/enable/plan/apply/migrate/load;
 - admin/portal: preset composition and realm isolation;

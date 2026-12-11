@@ -1,4 +1,0 @@
-# Empty valid lock before installation. Installer generates actual source and digests.
-schemaVersion: '1.0'
-revision: initial
-extensions: []

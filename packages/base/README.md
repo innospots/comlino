@@ -19,7 +19,7 @@
 | `scope.ts` | 访问位置/数据范围模型；Scope 不是角色；提供解析、稳定 key、父子包含和租户边界判断 | `Scope`、`ScopeType`、`SCOPE_TYPES`、`scopeKey()`、`tenantIdOf()`、`workspaceIdOf()`、`projectIdOf()`、`parseScope()`、`scopeContains()`、`scopeDepth()`、`sameTenant()`、`describeScope()` |
 | `ownership.ts` | 资源归属类型与 SELF 数据范围基础判断 | `OwnerType`、`Ownership`、`SelfOwnershipPolicy`、`isOwner()`、`ownershipKey()` |
 | `context.ts` | 请求/后台执行上下文与授权上下文契约；运行时 brand 防止普通对象伪造授权 | `RequestContext`、`ExecutionContext`、`FieldAccess`、`Predicate`、`AuthorizationContext`、`AUTHORIZATION_CONTEXT_BRAND`、`isAuthorizationContext()` |
-| `predicate.ts` | 结构化数据策略谓词 AST：校验、合并、内存求值、字段提取、字段策略交集；禁止任意 SQL | `PredicateValue`、`PredicateOptions`、`validatePredicate()`、`mergePredicates()`、`evaluatePredicate()`、`predicateFields()`、`intersectFieldPolicies()` |
+| `predicate.ts` | 结构化行谓词 AST：校验、合并、内存求值、字段提取、字段策略交集；禁止任意 SQL | `PredicateValue`、`PredicateOptions`、`validatePredicate()`、`mergePredicates()`、`evaluatePredicate()`、`predicateFields()`、`intersectFieldPolicies()` |
 | `events.ts` | 进程内领域事件、Outbox 条目、事件处理函数和审计事件契约 | `DomainEvent<T>`、`OutboxEntry`、`EventHandler<T>`、`EventSubscription`、`AuditEvent` |
 | `types.ts` | 通用小型类型与树构建工具；树工具会拒绝重复节点和环 | `MaybePromise<T>`、`Nullable<T>`、`Mapper<Entity, Dto>`、`Codec<T>`、`IdRequest`、`TreeNode<T>`、`SelectOption<V>`、`buildTree()` |
 | `index.ts` | 统一公共入口，按模块 re-export 全部契约 | 上述所有类型/函数/常量 |

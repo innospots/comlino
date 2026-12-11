@@ -1,10 +1,10 @@
 # Comlino
 
-Comlino 是一个基于 TypeScript 的企业级全栈组合式扩展框架。服务端以
+Comlino 是一个基于 TypeScript 的全栈组合式扩展框架。服务端以
 [Cordis](https://github.com/cordiverse/cordis) 组件为唯一运行时，前端采用
 Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不是 Fork 框架或把业务产品内置进核心。
 
-本仓库是 `docs/comlino-design-v1/` 设计基线的工程实现。
+本仓库是 Comlino 当前阶段的工程实现；源码与测试是行为事实，设计文档不描述未实现领域。
 
 ## 当前状态
 
@@ -92,12 +92,12 @@ pnpm schema:test
 | `@comlino/base` | 纯契约：状态码、异常、`Result`、分页、Scope、身份、Predicate AST、i18n 原语、事件。不依赖 Node/ORM/Cordis。 |
 | `@comlino/core` | Cordis 运行时、贡献收集、配置、Pino 日志、i18n、安全、数据库（MikroORM）、Scoped Repository、迁移、缓存、存储、调度、事件/Outbox。 |
 | `@comlino/service` | 声明式 API Registry、Fastify 适配、认证/授权端口、Scope 解析、校验、异常映射、OpenAPI、SSE、CSV。 |
-| `@comlino/console` | 公共企业域：Identity、IAM/授权引擎、Resource、Navigation、Dictionary、Settings、Tenant/Membership、Workspace/Project、Audit；Organization/File 仍为设计目标。 |
+| `@comlino/console` | 公共平台域：Identity、IAM/授权引擎、Resource、Navigation、Dictionary、Settings、Tenant/Membership、Workspace/Project、Audit、TenantProfile。 |
 | `@comlino/portal` | Portal preset：自助注册、创建租户/邀请、上下文切换、Portal 页面资源。 |
 | `@comlino/admin` | Admin preset：运营身份域、受控跨租户租户/用户/审计运营接口。 |
 | `@comlino/web` | Pactor 资源加载、打包模块（Manifest V1）解析、`/api/sitemap` 聚合、页级授权。 |
 | `@comlino/extensions` | Manifest 校验、ZIP/TGZ 安全解包、不可变制品库、Resolver、Lock/期望状态、Plan、Activation、迁移协调、贡献加载。 |
-| `@comlino/cli` | `comlino` 命令：create、generate、dev、check、doctor、db、extension、build、start、test。 |
+| `@comlino/cli` | `comlino` 命令：create、generate、dev、check、doctor、db、extension、build、release、start、test。 |
 | `@comlino/ui-*` | Pactor 原生服务端 Module 页面资源（shared 公共页、admin、portal），纯 YAML。 |
 | `@comlino/ui-modules` | 前端模块集成工具：Vite 虚拟模块 `virtual:comlino-modules`、模块发现、`mergeModuleExtensions`、可选起始 admin 布局。根入口浏览器安全。 |
 
@@ -226,7 +226,7 @@ flowchart TB
 
 ```text
 packages/            框架 package
-extensions/          可选官方适配（Redis、S3、OIDC、Vault 等）的预留说明
+extensions/          已安装扩展制品（不预留未实现 provider）
 examples/
   README.md          场景索引
   minimal/           仅 Cordis 的可运行示例
@@ -360,7 +360,7 @@ export default component
 | 10 Service API | `service/{api,http,validation,exception,openapi,stream,transfer}` |
 | 11 日志/审计 | `core/logging`、`console/audit`、HTTP Audit Port |
 | 12 数据保护 | `core/security/{crypto,secrets,password,tokens,masking}` |
-| 13 Console 域 | `console/{identity,iam,resource,navigation,dictionary,settings,tenant,organization,workspace,project,audit,file}` |
+| 13 Console 域 | `console/{identity,iam,resource,navigation,dictionary,settings,tenant,workspace,project,audit}` |
 | 14 Admin/Portal | `packages/{admin,portal}` presets |
 | 15 Pactor Web | `web/{pactor,host,vite}`、服务端 YAML 加载、页级授权 |
 | 16 CLI/脚手架 | `packages/cli` |

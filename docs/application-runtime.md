@@ -304,7 +304,7 @@ components: [
   webComponent(),               // 注册 runtime routes
   httpComponent({
     listen: true,
-    after: ['web', 'identity', 'iam', 'tenants', 'audit', 'files'],
+    after: ['web', 'identity', 'iam', 'tenants', 'audit'],
     priority: 1000
   })
 ]

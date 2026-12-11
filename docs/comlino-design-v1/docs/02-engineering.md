@@ -4,7 +4,7 @@
 comlino/
   packages/{base,core,service,console,admin,portal,web,extensions,cli}/
   packages/{ui-shared,ui-admin,ui-portal}/
-  extensions/                 # 可选官方适配，如 Redis、S3、OIDC、Vault
+  extensions/                 # 已安装扩展制品
   examples/                   # 可运行验收应用
   templates/                  # CLI 生成模板
   schemas/                    # 机器可验证配置
@@ -18,7 +18,7 @@ comlino/
 |base|status, exception, response, query, identity, scope, i18n, logging, events；纯 TS，浏览器可用|
 |core|runtime, config, database, entity, repository, scope, logging, i18n, security, storage, cache, scheduler, events|
 |service|api, http, stream, websocket, transfer, context, security, validation, exception, observability, openapi|
-|console|identity, iam, resource, navigation, dictionary, settings, tenant, membership, organization, workspace, project, audit, file；领域实现及公共接口|
+|console|identity, iam, resource, navigation, dictionary, settings, tenant, membership, workspace, project, audit；领域实现及公共接口|
 |admin|运营策略、Portal 数据运营服务、扩展操作入口；不依赖 portal|
 |portal|注册、租户创建、成员邀请、上下文选择；不依赖 admin|
 |web|host, vite, pactor, resources, modules；通过服务契约取菜单权限|
@@ -49,7 +49,7 @@ flowchart TD
 简单领域扁平组织 `customer.entity.ts`, `customer.repository.ts`, `customer.service.ts`, `customer.endpoint.ts`, `customer.contract.ts`, `component.ts`, `index.ts`。复杂领域再划分子目录。组件按实际功能导出，不强制继承 Service。公共技术能力用 Cordis 服务/函数；领域实体和 Repository 可继承。禁止空目录、无消费者抽象、循环依赖、全局可变请求状态、顶层 import 的副作用。
 
 ## 工具与构建
-TS strict、ESM、NodeNext 服务端，浏览器 Bundler 模式；禁止 any（受控适配边界说明）、跨 package src 深引用。公共 API 生成 .d.ts。tsc/构建工具产出服务端 JS；Vite 只构建客户端；服务端 YAML/迁移/语言包独立复制。pnpm lockfile 提交，CI frozen lockfile，统一版本 catalog 或 overrides 防止 Cordis/MikroORM/Pactor/React 多实例。依赖许可和 SBOM 检查。构建目标 OS/arch 尤其 SQLite native addon 必须匹配。环境基线在 PoC 锁定精确版本后生成版本矩阵。
+TS strict、ESM、NodeNext 服务端，浏览器 Bundler 模式；禁止 any（受控适配边界说明）、跨 package src 深引用。公共 API 生成 .d.ts。tsc/构建工具产出服务端 JS；Vite 只构建客户端；服务端 YAML/迁移/语言包独立复制。pnpm lockfile 提交，CI frozen lockfile，统一版本 catalog 或 overrides 防止 Cordis/MikroORM/Pactor/React 多实例。依赖许可检查。构建目标 OS/arch 尤其 SQLite native addon 必须匹配。环境基线在 PoC 锁定精确版本后生成版本矩阵。
 
 ## 最佳应用工程
 ```text
