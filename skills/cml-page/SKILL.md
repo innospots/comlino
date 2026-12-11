@@ -60,11 +60,12 @@ public/omitted pages; page-level resource takes precedence. Menus never authoriz
   at a consistent vertical position.
 - Table action columns use text links (`variant: link`), stay at the right with
   `fitContent: true`, and center their header and inline action content.
-- Admin shells may use Pactor `Navigation` with `layout: rail`: primary items
-  show icon-only with hover labels, and a click opens the in-page secondary
-  panel/tree. Session menus expose `key/label/children`; adapt them to
-  `NavigationItem` (`id/route`) in an app-owned component so group nodes stay
-  non-navigable.
+- Admin shells may use an icon-only rail plus a permanent secondary menu
+  column: primary items show icon-only with hover labels; clicking one goes to
+  that module's first page and keeps its menu tree in the page. Do not render
+  the secondary tree as a popover/overlay. Session menus expose
+  `key/label/children`; normalize them to route-aware nodes in an app-owned
+  component.
 - Resource catalogs use `resource-catalog.yaml` at the package/extension root (or
   `resources/` / `META-INF/innos-resources/`); metadata uses `catalogId`, not `pluginId`.
   Domains group functional areas, modules name objects, resource entries provide

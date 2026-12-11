@@ -4,37 +4,6 @@ body:
   props:
     className: comlino-shell-root
     items: ${data.session.menus}
-    navigation:
-      layout: rail
-      rail:
-        variant: full-height
-        item:
-          display: icon
-          direction: vertical
-      interaction:
-        behavior: expand-secondary
-        closeOnSelect: true
-      expanded:
-        presentation:
-          type: tree
-          tree:
-            style: line
-            expandMode: single-sibling
-            parentAction: expand
-            expandIcon: chevron
-        defaultExpanded: active-path
-      secondaryPanel:
-        variant: full-height
-        item:
-          display: icon-label
-          direction: horizontal
-      appearance:
-        display: icon-label
-        direction: horizontal
-        activeStyle: soft
-        density: normal
-        iconScope: all
-        indicatorSide: left
   events:
     onNavigate:
       - action: navigate

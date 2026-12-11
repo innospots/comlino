@@ -28,7 +28,73 @@ body {
 }
 
 .comlino-shell-root {
+  display: flex;
   height: 100%;
+  min-width: 0;
+}
+
+.comlino-shell-rail {
+  display: flex;
+  flex: 0 0 56px;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  border-right: 1px solid #e2e8f0;
+  background: #ffffff;
+  overflow-y: auto;
+}
+
+.comlino-shell-rail-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.comlino-shell-rail-item:hover,
+.comlino-shell-rail-item:focus-visible {
+  background: #f1f5f9;
+  color: #0f172a;
+  outline: none;
+}
+
+.comlino-shell-rail-item[aria-current='page'] {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.comlino-shell-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.comlino-shell-secondary {
+  flex: 0 0 220px;
+  border-right: 1px solid #e2e8f0;
+  background: #ffffff;
+  overflow-y: auto;
+}
+
+.comlino-shell-secondary-title {
+  padding: 16px 20px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #64748b;
+}
+
+.comlino-shell-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
 }
 
 .comlino-public-shell {

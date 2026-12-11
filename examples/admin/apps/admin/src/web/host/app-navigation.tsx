@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Navigation, type NavigationProps } from '@pactor-app/ui'
+import { Icon, Menu, RailTooltip, type MenuItem } from '@pactor-app/ui'
 
 /** Session menu shape emitted by the Pactor sitemap session bridge. */
 interface SessionNavItem {
@@ -10,49 +10,84 @@ interface SessionNavItem {
   children?: SessionNavItem[]
 }
 
+interface NavNode {
+  id: string
+  label: string
+  icon?: string
+  route?: string
+  children?: NavNode[]
+}
+
 interface AppNavigationProps {
   items?: SessionNavItem[]
-  navigation?: NavigationProps['navigation']
   className?: string
   onNavigate?: (route: string) => void
   children?: ReactNode
 }
 
-function toNavigationItems(items: SessionNavItem[]): NonNullable<NavigationProps['items']> {
-  return items.map((item) => {
-    const leaf = item.children === undefined || item.children.length === 0
-    const routed = item.key.startsWith('/')
-    return {
-      id: item.key,
-      type: leaf ? 'item' : 'module',
-      label: item.label,
-      icon: item.icon,
-      disabled: item.disabled,
-      route: leaf && routed ? item.key : undefined,
-      defaultRoute: !leaf && routed ? item.key : undefined,
-      children: !leaf && item.children ? toNavigationItems(item.children) : undefined
-    }
-  })
+function toNode(item: SessionNavItem): NavNode {
+  const children = item.children?.map(toNode)
+  const leaf = children === undefined || children.length === 0
+  return {
+    id: item.key,
+    label: item.label,
+    icon: item.icon,
+    route: leaf && item.key.startsWith('/') ? item.key : undefined,
+    children
+  }
+}
+
+function firstRoute(node: NavNode): string | undefined {
+  return node.route ?? node.children?.map(firstRoute).find(Boolean)
+}
+
+function closestRoute(node: NavNode, path: string): string | undefined {
+  if (node.route !== undefined && (path === node.route || path.startsWith(`${node.route}/`))) {
+    return node.route
+  }
+  let best: string | undefined
+  for (const child of node.children ?? []) {
+    const route = closestRoute(child, path)
+    if (route !== undefined && (best === undefined || route.length > best.length)) best = route
+  }
+  return best
+}
+
+function toMenuItems(items: NavNode[]): MenuItem[] {
+  return items.map((item) => ({
+    key: item.route ?? item.id,
+    label: item.label,
+    icon: item.icon,
+    children: item.children?.length ? toMenuItems(item.children) : undefined
+  }))
 }
 
 /**
- * Adapts the Pactor session menu tree to the Navigation surface.
+ * App shell navigation: an icon-only rail plus a permanent secondary menu.
  *
- * Session items carry `key` (path or menu id) while Navigation expects `route`
- * and `id`; the mapping keeps groups non-navigable so a rail click opens the
- * secondary tree instead of leaving the current page.
+ * Rail click selects a first-level module and navigates to its first page; the
+ * module's menu tree stays in the page as a normal column, never as an overlay.
+ * Session menus use `key/label/children`, so they are normalized to route-aware
+ * nodes before rendering with Pactor Menu.
  */
-export function AppNavigation({
-  items,
-  navigation,
-  className,
-  onNavigate,
-  children
-}: AppNavigationProps) {
+export function AppNavigation({ items, className, onNavigate, children }: AppNavigationProps) {
   const [activePath, setActivePath] = useState(() =>
     typeof window === 'undefined' ? '/' : window.location.pathname
   )
-  const mapped = useMemo(() => toNavigationItems(items ?? []), [items])
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
+  const nodes = useMemo(() => (items ?? []).map(toNode), [items])
+  const matchedGroup = useMemo(
+    () => nodes.find((node) => closestRoute(node, activePath) !== undefined),
+    [nodes, activePath]
+  )
+  const activeGroup = useMemo(() => {
+    const selected = nodes.find((node) => node.id === selectedGroupId)
+    return selected ?? matchedGroup ?? null
+  }, [nodes, matchedGroup, selectedGroupId])
+  const selectedKey = useMemo(
+    () => closestRoute(activeGroup ?? { id: '', label: '' }, activePath) ?? activePath,
+    [activeGroup, activePath]
+  )
 
   useEffect(() => {
     const sync = () => setActivePath(window.location.pathname)
@@ -67,23 +102,59 @@ export function AppNavigation({
   }, [])
 
   const handleNavigate = useCallback(
-    ({ route }: { route: string }) => {
-      if (!route.startsWith('/')) return
+    (route: string | undefined) => {
+      if (route === undefined || !route.startsWith('/')) return
+      setSelectedGroupId(null)
       setActivePath(route)
       onNavigate?.(route)
     },
     [onNavigate]
   )
 
+  const secondaryItems = useMemo(
+    () => (activeGroup?.children ? toMenuItems(activeGroup.children) : []),
+    [activeGroup]
+  )
+
   return (
-    <Navigation
-      items={mapped}
-      navigation={navigation}
-      activePath={activePath}
-      onNavigate={handleNavigate}
-      className={className}
-    >
-      {children}
-    </Navigation>
+    <div className={['comlino-shell-root', className].filter(Boolean).join(' ')}>
+      <aside className="comlino-shell-rail">
+        {nodes.map((node) => (
+          <RailTooltip key={node.id} label={node.label}>
+            <button
+              type="button"
+              aria-label={node.label}
+              aria-current={activeGroup?.id === node.id ? 'page' : undefined}
+              className="comlino-shell-rail-item"
+              onClick={() => {
+                setSelectedGroupId(node.id)
+                handleNavigate(firstRoute(node))
+              }}
+            >
+              <Icon name={node.icon ?? 'circle'} size="sm" />
+            </button>
+          </RailTooltip>
+        ))}
+      </aside>
+      <div className="comlino-shell-body">
+        {secondaryItems.length > 0 ? (
+          <aside className="comlino-shell-secondary">
+            <div className="comlino-shell-secondary-title">{activeGroup?.label}</div>
+            <Menu
+              items={secondaryItems}
+              selectedKey={selectedKey}
+              collapsible
+              defaultExpandAll
+              chevronPlacement="left"
+              onSelect={(key) => {
+                setSelectedGroupId(null)
+                handleNavigate(key)
+              }}
+            />
+          </aside>
+        ) : null}
+        <main className="comlino-shell-main">{children}</main>
+      </div>
+    </div>
   )
 }

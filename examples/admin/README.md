@@ -106,14 +106,16 @@ pnpm typecheck
 
 ## 导航（Rail + 二级导航）
 
-- 后台布局使用 Pactor `Navigation` 的 `layout: rail`：
+- 后台布局是固定三列：左侧 icon rail、中间二级导航、右侧页面内容。
   - 一级导航只显示 icon，hover 显示名称；
-  - 点击一级导航在当前页面内展开 `secondaryPanel`（全高面板）；
-  - 二级导航按 sitemap 菜单树渲染，选中二级页面后面板关闭。
-- 会话菜单（`session.context` 的 `menus`）使用 `key/label/children`，与
-  `NavigationItem` 的 `id/route` 不同。App 用
-  `apps/admin/src/web/host/app-navigation.tsx` 做适配：叶子项映射为 `route`，
-  分组项保持不可导航，只用于展开二级导航。
+  - 点击一级导航直接跳到该模块的第一个页面；
+  - 二级导航按 sitemap 菜单树常驻在页面中，不使用弹层/浮层；
+  - 当前页面所在的二级菜单高亮，详情页也保留所属模块的二级导航。
+- 会话菜单（`session.context` 的 `menus`）使用 `key/label/children`，App 用
+  `apps/admin/src/web/host/app-navigation.tsx` 归一化为路由节点：
+  - 叶子项使用页面路径作为菜单 key；
+  - 分组项从子项计算首个可导航路由；
+  - 二级菜单使用 Pactor `Menu`，一级 rail 使用 icon 按钮 + `RailTooltip`。
 - 布局文件：`apps/admin/src/server/yaml/layouts/admin.layout.yaml`。
 - 该导航依赖 `@pactor-app/*` 1.74.0；Vite 需要把 `@pactor-app/runtime` 等包加入
   `resolve.dedupe`，避免 UI 包与 App 包各自打包一份 runtime。
