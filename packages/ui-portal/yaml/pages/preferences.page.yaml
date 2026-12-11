@@ -19,11 +19,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 账号
-          - label: 个人偏好
     - type: PageHeader
       props:
         title: 个人偏好

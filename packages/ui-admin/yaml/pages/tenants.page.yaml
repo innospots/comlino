@@ -21,11 +21,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 运营管理
-          - label: 租户管理
     - type: PageHeader
       props:
         title: 租户管理
@@ -50,13 +45,13 @@ body:
               - title: 操作
                 cell:
                   type: Flex
-                  props: { gap: small }
+                  props: { gap: small, justify: center }
                   children:
                     - type: Button
                       access:
                         requests:
                           - { method: GET, url: '/api/operations/tenants/${row.id}' }
-                      props: { text: 详情, variant: text }
+                      props: { text: 详情, variant: link }
                       events:
                         onClick:
                           - id: readTenant
@@ -118,7 +113,11 @@ body:
                           props:
                             text: 停用
                             danger: true
+                            variant: link
+                            size: small
                             disabled: "${row.status != 'ACTIVE'}"
+                align: right
+                fitContent: true
         - type: Pagination
           props:
             total: ${data.tenants.total}

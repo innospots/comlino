@@ -24,11 +24,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 演示
-          - label: 运营租户
     - type: PageHeader
       props:
         title: 运营租户

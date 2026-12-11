@@ -27,11 +27,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 企业设置
-          - label: 操作审计
     - type: PageHeader
       props:
         title: 操作审计

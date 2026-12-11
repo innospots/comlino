@@ -25,11 +25,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 企业设置
-          - label: 系统设置
     - type: PageHeader
       props:
         title: 系统设置
@@ -60,7 +55,7 @@ body:
                       - { method: PUT, url: '/api/system/settings/${row.key}' }
                   props:
                     text: 编辑
-                    variant: text
+                    variant: link
                     disabled: "${row.secret || row.type == 'json'}"
                   events:
                     onClick:
@@ -127,3 +122,5 @@ body:
                                     rules: [{ required: true, message: 请选择设置值 }]
                                 - type: Button
                                   props: { text: 保存, variant: primary, submit: true }
+                align: right
+                fitContent: true

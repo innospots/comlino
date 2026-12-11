@@ -157,4 +157,8 @@ body:
                       props:
                         text: 撤销
                         danger: true
+                        variant: link
+                        size: small
                         disabled: "${row.status != 'ACTIVE'}"
+                align: right
+                fitContent: true

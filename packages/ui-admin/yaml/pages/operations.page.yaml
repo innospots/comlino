@@ -8,10 +8,6 @@ access:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 运营管理
     - type: PageHeader
       props:
         title: 运营管理

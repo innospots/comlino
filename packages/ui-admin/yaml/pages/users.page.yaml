@@ -23,11 +23,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 运营管理
-          - label: Portal 用户
     - type: PageHeader
       props:
         title: Portal 用户

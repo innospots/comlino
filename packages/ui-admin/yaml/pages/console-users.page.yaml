@@ -42,13 +42,13 @@ body:
               - title: 操作
                 cell:
                   type: Flex
-                  props: { gap: small }
+                  props: { gap: small, justify: center }
                   children:
                     - type: Button
                       access:
                         requests:
                           - { method: GET, url: '/api/iam/users/${row.id}' }
-                      props: { text: 详情, variant: text }
+                      props: { text: 详情, variant: link }
                       events:
                         onClick:
                           - id: readUser
@@ -110,4 +110,8 @@ body:
                           props:
                             text: 停用
                             danger: true
+                            variant: link
+                            size: small
                             disabled: "${row.status != 'ACTIVE'}"
+                align: right
+                fitContent: true

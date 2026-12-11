@@ -28,11 +28,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 企业设置
-          - label: 角色管理
     - type: PageHeader
       props:
         title: 角色管理
@@ -243,7 +238,7 @@ body:
                   props:
                     text: "${row.status == 'ACTIVE' ? '启用' : '停用'}"
               - title: 操作
-                align: center
+                align: right
                 fitContent: true
                 cell:
                   - type: Button
@@ -331,4 +326,6 @@ body:
                         props:
                           text: 删除
                           danger: true
+                          variant: link
+                          size: small
                           disabled: ${row.system}

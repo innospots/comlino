@@ -32,6 +32,7 @@ body {
 }
 
 .comlino-shell-content {
-  padding: 1.5rem;
+  /* Page components already own their p-6 spacing; avoid double top padding. */
+  padding: 0;
   overflow: auto;
 }

@@ -19,11 +19,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 企业设置
-          - label: 租户
     # 全站统一页头：标题在左、操作在右；不再各自拼 Typography/Flex。
     - type: PageHeader
       props:
@@ -50,13 +45,13 @@ body:
               - title: 操作
                 cell:
                   type: Flex
-                  props: { gap: small }
+                  props: { gap: small, justify: center }
                   children:
                     - type: Button
                       access:
                         requests:
                           - { method: GET, url: '/api/tenants/${row.id}' }
-                      props: { text: 详情, variant: text }
+                      props: { text: 详情, variant: link }
                       events:
                         onClick:
                           - id: readTenant
@@ -90,7 +85,7 @@ body:
                       access:
                         requests:
                           - { method: GET, url: '/api/tenants/${row.id}/profile' }
-                      props: { text: 租户资料, variant: text }
+                      props: { text: 租户资料, variant: link }
                       events:
                         onClick:
                           - id: viewProfile
@@ -131,7 +126,7 @@ body:
                         requests:
                           - { method: GET, url: '/api/tenants/${row.id}/profile' }
                           - { method: PUT, url: '/api/tenants/${row.id}/profile' }
-                      props: { text: 编辑资料, variant: text }
+                      props: { text: 编辑资料, variant: link }
                       events:
                         onClick:
                           - action: setState
@@ -208,7 +203,7 @@ body:
                       access:
                         requests:
                           - { method: GET, url: '/api/tenants/${row.id}/members' }
-                      props: { text: 成员, variant: text }
+                      props: { text: 成员, variant: link }
                       events:
                         onClick:
                           - id: readMembers
@@ -274,4 +269,8 @@ body:
                           props:
                             text: 停用
                             danger: true
+                            variant: link
+                            size: small
                             disabled: "${row.status != 'ACTIVE'}"
+                align: right
+                fitContent: true

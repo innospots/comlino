@@ -18,11 +18,6 @@ dataSources:
 body:
   type: Page
   children:
-    - type: Breadcrumb
-      props:
-        items:
-          - label: 企业设置
-          - label: 数据字典
     - type: PageHeader
       props:
         title: 数据字典
@@ -52,7 +47,7 @@ body:
               - title: 操作
                 cell:
                   type: Button
-                  props: { text: 查看条目, variant: text }
+                  props: { text: 查看条目, variant: link }
                   events:
                     onClick:
                       - action: setState
@@ -84,3 +79,5 @@ body:
                                       props:
                                         text: "${row.labelI18n['en-US']}"
                                   - { title: 排序, dataIndex: sortOrder }
+                align: right
+                fitContent: true
