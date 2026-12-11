@@ -13,7 +13,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "resource-catalog.yaml"
   ],
   "dependencies": {
     "@mikro-orm/decorators": "^7.2.13",

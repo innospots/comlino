@@ -54,6 +54,10 @@
     "./load": {
       "types": "./dist/load/index.d.ts",
       "import": "./dist/load/index.js"
+    },
+    "./catalog": {
+      "types": "./dist/catalog/index.d.ts",
+      "import": "./dist/catalog/index.js"
     }
   },
   "files": [

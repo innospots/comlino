@@ -1,0 +1,364 @@
+apiVersion: comlino.resources/v1
+kind: ResourceCatalog
+metadata:
+  catalogId: comlino.portal
+  version: 0.1.0
+  displayName:
+    zh-CN: Portal 门户
+    en-US: Portal
+  description:
+    zh-CN: Portal realm 内置门户与租户管理资源
+    en-US: Built-in Portal and tenant management resources
+domains:
+  - key: audit
+    displayName:
+      zh-CN: Audit
+      en-US: Audit
+    orderIndex: 10
+    modules:
+      - key: operation
+        displayName:
+          zh-CN: 操作
+          en-US: Operation
+        orderIndex: 10
+        resources:
+          - code: audit.operation:list
+            displayName:
+              zh-CN: 操作列表
+              en-US: List Operation
+            group: view
+            orderIndex: 10
+  - key: console
+    displayName:
+      zh-CN: Console
+      en-US: Console
+    orderIndex: 20
+    modules:
+      - key: home
+        displayName:
+          zh-CN: 首页
+          en-US: Home
+        orderIndex: 10
+        resources:
+          - code: console.home:read
+            displayName:
+              zh-CN: 查看首页
+              en-US: View Home
+            group: view
+            orderIndex: 10
+  - key: iam
+    displayName:
+      zh-CN: Iam
+      en-US: Iam
+    orderIndex: 30
+    modules:
+      - key: binding
+        displayName:
+          zh-CN: 角色绑定
+          en-US: Role binding
+        orderIndex: 10
+        resources:
+          - code: iam.binding:create
+            displayName:
+              zh-CN: 新建角色绑定
+              en-US: Create Role binding
+            group: operation
+            orderIndex: 10
+          - code: iam.binding:list
+            displayName:
+              zh-CN: 角色绑定列表
+              en-US: List Role binding
+            group: view
+            orderIndex: 20
+          - code: iam.binding:revoke
+            displayName:
+              zh-CN: 角色绑定Revoke
+              en-US: Revoke Role binding
+            group: operation
+            orderIndex: 30
+      - key: resource
+        displayName:
+          zh-CN: 资源
+          en-US: Resource
+        orderIndex: 20
+        resources:
+          - code: iam.resource:list
+            displayName:
+              zh-CN: 资源列表
+              en-US: List Resource
+            group: view
+            orderIndex: 10
+      - key: role
+        displayName:
+          zh-CN: 角色
+          en-US: Role
+        orderIndex: 30
+        resources:
+          - code: iam.role:create
+            displayName:
+              zh-CN: 新建角色
+              en-US: Create Role
+            group: operation
+            orderIndex: 10
+          - code: iam.role:delete
+            displayName:
+              zh-CN: 删除角色
+              en-US: Delete Role
+            group: operation
+            orderIndex: 20
+          - code: iam.role:grant
+            displayName:
+              zh-CN: 角色授权
+              en-US: Grant Role
+            group: operation
+            orderIndex: 30
+          - code: iam.role:list
+            displayName:
+              zh-CN: 角色列表
+              en-US: List Role
+            group: view
+            orderIndex: 40
+          - code: iam.role:read
+            displayName:
+              zh-CN: 查看角色
+              en-US: View Role
+            group: view
+            orderIndex: 50
+          - code: iam.role:update
+            displayName:
+              zh-CN: 修改角色
+              en-US: Update Role
+            group: operation
+            orderIndex: 60
+      - key: user
+        displayName:
+          zh-CN: 用户
+          en-US: User
+        orderIndex: 40
+        resources:
+          - code: iam.user:list
+            displayName:
+              zh-CN: 用户列表
+              en-US: List User
+            group: view
+            orderIndex: 10
+          - code: iam.user:read
+            displayName:
+              zh-CN: 查看用户
+              en-US: View User
+            group: view
+            orderIndex: 20
+  - key: profile
+    displayName:
+      zh-CN: Profile
+      en-US: Profile
+    orderIndex: 40
+    modules:
+      - key: setting
+        displayName: &a1
+          zh-CN: 设置
+          en-US: Setting
+        orderIndex: 10
+        resources:
+          - code: profile.setting:read
+            displayName:
+              zh-CN: 查看设置
+              en-US: View Setting
+            group: view
+            orderIndex: 10
+          - code: profile.setting:update
+            displayName:
+              zh-CN: 修改设置
+              en-US: Update Setting
+            group: operation
+            orderIndex: 20
+  - key: project
+    displayName:
+      zh-CN: Project
+      en-US: Project
+    orderIndex: 50
+    modules:
+      - key: project
+        displayName:
+          zh-CN: Project
+          en-US: Project
+        orderIndex: 10
+        resources:
+          - code: project.project:create
+            displayName:
+              zh-CN: 新建Project
+              en-US: Create Project
+            group: operation
+            orderIndex: 10
+          - code: project.project:list
+            displayName:
+              zh-CN: Project列表
+              en-US: List Project
+            group: view
+            orderIndex: 20
+  - key: system
+    displayName:
+      zh-CN: System
+      en-US: System
+    orderIndex: 60
+    modules:
+      - key: dictionary
+        displayName:
+          zh-CN: 字典
+          en-US: Dictionary
+        orderIndex: 10
+        resources:
+          - code: system.dictionary:list
+            displayName:
+              zh-CN: 字典列表
+              en-US: List Dictionary
+            group: view
+            orderIndex: 10
+          - code: system.dictionary:manage
+            displayName:
+              zh-CN: 字典管理
+              en-US: Manage Dictionary
+            group: operation
+            orderIndex: 20
+      - key: navigation
+        displayName:
+          zh-CN: 导航
+          en-US: Navigation
+        orderIndex: 20
+        resources:
+          - code: system.navigation:list
+            displayName:
+              zh-CN: 导航列表
+              en-US: List Navigation
+            group: view
+            orderIndex: 10
+      - key: setting
+        displayName: *a1
+        orderIndex: 30
+        resources:
+          - code: system.setting:list
+            displayName:
+              zh-CN: 设置列表
+              en-US: List Setting
+            group: view
+            orderIndex: 10
+  - key: tenant
+    displayName:
+      zh-CN: Tenant
+      en-US: Tenant
+    orderIndex: 70
+    modules:
+      - key: membership
+        displayName:
+          zh-CN: 成员
+          en-US: Membership
+        orderIndex: 10
+        resources:
+          - code: tenant.membership:invite
+            displayName:
+              zh-CN: 成员Invite
+              en-US: Invite Membership
+            group: operation
+            orderIndex: 10
+          - code: tenant.membership:list
+            displayName:
+              zh-CN: 成员列表
+              en-US: List Membership
+            group: view
+            orderIndex: 20
+          - code: tenant.membership:remove
+            displayName:
+              zh-CN: 成员Remove
+              en-US: Remove Membership
+            group: operation
+            orderIndex: 30
+      - key: profile
+        displayName:
+          zh-CN: 资料
+          en-US: Profile
+        orderIndex: 20
+        resources:
+          - code: tenant.profile:read
+            displayName:
+              zh-CN: 查看资料
+              en-US: View Profile
+            group: view
+            orderIndex: 10
+          - code: tenant.profile:update
+            displayName:
+              zh-CN: 修改资料
+              en-US: Update Profile
+            group: operation
+            orderIndex: 20
+      - key: tenant
+        displayName:
+          zh-CN: 租户
+          en-US: Tenant
+        orderIndex: 30
+        resources:
+          - code: tenant.tenant:create
+            displayName:
+              zh-CN: 新建租户
+              en-US: Create Tenant
+            group: operation
+            orderIndex: 10
+          - code: tenant.tenant:list
+            displayName:
+              zh-CN: 租户列表
+              en-US: List Tenant
+            group: view
+            orderIndex: 20
+          - code: tenant.tenant:read
+            displayName:
+              zh-CN: 查看租户
+              en-US: View Tenant
+            group: view
+            orderIndex: 30
+          - code: tenant.tenant:transfer
+            displayName:
+              zh-CN: 租户Transfer
+              en-US: Transfer Tenant
+            group: operation
+            orderIndex: 40
+  - key: workspace
+    displayName:
+      zh-CN: Workspace
+      en-US: Workspace
+    orderIndex: 80
+    modules:
+      - key: member
+        displayName:
+          zh-CN: Member
+          en-US: Member
+        orderIndex: 10
+        resources:
+          - code: workspace.member:list
+            displayName:
+              zh-CN: Member列表
+              en-US: List Member
+            group: view
+            orderIndex: 10
+          - code: workspace.member:manage
+            displayName:
+              zh-CN: Member管理
+              en-US: Manage Member
+            group: operation
+            orderIndex: 20
+      - key: workspace
+        displayName:
+          zh-CN: Workspace
+          en-US: Workspace
+        orderIndex: 20
+        resources:
+          - code: workspace.workspace:create
+            displayName:
+              zh-CN: 新建Workspace
+              en-US: Create Workspace
+            group: operation
+            orderIndex: 10
+          - code: workspace.workspace:list
+            displayName:
+              zh-CN: Workspace列表
+              en-US: List Workspace
+            group: view
+            orderIndex: 20

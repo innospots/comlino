@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { createPortalPreset, type PortalPresetOptions } from '@comlino/portal'
-import { loadDeployment } from '@comlino/extensions'
+import { loadDeployment, loadPackageResourceCatalogs } from '@comlino/extensions'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 
 /**
@@ -63,8 +63,10 @@ export async function createPortalApp(options: PortalAppOptions = {}): Promise<C
     }
   }
 
+  const { catalogs: resourceCatalogs } = await loadPackageResourceCatalogs({ root: appRoot, includeDependencies: true })
   const preset = createPortalPreset({
     applicationId: config.application.id,
+    resourceCatalogs,
     listen: options.listen ?? true,
     // The engineering shape is admin + portal; this realm's tenant mode is
     // personal, which is a deployment choice, not the project name.

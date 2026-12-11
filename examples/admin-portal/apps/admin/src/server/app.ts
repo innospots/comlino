@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createAdminPreset, type AdminPresetOptions } from '@comlino/admin'
 import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
-import { loadDeployment } from '@comlino/extensions'
+import { loadDeployment, loadPackageResourceCatalogs } from '@comlino/extensions'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 
 /**
@@ -55,8 +55,10 @@ export async function createAdminApp(options: AdminAppOptions = {}): Promise<Com
     }
   }
 
+  const { catalogs: resourceCatalogs } = await loadPackageResourceCatalogs({ root: appRoot, includeDependencies: true })
   const preset = createAdminPreset({
     applicationId: config.application.id,
+    resourceCatalogs,
     listen: options.listen ?? true,
     moduleDigests: deployment.moduleDigests,
     capabilities: { workspace: false, project: false },

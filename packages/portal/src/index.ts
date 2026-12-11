@@ -7,7 +7,7 @@ import { portalContributionSource, createPortalComponents } from './component.js
  * security, extensions and UI are supplied by the application.
  */
 import { portalRealmEntities } from './entities.js'
-import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
+import type { ComlinoComponentDefinition, ResourceCatalogDeclaration } from '@comlino/core/runtime'
 import {
   apiComponent,
   httpComponent,
@@ -71,6 +71,8 @@ export interface PortalPresetOptions {
    * them a repack at the same version would start against stale browser code.
    */
   moduleDigests?: WebComponentOptions['moduleDigests']
+  /** Package resource catalog declarations loaded at startup. */
+  resourceCatalogs?: ReadonlyArray<ResourceCatalogDeclaration>
 }
 
 /** Components, entities and contributions produced by the Portal preset. */
@@ -164,7 +166,7 @@ export function createPortalPreset(options: PortalPresetOptions): PortalPreset {
       })
     ],
     entities: consoleEntities('portal', portalRealmEntities, capabilities),
-    source: portalContributionSource(capabilities)
+    source: portalContributionSource(capabilities, options.resourceCatalogs)
   }
 }
 

@@ -1,7 +1,7 @@
 import type { AuditService, DictionaryService, IamService, IdentityService, NavigationService, SettingsService, TenantService, TenantProfileService } from '@comlino/console'
 import { consoleContributionSource, createConsoleComponents, resolveConsoleCapabilities, type ConsoleCapabilities, type ConsoleComponentOptions } from '@comlino/console'
 import type { ConfigService } from '@comlino/core/config'
-import type { ComlinoComponentDefinition, ContributionSnapshot } from '@comlino/core/runtime'
+import type { ComlinoComponentDefinition, ContributionSnapshot, ResourceCatalogDeclaration } from '@comlino/core/runtime'
 import type { ApiRegistry } from '@comlino/service'
 import { adminRealmEntities } from './entities.js'
 import { registerAuditEndpoints } from './audit/endpoint/register-audit-endpoints.js'
@@ -14,8 +14,11 @@ import { registerTenantEndpoints } from './tenant/endpoint/register-tenant-endpo
 import { registerTenantProfileEndpoints } from './tenant/endpoint/register-tenant-profile-endpoints.js'
 import { ADMIN_RESOURCE_ALIASES, ADMIN_RESOURCES, ADMIN_RESOURCE_CATALOG } from './resources.js'
 
-export function adminContributionSource(capabilities?: ConsoleCapabilities) {
-  return consoleContributionSource('admin', ADMIN_RESOURCES, adminCapabilities(capabilities), ADMIN_RESOURCE_CATALOG)
+export function adminContributionSource(
+  capabilities?: ConsoleCapabilities,
+  resourceCatalogs: ReadonlyArray<ResourceCatalogDeclaration> = [ADMIN_RESOURCE_CATALOG]
+) {
+  return consoleContributionSource('admin', ADMIN_RESOURCES, adminCapabilities(capabilities), resourceCatalogs)
 }
 
 /** Workspace and project operations belong to the tenant-facing Portal realm. */

@@ -24,7 +24,7 @@ export function consoleContributionSource(
   realm: Realm,
   resources: ReadonlyArray<Omit<ResourceDefinition, 'targets'>>,
   capabilities?: ConsoleCapabilities,
-  resourceCatalog?: ResourceCatalogDeclaration
+  resourceCatalogs?: ReadonlyArray<ResourceCatalogDeclaration>
 ): ContributionSource {
   const caps = resolveConsoleCapabilities(capabilities)
   const target = realm === 'standalone' ? 'portal' : realm
@@ -39,7 +39,7 @@ export function consoleContributionSource(
       const contributed = resources
         .filter((resource) => capabilityResource(resource.code.replace(/^admin\./, ''), caps))
         .map((resource) => ({ ...resource, targets: [target] as Realm[] }))
-      if (resourceCatalog !== undefined) {
+      for (const resourceCatalog of resourceCatalogs ?? []) {
         registrar.resourceCatalog(
           filterResourceCatalog(resourceCatalog, new Set(contributed.map((resource) => resource.code)))
         )

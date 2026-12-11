@@ -76,6 +76,10 @@ preset.source     // Portal contribution source
 | `webComponent()` | Pactor bootstrap、页面、sitemap、module |
 | `httpComponent()` | Fastify 监听、认证、授权、校验、Result、静态资源 |
 
+Portal 的资源目录描述在 `resource-catalog.yaml`，按领域、功能对象和资源操作声明
+中英文名称。应用启动入口读取它并传给 `createPortalPreset({ resourceCatalogs })`；
+扩展自身的 `resource-catalog.yaml` 随扩展制品加载后合并。
+
 `httpComponent` 默认：
 
 - `after: ['web', ...console services]`，确保领域和 Web 先启动；

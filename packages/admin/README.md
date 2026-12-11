@@ -49,6 +49,10 @@ adm_session / adm_api_key          ptl_session / ptl_api_key
 
 Admin 的路由、请求 Schema 和资源清单定义在本包。原 Console 内置权限使用 admin. 前缀，例如 admin.iam.role:list。Admin 运营接口继续使用 operations.*。已有 Admin 权限记录和启动配置中的旧资源码仍可识别，新的授权保存规范资源码。
 
+资源目录描述在 `resource-catalog.yaml`：它按领域、功能对象和资源操作声明中英文名称，
+由应用启动入口读取并传给 `createAdminPreset({ resourceCatalogs })`。扩展自身的
+`resource-catalog.yaml` 随扩展制品加载，二者在权限目录中合并。
+
 Admin 用户由受控启动流程创建，公开自助注册由 Portal 提供。
 
 `createAdminPreset()` 使用：

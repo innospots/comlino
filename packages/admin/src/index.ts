@@ -7,7 +7,7 @@ import { adminCapabilities, adminContributionSource, createAdminComponents } fro
  * separate processes and identity domains; this preset never calls Portal HTTP.
  */
 import { adminRealmEntities } from './entities.js'
-import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
+import type { ComlinoComponentDefinition, ResourceCatalogDeclaration } from '@comlino/core/runtime'
 import { apiComponent, httpComponent, type HttpComponentOptions } from '@comlino/service'
 import { webComponent, type WebComponentOptions } from '@comlino/web'
 import {
@@ -56,6 +56,8 @@ export interface AdminPresetOptions {
   capabilities?: ConsoleCapabilities
   /** Module id -> artifact digest, from the loaded deployment; see the web gate. */
   moduleDigests?: WebComponentOptions['moduleDigests']
+  /** Package resource catalog declarations loaded at startup. */
+  resourceCatalogs?: ReadonlyArray<ResourceCatalogDeclaration>
 }
 
 /** Components, entities and contributions produced by the Admin preset. */
@@ -121,7 +123,7 @@ export function createAdminPreset(options: AdminPresetOptions): AdminPreset {
       })
     ],
     entities: [...consoleEntities('admin', adminRealmEntities, capabilities), ...ADMIN_OPERATION_ENTITIES],
-    source: adminContributionSource(capabilities)
+    source: adminContributionSource(capabilities, options.resourceCatalogs)
   }
 }
 

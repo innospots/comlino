@@ -1,0 +1,366 @@
+apiVersion: comlino.resources/v1
+kind: ResourceCatalog
+metadata:
+  catalogId: comlino.admin
+  version: 0.1.0
+  displayName:
+    zh-CN: Admin 平台
+    en-US: Admin Platform
+  description:
+    zh-CN: Admin realm 内置平台管理资源
+    en-US: Built-in Admin realm management resources
+domains:
+  - key: admin.audit
+    displayName:
+      zh-CN: 审计日志
+      en-US: Audit Logs
+    orderIndex: 10
+    modules:
+      - key: login
+        displayName:
+          zh-CN: 登录
+          en-US: Login
+        orderIndex: 10
+        resources:
+          - code: admin.audit.login:list
+            displayName:
+              zh-CN: 登录列表
+              en-US: List Login
+            group: view
+            orderIndex: 10
+      - key: operation
+        displayName:
+          zh-CN: 操作
+          en-US: Operation
+        orderIndex: 20
+        resources:
+          - code: admin.audit.operation:export
+            displayName:
+              zh-CN: 操作导出
+              en-US: Export Operation
+            group: operation
+            orderIndex: 10
+          - code: admin.audit.operation:list
+            displayName:
+              zh-CN: 操作列表
+              en-US: List Operation
+            group: view
+            orderIndex: 20
+  - key: admin.console
+    displayName:
+      zh-CN: 控制台
+      en-US: Console
+    orderIndex: 20
+    modules:
+      - key: home
+        displayName:
+          zh-CN: 首页
+          en-US: Home
+        orderIndex: 10
+        resources:
+          - code: admin.console.home:read
+            displayName:
+              zh-CN: 查看首页
+              en-US: View Home
+            group: view
+            orderIndex: 10
+  - key: admin.iam
+    displayName:
+      zh-CN: 身份与权限
+      en-US: Identity & Access
+    orderIndex: 30
+    modules:
+      - key: binding
+        displayName:
+          zh-CN: 角色绑定
+          en-US: Role binding
+        orderIndex: 10
+        resources:
+          - code: admin.iam.binding:create
+            displayName:
+              zh-CN: 新建角色绑定
+              en-US: Create Role binding
+            group: operation
+            orderIndex: 10
+          - code: admin.iam.binding:list
+            displayName:
+              zh-CN: 角色绑定列表
+              en-US: List Role binding
+            group: view
+            orderIndex: 20
+          - code: admin.iam.binding:revoke
+            displayName:
+              zh-CN: 角色绑定Revoke
+              en-US: Revoke Role binding
+            group: operation
+            orderIndex: 30
+      - key: resource
+        displayName:
+          zh-CN: 资源
+          en-US: Resource
+        orderIndex: 20
+        resources:
+          - code: admin.iam.resource:list
+            displayName:
+              zh-CN: 资源列表
+              en-US: List Resource
+            group: view
+            orderIndex: 10
+      - key: role
+        displayName:
+          zh-CN: 角色
+          en-US: Role
+        orderIndex: 30
+        resources:
+          - code: admin.iam.role:create
+            displayName:
+              zh-CN: 新建角色
+              en-US: Create Role
+            group: operation
+            orderIndex: 10
+          - code: admin.iam.role:delete
+            displayName:
+              zh-CN: 删除角色
+              en-US: Delete Role
+            group: operation
+            orderIndex: 20
+          - code: admin.iam.role:grant
+            displayName:
+              zh-CN: 角色授权
+              en-US: Grant Role
+            group: operation
+            orderIndex: 30
+          - code: admin.iam.role:list
+            displayName:
+              zh-CN: 角色列表
+              en-US: List Role
+            group: view
+            orderIndex: 40
+          - code: admin.iam.role:read
+            displayName:
+              zh-CN: 查看角色
+              en-US: View Role
+            group: view
+            orderIndex: 50
+          - code: admin.iam.role:update
+            displayName:
+              zh-CN: 修改角色
+              en-US: Update Role
+            group: operation
+            orderIndex: 60
+      - key: user
+        displayName: &a3
+          zh-CN: 用户
+          en-US: User
+        orderIndex: 40
+        resources:
+          - code: admin.iam.user:disable
+            displayName:
+              zh-CN: 用户停用
+              en-US: Disable User
+            group: operation
+            orderIndex: 10
+          - code: admin.iam.user:list
+            displayName:
+              zh-CN: 用户列表
+              en-US: List User
+            group: view
+            orderIndex: 20
+          - code: admin.iam.user:read
+            displayName:
+              zh-CN: 查看用户
+              en-US: View User
+            group: view
+            orderIndex: 30
+  - key: admin.profile
+    displayName:
+      zh-CN: 个人资料
+      en-US: Profile
+    orderIndex: 40
+    modules:
+      - key: setting
+        displayName: &a1
+          zh-CN: 设置
+          en-US: Setting
+        orderIndex: 10
+        resources:
+          - code: admin.profile.setting:read
+            displayName:
+              zh-CN: 查看设置
+              en-US: View Setting
+            group: view
+            orderIndex: 10
+          - code: admin.profile.setting:update
+            displayName:
+              zh-CN: 修改设置
+              en-US: Update Setting
+            group: operation
+            orderIndex: 20
+  - key: admin.system
+    displayName:
+      zh-CN: 系统管理
+      en-US: System Management
+    orderIndex: 50
+    modules:
+      - key: dictionary
+        displayName:
+          zh-CN: 字典
+          en-US: Dictionary
+        orderIndex: 10
+        resources:
+          - code: admin.system.dictionary:list
+            displayName:
+              zh-CN: 字典列表
+              en-US: List Dictionary
+            group: view
+            orderIndex: 10
+          - code: admin.system.dictionary:manage
+            displayName:
+              zh-CN: 字典管理
+              en-US: Manage Dictionary
+            group: operation
+            orderIndex: 20
+      - key: navigation
+        displayName:
+          zh-CN: 导航
+          en-US: Navigation
+        orderIndex: 20
+        resources:
+          - code: admin.system.navigation:list
+            displayName:
+              zh-CN: 导航列表
+              en-US: List Navigation
+            group: view
+            orderIndex: 10
+          - code: admin.system.navigation:update
+            displayName:
+              zh-CN: 修改导航
+              en-US: Update Navigation
+            group: operation
+            orderIndex: 20
+      - key: setting
+        displayName: *a1
+        orderIndex: 30
+        resources:
+          - code: admin.system.setting:list
+            displayName:
+              zh-CN: 设置列表
+              en-US: List Setting
+            group: view
+            orderIndex: 10
+          - code: admin.system.setting:update
+            displayName:
+              zh-CN: 修改设置
+              en-US: Update Setting
+            group: operation
+            orderIndex: 20
+  - key: admin.tenant
+    displayName:
+      zh-CN: 租户管理
+      en-US: Tenant Management
+    orderIndex: 60
+    modules:
+      - key: membership
+        displayName:
+          zh-CN: 成员
+          en-US: Membership
+        orderIndex: 10
+        resources:
+          - code: admin.tenant.membership:list
+            displayName:
+              zh-CN: 成员列表
+              en-US: List Membership
+            group: view
+            orderIndex: 10
+      - key: profile
+        displayName:
+          zh-CN: 资料
+          en-US: Profile
+        orderIndex: 20
+        resources:
+          - code: admin.tenant.profile:read
+            displayName:
+              zh-CN: 查看资料
+              en-US: View Profile
+            group: view
+            orderIndex: 10
+          - code: admin.tenant.profile:update
+            displayName:
+              zh-CN: 修改资料
+              en-US: Update Profile
+            group: operation
+            orderIndex: 20
+      - key: tenant
+        displayName: &a2
+          zh-CN: 租户
+          en-US: Tenant
+        orderIndex: 30
+        resources:
+          - code: admin.tenant.tenant:disable
+            displayName:
+              zh-CN: 租户停用
+              en-US: Disable Tenant
+            group: operation
+            orderIndex: 10
+          - code: admin.tenant.tenant:list
+            displayName:
+              zh-CN: 租户列表
+              en-US: List Tenant
+            group: view
+            orderIndex: 20
+          - code: admin.tenant.tenant:read
+            displayName:
+              zh-CN: 查看租户
+              en-US: View Tenant
+            group: view
+            orderIndex: 30
+  - key: operations
+    displayName:
+      zh-CN: 运营管理
+      en-US: Operations Management
+    orderIndex: 70
+    modules:
+      - key: audit
+        displayName:
+          zh-CN: 审计
+          en-US: Audit
+        orderIndex: 10
+        resources:
+          - code: operations.audit:list
+            displayName:
+              zh-CN: 审计列表
+              en-US: List Audit
+            group: view
+            orderIndex: 10
+      - key: tenant
+        displayName: *a2
+        orderIndex: 20
+        resources:
+          - code: operations.tenant:disable
+            displayName:
+              zh-CN: 租户停用
+              en-US: Disable Tenant
+            group: operation
+            orderIndex: 10
+          - code: operations.tenant:list
+            displayName:
+              zh-CN: 租户列表
+              en-US: List Tenant
+            group: view
+            orderIndex: 20
+          - code: operations.tenant:read
+            displayName:
+              zh-CN: 查看租户
+              en-US: View Tenant
+            group: view
+            orderIndex: 30
+      - key: user
+        displayName: *a3
+        orderIndex: 30
+        resources:
+          - code: operations.user:list
+            displayName:
+              zh-CN: 用户列表
+              en-US: List User
+            group: view
+            orderIndex: 10

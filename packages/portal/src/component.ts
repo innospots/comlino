@@ -1,7 +1,7 @@
 import type { AuditService, DictionaryService, IamService, IdentityService, NavigationService, SettingsService, TenantService, TenantProfileService, WorkspaceService, ProjectService } from '@comlino/console'
 import { consoleContributionSource, createConsoleComponents, resolveConsoleCapabilities, type ConsoleCapabilities, type ConsoleComponentOptions } from '@comlino/console'
 import type { ConfigService } from '@comlino/core/config'
-import type { ComlinoComponentDefinition, ContributionSnapshot } from '@comlino/core/runtime'
+import type { ComlinoComponentDefinition, ContributionSnapshot, ResourceCatalogDeclaration } from '@comlino/core/runtime'
 import type { DatabaseService } from '@comlino/core/database'
 import type { SecurityService } from '@comlino/core/security'
 import type { ApiRegistry } from '@comlino/service'
@@ -18,8 +18,11 @@ import { registerWorkspaceEndpoints } from './workspace/endpoint/register-worksp
 import { registerTenantProfileEndpoints } from './tenant/endpoint/register-tenant-profile-endpoints.js'
 import { PORTAL_RESOURCES, PORTAL_RESOURCE_CATALOG } from './resources.js'
 
-export function portalContributionSource(capabilities?: ConsoleCapabilities) {
-  return consoleContributionSource('portal', PORTAL_RESOURCES, capabilities, PORTAL_RESOURCE_CATALOG)
+export function portalContributionSource(
+  capabilities?: ConsoleCapabilities,
+  resourceCatalogs: ReadonlyArray<ResourceCatalogDeclaration> = [PORTAL_RESOURCE_CATALOG]
+) {
+  return consoleContributionSource('portal', PORTAL_RESOURCES, capabilities, resourceCatalogs)
 }
 
 export function createPortalComponents(options: Omit<ConsoleComponentOptions, 'realm' | 'entities' | 'resourceAliases'>): ComlinoComponentDefinition[] {

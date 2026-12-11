@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createAdminPreset, type AdminPresetOptions } from '@comlino/admin'
 import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
-import { loadDeployment } from '@comlino/extensions'
+import { loadDeployment, loadPackageResourceCatalogs } from '@comlino/extensions'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 
 /** Example app root, independent of the process working directory. */
@@ -64,8 +64,10 @@ export async function createAdminExampleApp(
     }
   }
 
+  const { catalogs: resourceCatalogs } = await loadPackageResourceCatalogs({ root: appRoot, includeDependencies: true })
   const preset = createAdminPreset({
     applicationId: config.application.id,
+    resourceCatalogs,
     listen: options.listen ?? true,
     docs: { enabled: true, title: 'Comlino Admin API' },
     capabilities: { workspace: false, project: false },
