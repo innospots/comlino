@@ -1,0 +1,11 @@
+dsl: '1.0'
+body:
+  type: Layout
+  props:
+    className: comlino-public-shell
+  children:
+    - type: Content
+      props:
+        className: comlino-public-content
+      children:
+        - type: PageOutlet

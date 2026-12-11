@@ -1,38 +1,89 @@
 dsl: '1.0'
 page:
   id: example-admin-home
-  title: 管理台
+  title: Comlino Admin
 access:
   type: public
 body:
   type: Page
   props:
-    title: 管理台
+    title: Comlino Admin
   children:
     - type: PageHeader
       props:
         title: Comlino Admin
-        description: Admin realm 运行壳；业务页面、实体和 endpoint 由扩展包提供。
+        description: Admin realm 公共入口。业务页面、实体和 endpoint 由扩展包提供。
       children:
         - type: Button
-          access:
-            requests:
-              - { method: GET, url: /api/operations/tenants }
+          when: "${data.session.user.id != null}"
           props:
-            text: 查看运营租户
+            text: 进入管理台
             variant: primary
           events:
             onClick:
               - action: navigate
                 params:
-                  to: /demo/tenants
+                  to: /demo/overview
+        - type: Button
+          when: "${data.session.user.id == null}"
+          props:
+            text: 登录管理台
+            variant: primary
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /login
+        - type: Button
+          props:
+            text: 查看演示
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /demo/overview
+
     - type: Card
       props:
-        title: 示例能力
+        title: 从这里开始
       children:
         - type: Text
           props:
-            text: 平台管理页面由 @comlino/ui-admin 提供；演示页面由 example.admin.demo 扩展提供。
+            text: 首页是独立公共布局，不显示后台导航。登录后进入运营工作区。
         - type: Text
           props:
-            text: 登录后可访问用户、角色、租户、字典、设置和审计等页面。
+            text: 平台管理页面由 @comlino/ui-admin 提供；演示页面由 example.admin.demo 扩展提供。
+
+    - type: Card
+      props:
+        title: 登录后可用
+      children:
+        - type: Flex
+          props:
+            gap: small
+          children:
+            - type: Button
+              props:
+                text: 运营租户
+                variant: primary
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /demo/tenants
+            - type: Button
+              props:
+                text: 用户账号
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /users
+            - type: Button
+              props:
+                text: 操作审计
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /audit

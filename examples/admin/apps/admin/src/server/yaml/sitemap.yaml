@@ -10,6 +10,7 @@ menus:
     title: 首页
     icon: workspace
     order: 1
+    layout: public
 
   # Module pages supplied by example.admin.demo (packages/demo).
   - id: demo

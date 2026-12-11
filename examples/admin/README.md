@@ -103,6 +103,14 @@ pnpm typecheck
 
 `apps/admin/test/pages.test.ts` 会校验 ui-admin 包内每一个页面都能在菜单中找到。
 
+## 公共首页与登录拦截
+
+- 首页 `example-admin-home` 是 `public` 页面，使用 `layouts/public.layout.yaml`。
+- 公共布局不渲染 Sider/SitemapMenu，只提供 PageOutlet；首页自身给出「登录管理台」入口。
+- 匿名用户访问受保护页面（如 `/demo/tenants`、`/users`）时，客户端 guard 会重定向到
+  `/login`；首页本身不会被拦截。
+- 登录成功后回到 `/`，首页根据会话显示「进入管理台」按钮。
+
 ## 页面展示与权限
 
 - `packages/demo` 只提供 Pactor 服务端 YAML，不包含 React 或 Node 代码。

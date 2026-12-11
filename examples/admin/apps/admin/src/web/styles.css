@@ -35,3 +35,13 @@ body {
   padding: 1.5rem;
   overflow: auto;
 }
+
+.comlino-public-shell {
+  min-height: 100%;
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+}
+
+.comlino-public-content {
+  overflow: auto;
+  padding: 2rem;
+}

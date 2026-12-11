@@ -90,6 +90,18 @@ describe('admin example pages', () => {
     expect(sitemap.pages.map((page) => page.id).filter((id) => !referenced.has(id))).toEqual([])
   })
 
+  it('renders the public landing page with its own layout and login entry', async () => {
+    const loader = await deployedResources()
+    const homeMenu = loader.menuEntries().find((menu) => menu.id === 'home')
+    expect(homeMenu).toMatchObject({ layout: 'public', pageId: 'example-admin-home' })
+
+    const host = new WebHostService({ applicationId: 'example-admin', loader })
+    const sitemap = await host.mergedSitemap(context(anonymous))
+    expect(sitemap.menus.find((menu) => menu.id === 'home')).toMatchObject({ public: true })
+    await expect(host.page('example-admin-home', context(anonymous))).resolves.toBeTruthy()
+    await expect(host.page('example.admin.demo:tenants', context(anonymous))).rejects.toThrow()
+  })
+
   it('authorizes the resource-gated demo page independently of its menu', async () => {
     const loader = await deployedResources()
     const host = new WebHostService({
