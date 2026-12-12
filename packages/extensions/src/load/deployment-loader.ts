@@ -8,7 +8,6 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Ajv2020 } from 'ajv/dist/2020.js'
 import { parse as parseYaml } from 'yaml'
 import type { Realm } from '@comlino/base'
 import type { ContributionSource, ComlinoComponentDefinition } from '@comlino/core/runtime'
@@ -17,13 +16,8 @@ import { loadDesiredState, loadLock } from '../plan/state.js'
 import { resolveExtensions, type FrameworkCompatibility } from '../resolve/index.js'
 import { loadContributionSource, loadExtensionComponent } from '../contributions/index.js'
 import type { InstalledArtifact } from '../store/index.js'
-import { resourceDeclarationSchema } from '../manifest/resource-declaration.schema.js'
+import { validateResourceDeclaration } from '../manifest/resource-declaration.js'
 import type { ResourceCatalogDeclaration } from '@comlino/core/runtime'
-
-const ajv: any = new (Ajv2020 as unknown as new (options: unknown) => unknown)({ allErrors: true, strict: false })
-const validateResourceDeclaration = ajv.compile(resourceDeclarationSchema) as ((value: unknown) => boolean) & {
-  errors?: Array<{ instancePath?: string; message?: string }> | null
-}
 
 /** Enabled extension graph prepared for ComlinoApplication startup. */
 export interface LoadedDeployment {
@@ -200,10 +194,9 @@ async function loadResourceDeclaration(
   ].find((candidate) => existsSync(candidate))
   if (path === undefined) return undefined
   const value = parseYaml(await readFile(path, 'utf8')) as unknown
-  if (!validateResourceDeclaration(value)) {
-    const details = (validateResourceDeclaration.errors ?? [])
-      .map((error) => `${error.instancePath ?? '/'} ${error.message ?? 'invalid'}`)
-      .join('; ')
+  const validation = validateResourceDeclaration(value)
+  if (!validation.valid) {
+    const details = validation.issues.map((issue) => issue.message).join('; ')
     throw new Error(`Invalid resource-catalog.yaml for ${artifact.id}: ${details}`)
   }
   const declaration = value as ResourceCatalogDeclaration

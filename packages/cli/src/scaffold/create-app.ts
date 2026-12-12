@@ -1,11 +1,12 @@
-import { existsSync } from 'node:fs'
+import { cpSync, existsSync } from 'node:fs'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { CliError, type CommandContext, emit, write, CLI_VERSION } from '../shared/command-context.js'
 import { requireSlug } from './name.js'
 
 export const CLI_PACKAGE_VERSION = `^${CLI_VERSION}`
-const PACTOR_VERSION = '^1.74.0'
+export const PACTOR_VERSION = '^1.74.0'
 
 const SIMPLE_APP_TEMPLATE = (realm: 'admin' | 'portal', name: string) => `import { fileURLToPath } from 'node:url'
 import { bootstrapApplication } from '@comlino/core'
@@ -46,7 +47,7 @@ function serverAppTemplate(realm: 'admin' | 'portal', preset: 'admin' | 'portal'
   const presetFactory = isAdmin ? 'createAdminPreset' : 'createPortalPreset'
   const presetType = isAdmin ? 'AdminPresetOptions' : 'PortalPresetOptions'
   const target = realm
-  return `import { existsSync } from 'node:fs'
+  return `import { cpSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ${presetFactory}, type ${presetType} } from '@comlino/${presetPackage}'
@@ -450,36 +451,22 @@ const SERVER_TSCONFIG = `{
 }
 `
 
-function configFor(name: string, realm: 'admin' | 'portal', port: number, preset: string, profile: string): string {
-  const database = ['minimal', 'service'].includes(preset)
-    ? ''
-    : `database:
-  driver: sqlite
-  connection:
-    filename: ../../data/application.db
-  options:
-    journalMode: WAL
-    busyTimeoutMs: 5000
-`
-  const production = profile === 'prod'
+function baseConfig(name: string, realm: 'admin' | 'portal', port: number, preset: string): string {
   const web = ['minimal', 'service'].includes(preset)
     ? ''
     : `web:
   enabled: true
-  mode: ${production ? 'production' : 'development'}
   resourceRoot: ./src/server/yaml
   publicRoot: ./public
   clientRoot: ./dist/web
   defaultLayout: admin
   loginPath: /login
-  hmr: ${production ? 'false' : 'true'}
   modules: ${JSON.stringify(realm === 'admin' ? ['@comlino/ui-admin', '@comlino/ui-shared'] : ['@comlino/ui-portal', '@comlino/ui-shared'])}
 `
   return `schemaVersion: '1.0'
 application:
   id: ${name}
   realm: ${realm}
-  profile: ${profile}
   defaultLocale: zh-CN
   timezone: UTC
 server:
@@ -490,20 +477,63 @@ server:
     origins: []
     credentials: false
   trustedProxies: []
-${database}${web}logging:
-  level: debug
+${web}logging:
   format: json
 security:
   defaultPolicy: deny
   requireAccessDeclaration: true
   csrf: true
-  cookie: {secure: ${production}, httpOnly: true, sameSite: lax}
+  cookie: {httpOnly: true, sameSite: lax}
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: ${realm.toUpperCase()}_AUTH_KEY
   masking: true
 extensionsFile: ../../config/extensions.yaml
 lockFile: ../../config/extensions.lock.yaml
 `
+}
+
+function profileConfig(realm: 'admin' | 'portal', preset: string, profile: 'dev' | 'prod'): string {
+  const production = profile === 'prod'
+  const database = ['minimal', 'service'].includes(preset)
+    ? ''
+    : production
+      ? `database:
+  driver: mysql
+  connection:
+    host: \${DB_HOST}
+    port: 3306
+    database: \${DB_NAME}
+    user: \${DB_USER}
+    password: \${DB_PASSWORD}
+    tls: true
+  pool:
+    max: 20
+    idleTimeoutMs: 30000
+    connectTimeoutMs: 10000
+`
+      : `database:
+  driver: sqlite
+  connection:
+    filename: ../../data/application.db
+  options:
+    journalMode: WAL
+    busyTimeoutMs: 5000
+`
+  const web = ['minimal', 'service'].includes(preset)
+    ? ''
+    : `web:
+  mode: ${production ? 'production' : 'development'}
+  hmr: ${production ? 'false' : 'true'}
+`
+  return `application:
+  profile: ${profile}
+server:
+  host: ${production ? '0.0.0.0' : '127.0.0.1'}
+logging:
+  level: ${production ? 'info' : 'debug'}
+security:
+  cookie: {secure: ${production}}
+${database}${web}`
 }
 
 function appPackageJson(appId: string, realm: 'admin' | 'portal', needsWeb: boolean): string {
@@ -596,10 +626,23 @@ export async function createApp(context: CommandContext): Promise<void> {
   await write(join(root, 'pnpm-workspace.yaml'), `packages:\n  - apps/*\n  - modules/*\n`)
   await write(join(root, 'config', 'extensions.yaml'), `schemaVersion: '1.0'\nextensions: {}\n`)
   await write(join(root, 'config', 'extensions.lock.yaml'), `schemaVersion: '1.0'\nrevision: initial\nextensions: []\n`)
-  await write(join(root, '.env.example'), `COMLINO_MASTER_KEY=replace-with-base64-32-bytes\nADMIN_AUTH_KEY=replace-with-base64-32-bytes\nPORTAL_AUTH_KEY=replace-with-base64-32-bytes\n`)
+  await write(join(root, '.env.example'), `COMLINO_MASTER_KEY=replace-with-base64-32-bytes
+ADMIN_AUTH_KEY=replace-with-base64-32-bytes
+PORTAL_AUTH_KEY=replace-with-base64-32-bytes
+# production database (application.prod.yaml)
+DB_HOST=127.0.0.1
+DB_NAME=comlino
+DB_USER=comlino
+DB_PASSWORD=replace-with-strong-password
+`)
   await write(join(root, '.gitignore'), `node_modules/\ndist/\nrelease/\ndata/\nextensions/\n.env\n`)
   await write(join(root, 'data', '.gitkeep'), '')
   await write(join(root, 'database', 'seed', '.gitkeep'), '')
+  const databaseTemplates = fileURLToPath(new URL('../../templates/database', import.meta.url))
+  if (!existsSync(databaseTemplates)) {
+    throw new CliError('CLI database schema templates are missing; reinstall @comlino/cli', 1)
+  }
+  cpSync(databaseTemplates, join(root, 'database', 'schema'), { recursive: true })
 
   for (const app of apps) {
     const appDir = join(root, 'apps', app.realm)
@@ -610,8 +653,9 @@ export async function createApp(context: CommandContext): Promise<void> {
             : preset === 'minimal' ? 'minimal'
               : 'portal'
     await write(join(appDir, 'package.json'), appPackageJson(appId, app.realm, needsWeb))
-    await write(join(appDir, 'config', `application.${context.profile || 'dev'}.yaml`), configFor(appId, app.realm, app.port, preset, context.profile || 'dev'))
-    await write(join(appDir, 'config', 'application.prod.yaml'), configFor(appId, app.realm, app.port, preset, 'prod'))
+    await write(join(appDir, 'config', 'application.yaml'), baseConfig(appId, app.realm, app.port, preset))
+    await write(join(appDir, 'config', 'application.dev.yaml'), profileConfig(app.realm, preset, 'dev'))
+    await write(join(appDir, 'config', 'application.prod.yaml'), profileConfig(app.realm, preset, 'prod'))
 
     if (needsWeb) {
       await write(join(appDir, 'src', 'server', 'app.ts'), serverAppTemplate(app.realm, presetForApp as 'admin' | 'portal' | 'console', appId))
@@ -637,7 +681,46 @@ export async function createApp(context: CommandContext): Promise<void> {
     }
     await write(join(appDir, 'public', '.gitkeep'), '')
   }
-  await write(join(root, 'README.md'), `# ${name}\n\nGenerated by Comlino. Copy \`.env.example\` to \`.env\`, then run:\n\n\`\`\`bash\npnpm install\npnpm dev\n\`\`\`\n`)
+  await write(join(root, 'README.md'), `# ${name}
+
+Generated by Comlino.
+
+\`\`\`bash
+cp .env.example .env
+pnpm install
+pnpm dev
+\`\`\`
+
+## Configuration
+
+- apps/<realm>/config/application.yaml: shared defaults (id, realm, port, web roots,
+  security defaults, extension state paths).
+- apps/<realm>/config/application.dev.yaml: dev overlay (SQLite, debug logging,
+  web.mode development, HMR on, non-secure cookie).
+- apps/<realm>/config/application.prod.yaml: prod overlay (MySQL from DB_* env vars,
+  info logging, web.mode production, HMR off, secure cookie, 0.0.0.0 bind).
+
+COMLINO_PROFILE selects the overlay (dev default, prod for production).
+
+## Database
+
+Fresh-install DDL and optional seed SQL are copied to:
+
+\`\`\`text
+database/schema/<dialect>/{ddl,dml}
+\`\`\`
+
+Example:
+
+\`\`\`bash
+sqlite3 data/application.db < database/schema/sqlite/ddl/001_console_schema.sql
+sqlite3 data/application.db < database/schema/sqlite/ddl/002_framework_migration.sql
+sqlite3 data/application.db < database/schema/sqlite/dml/001_console_seed.sql   # optional sample seed
+\`\`\`
+
+Use the matching mysql or postgresql directory for those dialects. Development may use
+comlino db migrate; production DDL must be applied by the migration owner.
+`)
   await emit(context, { created: root, apps: apps.map((app) => app.realm) }, `Created ${name} at ${root}`)
 }
 

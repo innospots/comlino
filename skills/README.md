@@ -22,6 +22,10 @@ Implementation guides: [Cordis components and extensions](cml-dev/references/cor
 [frontend modules](cml-page/references/frontend-modules.md), and
 [scaffold output and workflow](cml-scaffold/references/scaffold-workflow.md).
 
+The canonical four-file extension package contract is
+[docs/extension-package.md](../docs/extension-package.md): `extension.yaml`,
+`package.json`, `pactor.module.json` and `resource-catalog.yaml`.
+
 ## Canonical check references
 
 Every skill starts with [cml-check](cml-check/SKILL.md) and the relevant

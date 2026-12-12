@@ -16,6 +16,10 @@ frontend module id   example.profile.portal
 frontend package     @example/profile-portal
 ```
 
+The four package files and their exact responsibilities are documented in
+[docs/extension-package.md](../../../docs/extension-package.md); inspect a source
+directory with `comlino extension explain <dir>`.
+
 Rules:
 
 - `extension.yaml.id` is dotted lower-case.

@@ -22,6 +22,10 @@ database:
     user: ${DB_USER}
     password: ${DB_PASSWORD}
     tls: true
+  pool:
+    max: 20
+    idleTimeoutMs: 30000
+    connectTimeoutMs: 10000
 web:
   enabled: true
   mode: production

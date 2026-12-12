@@ -1,0 +1,130 @@
+dsl: "1.0"
+page:
+  id: projects
+  title: 示例项目
+access:
+  type: resource
+  resource: example.admin.demo.project:list
+state:
+  status: ""
+  keyword: ""
+  pageNo: 1
+  pageSize: 9
+dataSources:
+  projects:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/demo/projects
+      params:
+        status: ${state.status}
+        keyword: ${state.keyword}
+        page: ${state.pageNo}
+        pageSize: ${state.pageSize}
+body:
+  type: Page
+  children:
+    - type: PageHeader
+      props:
+        title: ${t('example.admin.demo.projects.title')}
+        description: ${t('example.admin.demo.projects.description')}
+      children:
+        - type: Button
+          props:
+            text: ${t('example.admin.demo.projects.refresh')}
+          events:
+            onClick:
+              - action: reload
+                params:
+                  dataSource: projects
+    - type: Card
+      children:
+        - type: Flex
+          props:
+            direction: vertical
+            gap: middle
+          children:
+            - type: Form
+              props:
+                name: projectSearch
+                layout: inline
+                initialValues:
+                  status: "${state.status == '' ? '__ALL__' : state.status}"
+                className: justify-end
+              events:
+                onSubmit:
+                  - action: setState
+                    params:
+                      status: "${event.status == '__ALL__' ? '' : event.status}"
+                      keyword: ${event.keyword}
+                      pageNo: 1
+                  - action: reload
+                    params:
+                      dataSource: projects
+              children:
+                - type: Field
+                  props:
+                    label: ${t('example.admin.demo.projects.status')}
+                  children:
+                    - type: Select
+                      props:
+                        name: status
+                        placeholder: ${t('example.admin.demo.projects.allStatuses')}
+                        options:
+                          - label: ${t('example.admin.demo.projects.allStatuses')}
+                            value: __ALL__
+                          - label: ${t('example.admin.demo.project.status.active')}
+                            value: active
+                          - label: ${t('example.admin.demo.project.status.paused')}
+                            value: paused
+                          - label: ${t('example.admin.demo.project.status.done')}
+                            value: done
+                - type: Field
+                  props:
+                    label: ${t('example.admin.demo.projects.keyword')}
+                  children:
+                    - type: Input
+                      props:
+                        name: keyword
+                        placeholder: ${t('example.admin.demo.projects.keywordPlaceholder')}
+                - type: Field
+                  props:
+                    label: " "
+                  children:
+                    - type: Button
+                      props:
+                        text: ${t('example.admin.demo.projects.search')}
+                        variant: primary
+                        submit: true
+                        htmlType: submit
+            - type: DemoProjectBoard
+              props:
+                projects: ${data.projects}
+                loading: ${dataStatus.projects.loading}
+            - type: Pagination
+              props:
+                total: ${data.projects.total}
+                page: ${state.pageNo}
+                pageSize: ${state.pageSize}
+                pageSizeOptions:
+                  - 6
+                  - 9
+                  - 18
+                align: right
+              events:
+                onChange:
+                  - action: setState
+                    params:
+                      pageNo: ${event}
+                  - action: reload
+                    params:
+                      dataSource: projects
+                onPageSizeChange:
+                  - action: setState
+                    params:
+                      pageNo: 1
+                      pageSize: ${event}
+                  - action: reload
+                    params:
+                      dataSource: projects

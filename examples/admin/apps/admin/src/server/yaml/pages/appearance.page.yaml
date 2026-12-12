@@ -1,0 +1,12 @@
+dsl: "1.0"
+page:
+  id: example-admin-appearance
+  title: 外观与主题
+body:
+  type: Page
+  children:
+    - type: PageHeader
+      props:
+        title: ${t('example.admin.appearance.title')}
+        description: ${t('example.admin.appearance.description')}
+    - type: AppearanceSettings

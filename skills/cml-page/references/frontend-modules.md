@@ -4,6 +4,33 @@ Use this guide for a Pactor module, its React client extension or the Vite host.
 For DSL syntax use the available `pactor-dsl` skill; Comlino's integration and
 authorization rules below remain authoritative for this host.
 
+The complete four-file package contract is
+[docs/extension-package.md](../../../docs/extension-package.md). In short:
+
+- `extension.yaml` owns extension identity, targets, backend entries and the
+  `frontend.modules` reference.
+- `package.json` owns the npm package name, version, exports (`./manifest`,
+  `./client`, `./styles.css`) and build scripts.
+- `pactor.module.json` owns the Pactor module id, non-root `basePath`, `yamlRoot`,
+  `sitemap`, optional `clientEntry` and public assets.
+- `resource-catalog.yaml` owns localized resource metadata; it is not authorization.
+
+Run `comlino extension explain <dir>` to inspect these files and cross-file checks.
+
+## Internationalization
+
+- Server messages: `<extension>/resources/i18n/<locale>.json`, registered in
+  `src/server/contributions.ts` with
+  `registrar.messages('<extension-id>', './resources/i18n')`.
+- Module client messages: `src/client/<feature>/<feature>.messages.ts`, exported by the
+  feature and aggregated into `src/client/index.tsx` as `extensions.messages`.
+- App shell messages: `apps/<realm>/src/web/i18n/<locale>.ts` (or a host messages file),
+  merged with module messages and passed to `SitemapApp messages`.
+- Page props use `"${t('key')}"`; custom components read
+  `useOptionalRenderer().context.i18n.t()`. Author-time `$i18n` objects are not resolved
+  by the client runtime, so do not use them in ordinary client props.
+- Locale change rebuilds page runtimes; module code must not mutate the global locale.
+
 ## Ownership and layout
 
 Apps own realm shell, login, layout and the application's menu entries. Shared domain

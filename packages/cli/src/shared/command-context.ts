@@ -52,10 +52,15 @@ export function rootOf(context: CommandContext): string {
   return context.root ? resolve(context.root) : findRoot(context.cwd)
 }
 
-export function assertOneOf(value: string | undefined, allowed: readonly string[], field: string, fallback: string): string {
+export function assertOneOf<T extends string>(
+  value: string | undefined,
+  allowed: readonly T[],
+  field: string,
+  fallback: T
+): T {
   const resolved = value ?? fallback
-  if (!allowed.includes(resolved)) throw new CliError(`Invalid ${field}: ${resolved}`, 2)
-  return resolved
+  if (!allowed.includes(resolved as T)) throw new CliError(`Invalid ${field}: ${resolved}`, 2)
+  return resolved as T
 }
 
 export async function write(path: string, content: string): Promise<void> {

@@ -7,8 +7,8 @@ body,
 
 body {
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  background: #f8fafc;
-  color: #0f172a;
+  background: var(--background, #f8fafc);
+  color: var(--foreground, #0f172a);
 }
 
 .comlino-loading,
@@ -20,13 +20,14 @@ body {
   height: 100%;
   padding: 2rem;
   font-size: 0.95rem;
-  color: #475569;
+  color: var(--muted-foreground, #475569);
 }
 
 .comlino-error {
-  color: #b91c1c;
+  color: var(--destructive, #b91c1c);
 }
 
+/* App shell: icon rail + in-page secondary menu + content column. */
 .comlino-shell-root {
   display: flex;
   height: 100%;
@@ -35,13 +36,13 @@ body {
 
 .comlino-shell-rail {
   display: flex;
-  flex: 0 0 56px;
+  flex: 0 0 60px;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 8px 0;
-  border-right: 1px solid #e2e8f0;
-  background: #ffffff;
+  padding: 10px 0;
+  border-right: 1px solid var(--border, #e2e8f0);
+  background: var(--card, #ffffff);
   overflow-y: auto;
 }
 
@@ -52,22 +53,23 @@ body {
   width: 40px;
   height: 40px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
-  color: #64748b;
+  color: var(--muted-foreground, #64748b);
   cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .comlino-shell-rail-item:hover,
 .comlino-shell-rail-item:focus-visible {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--accent, #f1f5f9);
+  color: var(--accent-foreground, #0f172a);
   outline: none;
 }
 
 .comlino-shell-rail-item[aria-current='page'] {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--sidebar-accent, #e0f2fe);
+  color: var(--sidebar-accent-foreground, #0369a1);
 }
 
 .comlino-shell-body {
@@ -78,9 +80,10 @@ body {
 
 .comlino-shell-secondary {
   flex: 0 0 220px;
-  border-right: 1px solid #e2e8f0;
-  background: #ffffff;
+  border-right: 1px solid var(--border, #e2e8f0);
+  background: var(--card, #ffffff);
   overflow-y: auto;
+  padding-bottom: 8px;
 }
 
 .comlino-shell-secondary-title {
@@ -88,7 +91,7 @@ body {
   font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
-  color: #64748b;
+  color: var(--muted-foreground, #64748b);
 }
 
 .comlino-shell-main {
@@ -97,9 +100,98 @@ body {
   overflow: auto;
 }
 
+.appearance-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap, 16px);
+}
+
+.appearance-settings__description {
+  margin: 0;
+  color: var(--muted-foreground, #64748b);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.appearance-settings__hint {
+  margin: 0;
+  color: var(--muted-foreground, #64748b);
+  font-size: 13px;
+}
+
+.appearance-settings__note {
+  margin: 0;
+  color: var(--muted-foreground, #94a3b8);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.theme-skin-grid {
+  display: grid;
+  gap: var(--flex-gap, 12px);
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+
+.theme-skin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: var(--radius, 0.625rem);
+  background: var(--background, #ffffff);
+  color: var(--foreground, #0f172a);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.theme-skin:hover,
+.theme-skin:focus-visible {
+  border-color: var(--ring, #93c5fd);
+  outline: none;
+}
+
+.theme-skin--selected {
+  border-color: var(--primary, #2563eb);
+  box-shadow: 0 0 0 2px var(--ring, #93c5fd);
+}
+
+.theme-skin__swatch {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 999px;
+}
+
+.theme-skin__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.theme-skin__label {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-skin__family {
+  overflow: hidden;
+  color: var(--muted-foreground, #64748b);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .comlino-public-shell {
   min-height: 100%;
-  background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+  background: var(--background, #f8fafc);
 }
 
 .comlino-public-content {

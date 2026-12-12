@@ -1,11 +1,11 @@
 schemaVersion: '1.0'
 id: example.admin.demo
-name: Admin Demo Page
+name: Admin Demo
 version: 0.1.0
-description: Demo Admin Pactor page packaged as an installable extension
+description: Admin demo extension with Pactor pages, a client bundle and mock-backed APIs
 publisher: example
 license: MIT
-category: ui
+category: fullstack
 targets:
   - admin
 compatibility:
@@ -19,6 +19,10 @@ compatibility:
 dependencies:
   extensions: {}
   optionalExtensions: {}
+backend:
+  contributions: ./dist/server/contributions.js
+  components:
+    admin: ./dist/server/component.js
 frontend:
   modules:
     - id: example.admin.demo

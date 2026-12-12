@@ -2,7 +2,7 @@ import { CliError,type CommandContext } from './shared/command-context.js'
 import { createApp } from './scaffold/create-app.js'
 import { generateExtension } from './scaffold/generate-extension.js'
 import { generateDomain } from './scaffold/generate-domain.js'
-import { extensionInstall,extensionValidate,extensionPack,extensionList,extensionInspect,extensionEnable,extensionDisable,extensionUpgrade,extensionUninstall,extensionPlan,extensionApply,extensionLink } from './extensions/commands.js'
+import { extensionInstall,extensionValidate,extensionExplain,extensionPack,extensionList,extensionInspect,extensionEnable,extensionDisable,extensionUpgrade,extensionUninstall,extensionPlan,extensionApply,extensionLink } from './extensions/commands.js'
 import { checkProject,doctor,runTests,dev,build,start,release } from './project/commands.js'
 import { dbStatus,dbPlan,dbMigrate,dbGenerate,dbSeed } from './database/commands.js'
 
@@ -43,6 +43,8 @@ export async function runCommand(name: string, context: CommandContext): Promise
       return extensionInstall(context)
     case 'extension-validate':
       return extensionValidate(context)
+    case 'extension-explain':
+      return extensionExplain(context)
     case 'extension-pack':
       return extensionPack(context)
     case 'extension-list':

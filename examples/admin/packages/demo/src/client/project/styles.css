@@ -1,0 +1,334 @@
+.demo-board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap, 16px);
+}
+
+.demo-board__summary {
+  display: grid;
+  gap: var(--flex-gap, 12px);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.demo-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--pactor-card-padding, 1rem);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--card, #ffffff);
+}
+
+.demo-stat--active {
+  border-color: #bae6fd;
+}
+
+.demo-stat--paused {
+  border-color: #fde68a;
+}
+
+.demo-stat--done {
+  border-color: #bbf7d0;
+}
+
+.demo-stat__value {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--foreground, #0f172a);
+}
+
+.demo-stat__label {
+  font-size: 13px;
+  color: var(--muted-foreground, #64748b);
+}
+
+.demo-board__state {
+  padding: 32px 16px;
+  border: 1px dashed var(--border, #cbd5e1);
+  border-radius: 10px;
+  color: var(--muted-foreground, #64748b);
+  text-align: center;
+}
+
+.demo-board__grid {
+  display: grid;
+  gap: var(--grid-gap, 16px);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+.demo-project {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--pactor-card-padding, 1rem);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  background: var(--card, #ffffff);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.demo-project:hover,
+.demo-project:focus-visible {
+  border-color: var(--ring, #93c5fd);
+  box-shadow: 0 8px 20px rgb(15 23 42 / 8%);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.demo-project__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.demo-project__name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.demo-project__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--muted-foreground, #64748b);
+}
+
+.demo-project__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground, #64748b);
+}
+
+.demo-project__progress-track {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted, #eef2f7);
+}
+
+.demo-project__progress-value {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--info, #2563eb);
+}
+
+.demo-project__progress-text {
+  min-width: 34px;
+  text-align: end;
+}
+
+.demo-project__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.demo-project__footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border, #f1f5f9);
+  font-size: 11px;
+  color: var(--muted-foreground, #94a3b8);
+}
+
+.demo-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--muted, #f1f5f9);
+  color: var(--muted-foreground, #475569);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.demo-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.demo-tag--active {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.demo-tag--paused {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.demo-tag--done {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.demo-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap, 16px);
+  padding: var(--pactor-card-padding, 1rem);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  background: var(--card, #ffffff);
+}
+
+.demo-detail__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.demo-detail__title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.demo-detail__description {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--muted-foreground, #64748b);
+  line-height: 1.6;
+}
+
+.demo-detail__meta {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+.demo-detail__meta dt {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted-foreground, #94a3b8);
+}
+
+.demo-detail__meta dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.demo-detail__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.demo-detail__progress-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted-foreground, #64748b);
+}
+
+.demo-detail__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.demo-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-timeline__item {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 10px 0 10px 4px;
+}
+
+.demo-timeline__item:not(:last-child)::before {
+  position: absolute;
+  top: 26px;
+  bottom: -2px;
+  left: 9px;
+  width: 1px;
+  background: var(--border, #e2e8f0);
+  content: '';
+}
+
+.demo-timeline__dot {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  margin-top: 6px;
+  border: 2px solid var(--border, #cbd5e1);
+  border-radius: 999px;
+  background: var(--card, #ffffff);
+}
+
+.demo-timeline__item--done .demo-timeline__dot {
+  border-color: var(--success, #22c55e);
+  background: var(--success, #22c55e);
+}
+
+.demo-timeline__item--active .demo-timeline__dot {
+  border-color: var(--info, #2563eb);
+  background: var(--info, #2563eb);
+}
+
+.demo-timeline__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.demo-timeline__title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.demo-timeline__meta {
+  font-size: 12px;
+  color: var(--muted-foreground, #94a3b8);
+}
+
+[data-pactor-theme='dark'] .demo-chip {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+[data-pactor-theme='dark'] .demo-tag--active {
+  background: color-mix(in oklab, var(--info) 24%, transparent);
+  color: var(--info);
+}
+
+[data-pactor-theme='dark'] .demo-tag--paused {
+  background: color-mix(in oklab, var(--warning) 24%, transparent);
+  color: var(--warning);
+}
+
+[data-pactor-theme='dark'] .demo-tag--done {
+  background: color-mix(in oklab, var(--success) 24%, transparent);
+  color: var(--success);
+}

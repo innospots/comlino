@@ -53,9 +53,14 @@ can only add a constraint, never relax it. Menus never authorize.
   `src/pages/<feature>/`. `src/client/index.tsx` only aggregates feature exports.
 - Custom React client components must explicitly `import React from 'react'` because the
   current Pactor build uses classic JSX. Do not import `@comlino/*` or Node APIs.
-- Module client messages live beside the feature and should cover every declared key in
-  all supported locales; page DSL `title` remains a literal until an app-level
-  locale/title-key design exists.
+- Module client messages live beside the feature (`src/client/<feature>/<feature>.messages.ts`)
+  and should cover every declared key in all supported locales. Server messages live in
+  `<extension>/resources/i18n/<locale>.json` and are registered with
+  `registrar.messages(namespace, './resources/i18n')`; app-shell messages live in
+  `apps/<realm>/src/web/i18n/`. Page props use `"${t('key')}"`; do not put author-time
+  `$i18n` objects into ordinary client props because the client runtime does not resolve
+  them to strings. Page DSL `title` remains a literal until an app-level title-key design
+  exists.
 - First-level pages use `PageHeader` as the first content block and do not declare
   `Breadcrumb`. Detail pages use a back button followed by `PageHeader`.
 - Avoid duplicate shell/page padding; page components own their spacing so routes start
@@ -64,9 +69,14 @@ can only add a constraint, never relax it. Menus never authorize.
   `fitContent: true`, and center their header and inline action content.
 - Rail navigation is an application-specific choice, not a framework-wide admin
   requirement. When an app implements it, primary items are icon-only with hover
-  labels and the secondary tree is rendered in the page rather than as a global
-  popover. Session menus expose `key/label/children`; normalize them in that app's
-  own component. Do not turn this into a shared layout dependency.
+  labels. The secondary tree may be a permanent in-page column or the Pactor
+  `Navigation` rail's secondary overlay; pick one per app and do not turn it into a
+  shared layout dependency. Session menus expose `key/label/children`; normalize them
+  in that app's own component.
+- Theme switching uses Pactor contracts: color mode writes `data-pactor-theme`; installable
+  skins come from `@pactor-app/theme` (`applyTheme`, `data-pactor-skin`,
+  `localStorage['pactor.theme']`). Do not reimplement the skin list or overwrite skin
+  tokens in page CSS. Keep color-mode and skin storage keys separate.
 - Resource catalogs use `resource-catalog.yaml` at the package/extension root (or
   `resources/` / `META-INF/innos-resources/`); metadata uses `catalogId`, not `pluginId`.
   Domains group functional areas, modules name objects, resource entries provide

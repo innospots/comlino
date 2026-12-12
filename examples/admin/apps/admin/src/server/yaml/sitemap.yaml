@@ -2,6 +2,9 @@ pages:
   - id: example-admin-home
     path: /
     title: Admin Home
+  - id: example-admin-appearance
+    path: /settings/appearance
+    title: 外观与主题
 
 menus:
   - id: home
@@ -11,6 +14,13 @@ menus:
     icon: workspace
     order: 1
     layout: public
+
+  - id: appearance
+    type: page
+    pageId: example-admin-appearance
+    title: 外观与主题
+    icon: palette
+    order: 3
 
   # Module pages supplied by example.admin.demo (packages/demo).
   - id: demo
@@ -24,12 +34,28 @@ menus:
         pageId: 'example.admin.demo:overview'
         title: 演示首页
         icon: sparkles
+      - id: demo-projects
+        type: page
+        pageId: 'example.admin.demo:projects'
+        title: 示例项目
+        icon: chart
+        resource: example.admin.demo.project:list
       - id: demo-tenants
         type: page
         pageId: 'example.admin.demo:tenants'
         title: 运营租户
         icon: building
         resource: operations.tenant:list
+
+  # Detail route of the demo project list. Hidden menus still participate in
+  # path matching; `activeMenu` keeps the list entry highlighted while on it.
+  - id: demo-project-detail
+    type: page
+    pageId: 'example.admin.demo:project-detail'
+    path: /demo/projects/:projectId
+    title: 项目详情
+    hidden: true
+    activeMenu: demo-projects
 
   # Navigation is owned by the app, not by @comlino/ui-admin.
   - id: operations

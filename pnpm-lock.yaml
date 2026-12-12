@@ -46,6 +46,13 @@ importers:
         version: 2.9.1
 
   examples/admin:
+    dependencies:
+      '@comlino/base':
+        specifier: workspace:*
+        version: link:../../packages/base
+      '@comlino/service':
+        specifier: workspace:*
+        version: link:../../packages/service
     devDependencies:
       '@comlino/cli':
         specifier: workspace:*
@@ -92,6 +99,9 @@ importers:
       '@pactor-app/blocks':
         specifier: ^1.74.0
         version: 1.74.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+      '@pactor-app/theme':
+        specifier: ^1.74.0
+        version: 1.75.0
       '@pactor-app/ui':
         specifier: ^1.74.0
         version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
@@ -135,12 +145,51 @@ importers:
 
   examples/admin/packages/demo:
     devDependencies:
+      '@comlino/base':
+        specifier: workspace:*
+        version: link:../../../../packages/base
       '@comlino/cli':
         specifier: workspace:*
         version: link:../../../../packages/cli
+      '@comlino/core':
+        specifier: workspace:*
+        version: link:../../../../packages/core
+      '@comlino/service':
+        specifier: workspace:*
+        version: link:../../../../packages/service
       '@pactor-app/cli':
         specifier: ^1.74.0
         version: 1.74.0
+      '@pactor-app/ui':
+        specifier: ^1.74.0
+        version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      cordis:
+        specifier: 4.0.0-rc.14
+        version: 4.0.0-rc.14
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.4)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1)
+      yaml:
+        specifier: ^2.8.1
+        version: 2.9.1
 
   examples/minimal: {}
 
@@ -1759,6 +1808,10 @@ packages:
 
   '@pactor-app/schema@1.74.0':
     resolution: {integrity: sha512-hC3n5rZ+PZu+8e1aUplmJr+O/bOHcR+1Idmi7XRkqLJEeXbx0l2IwOsHr54ZOy4ApSQIFFXejJmegy+6yva5+w==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/schema/-/@pactor-app/schema-1.74.0.tgz}
+    engines: {node: '>=18'}
+
+  '@pactor-app/theme@1.75.0':
+    resolution: {integrity: sha512-usG2Q9tBx2enClltua2T+AIa684OS53168fRC1jDCXHXH2XKBgVMHdaPWMiGpV3mVpiM9oqqXDcZLbCV8DBEeA==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/theme/-/@pactor-app/theme-1.75.0.tgz}
     engines: {node: '>=18'}
 
   '@pactor-app/ui@1.74.0':
@@ -5367,6 +5420,8 @@ snapshots:
     dependencies:
       '@pactor-app/core': 1.74.0
       ajv: 8.20.0
+
+  '@pactor-app/theme@1.75.0': {}
 
   '@pactor-app/ui@1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
     dependencies:

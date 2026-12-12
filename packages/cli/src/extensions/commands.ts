@@ -2,9 +2,10 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { join,resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { diagnoseExtension, fetchGitSource, fetchNpmSource, packExtension, SourceSecurityError, validateExtensionDirectory, type ExtensionPlan } from '@comlino/extensions'
+import { fetchGitSource, fetchNpmSource, packExtension, SourceSecurityError, type ExtensionPlan } from '@comlino/extensions'
 import type { Realm } from '@comlino/base'
 import { CliError,type CommandContext,emit,rootOf,assertOneOf,write } from '../shared/command-context.js'
+import { explainExtension } from './explain.js'
 import { installerFor } from './installer.js'
 
 const EXTENSION_TARGETS = ['admin', 'portal', 'standalone'] as const
@@ -87,8 +88,52 @@ export async function extensionInstall(context: CommandContext): Promise<void> {
 
 export async function extensionValidate(context: CommandContext): Promise<void> {
   const path = resolve(context.cwd, context.path as string)
-  const result = await diagnoseExtension(path)
-  await emit(context, result, result.valid ? `Extension is valid: ${result.extensionId}@${result.version}` : result.issues.map((issue) => `${issue.severity}: ${issue.message}`).join('\n'))
+  const explained = await explainExtension(path)
+  const result = {
+    valid: explained.valid,
+    issues: explained.checks,
+    extensionId: explained.extension.id,
+    version: explained.extension.version
+  }
+  await emit(
+    context,
+    result,
+    result.valid
+      ? `Extension is valid: ${result.extensionId}@${result.version}`
+      : result.issues.map((issue) => `${issue.severity}: ${issue.message}`).join('\n')
+  )
+  if (!result.valid) process.exitCode = 4
+}
+
+/**
+ * Read-only explanation of the package, module and resource configuration.
+ *
+ * `validate` answers "is this installable"; `explain` answers "how is this
+ * extension wired and which cross-file contracts does it satisfy".
+ */
+export async function extensionExplain(context: CommandContext): Promise<void> {
+  const path = resolve(context.cwd, (context.path as string | undefined) ?? '.')
+  const result = await explainExtension(path)
+  const lines = [
+    `${result.extension.id}@${result.extension.version}  targets=${result.extension.targets.join(',')}${result.extension.category ? `  category=${result.extension.category}` : ''}`,
+    `package: ${result.package.name ?? '(missing)'}@${result.package.version ?? '(missing)'}`,
+    `frontend: ${result.extension.frontend} module(s)  backend: ${result.extension.backend ? 'yes' : 'no'}`,
+    ...(result.pactor !== undefined
+      ? [
+          `pactor: id=${result.pactor.id ?? '-'} basePath=${result.pactor.basePath ?? '-'} yamlRoot=${result.pactor.yamlRoot ?? '-'} clientEntry=${result.pactor.clientEntry ?? '-'}`
+        ]
+      : []),
+    ...(result.resourceCatalog !== undefined
+      ? [
+          `catalog: ${result.resourceCatalog.catalogId ?? '-'} domains=${result.resourceCatalog.domains} resources=${result.resourceCatalog.resources.length}`
+        ]
+      : []),
+    'checks:',
+    ...(result.checks.length === 0
+      ? ['  ok']
+      : result.checks.map((check) => `  [${check.severity}] ${check.code}: ${check.message}`))
+  ]
+  await emit(context, result, lines.join('\n'))
   if (!result.valid) process.exitCode = 4
 }
 
@@ -96,14 +141,17 @@ export async function extensionPack(context: CommandContext): Promise<void> {
   const path = resolve(context.cwd, context.path as string)
   const format = (context.format as string) ?? 'zip'
   if (!['zip', 'tgz'].includes(format)) throw new CliError('Invalid format', 2)
-  const validation = await validateExtensionDirectory(path)
-  if (!validation.valid) throw new CliError(validation.issues.map((issue) => issue.message).join('; '), 4)
+  const explained = await explainExtension(path)
+  if (!explained.valid) {
+    const errors = explained.checks.filter((issue) => issue.severity === 'error')
+    throw new CliError(errors.map((issue) => issue.message).join('; '), 4)
+  }
   // Output defaults to `<pkg>/dist/` (the documented location). Writing here is
   // safe: integrity is computed before the archive exists, and `collectFiles`
   // excludes `*.zip`/`*.tgz`, so the archive never includes itself.
   const out = context.out
     ? resolve(context.cwd, context.out as string)
-    : join(path, 'dist', `${validation.manifest.id}-${validation.manifest.version}.${format}`)
+    : join(path, 'dist', `${explained.extension.id}-${explained.extension.version}.${format}`)
   const result = await packExtension(path, out, format as 'zip' | 'tgz')
   await emit(context, { output: result.outputPath, digest: result.integrity.digest }, `Packed ${result.outputPath}`)
 }
@@ -155,7 +203,8 @@ export async function extensionDisable(context: CommandContext): Promise<void> {
 
 export async function extensionUpgrade(context: CommandContext): Promise<void> {
   const root = rootOf(context)
-  const installer = await installerFor(root, context.profile)
+  const target = assertOneOf(context.target as string | undefined, EXTENSION_TARGETS, 'target', 'portal')
+  const installer = await installerFor(root, context.profile, target)
   if (context.source) {
     const acquired = await acquireSource(context)
     try {
@@ -208,9 +257,10 @@ export async function extensionApply(context: CommandContext): Promise<void> {
 
 export async function extensionLink(context: CommandContext): Promise<void> {
   if (context.profile === 'prod') throw new CliError('extension link is available only outside the prod profile', 2)
+  const target = assertOneOf(context.target as string | undefined, EXTENSION_TARGETS, 'target', 'portal')
   const directory = resolve(context.cwd, context.dir as string)
-  const installer = await installerFor(rootOf(context), context.profile)
+  const installer = await installerFor(rootOf(context), context.profile, target)
   const result = await installer.installDirectory(directory, { type: 'local', uri: directory })
-  await installer.enable({ id: result.artifact.id, version: result.artifact.version, targets: { portal: true } })
+  await installer.enable({ id: result.artifact.id, version: result.artifact.version, targets: { [target]: true } })
   await emit(context, { linked: directory, id: result.artifact.id, version: result.artifact.version, devOnly: true }, `Linked ${directory} for local development (not for production).`)
 }

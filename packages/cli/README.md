@@ -74,11 +74,12 @@ comlino --help
 | `check` | 检查配置、DSL、扩展、资源 |
 | `doctor` | 诊断环境、密钥、配置、制品 |
 | `test` | 运行项目测试 |
-| `build` | 构建 server 与 Vite client，写入模块指纹 |
+| `build` | 构建 server 与 Vite client，写入 BUILD-INFO |
 | `release` | 构建并打包 per-realm tgz + SHA-256 |
 | `start` | 启动已构建 server |
 | `db status/plan/migrate/generate/seed` | 数据库迁移编排 |
 | `extension ...` | 扩展生命周期 |
+| `extension explain <path>` | 说明四个包配置文件的解析结果与跨文件检查 |
 
 ---
 
@@ -115,11 +116,18 @@ my-app/
   config/
     extensions.yaml
     extensions.lock.yaml
+  database/
+    schema/
+      sqlite/{ddl,dml}/        # 初始库 DDL + 可选种子
+      mysql/{ddl,dml}/
+      postgresql/{ddl,dml}/
+    seed/                      # 应用自己的 seed SQL
   apps/
     admin/               # admin-portal 才生成
       package.json
-      config/application.<profile>.yaml
-      config/application.prod.yaml
+      config/application.yaml       # 共享默认配置
+      config/application.dev.yaml   # 开发覆盖：SQLite / HMR / debug
+      config/application.prod.yaml  # 生产覆盖：MySQL / secure cookie / 0.0.0.0
       src/server/app.ts
       src/server/main.ts
       src/server/dev.ts
@@ -143,7 +151,13 @@ my-app/
 - `src/web/App.tsx`：`SitemapApp` + `virtual:comlino-modules`；
 - `vite.config.ts`：`comlinoModules()` 构建期静态导入已启用模块。
 
-`createSchema` 仅在 dev 开启；生产使用 `comlino db migrate` 或独立 migration job。
+配置加载顺序固定为 `application.yaml` → `application.<profile>.yaml`。生成的工程同时包含
+`dev` 与 `prod` 覆盖；`COMLINO_PROFILE` 选择覆盖层。生产数据库连接从 `DB_HOST` /
+`DB_NAME` / `DB_USER` / `DB_PASSWORD` 读取，`prod` 禁止 SQLite。
+
+`database/schema/<dialect>/ddl` 是新建库的权威 DDL（`001_console_schema.sql` +
+`002_framework_migration.sql`），`dml/001_console_seed.sql` 是可选示例种子。开发环境可用
+`comlino db migrate` 从 ORM 建库；生产由 migration owner 按方言执行 DDL。
 
 ---
 
@@ -161,18 +175,62 @@ comlino generate extension <name> [--type backend|ui|fullstack] [--dir <dir>]
 | `--type` | `fullstack` | `backend` / `ui` / `fullstack` |
 | `--dir` | `modules/<last>` | 输出目录 |
 
-生成内容：
+生成内容（`fullstack`）：
 
-- `extension.yaml`
-- `package.json`
-- `tsconfig.json`
-- `src/contributions.ts`
-- `src/component.ts`
-- `migrations/{sqlite,mysql,postgresql}/`
-- `config/{schema.json,defaults.yaml}`
-- `resource-catalog.yaml`（非 ui；`catalogId` + 领域/功能对象/资源名称）
-- `module/pactor.module.json`、`module/yaml/sitemap.yaml`、`module/yaml/pages/`（非 backend）
-- 可验证的 `dist/` 占位文件
+```text
+extension.yaml
+package.json
+pactor.module.json
+tsconfig.server.json / tsconfig.client.json / tsconfig.test.json
+resource-catalog.yaml
+resources/i18n/{zh-CN,en-US}.json        # 服务端消息，contributions 注册
+src/server/
+  contributions.ts
+  component.ts
+  shared/request-authorization.ts
+  record/
+    component.ts             # feature 自己的服务 + 端点装配
+    record.constants.ts
+    index.ts
+    domain/model/            # RecordModel / RecordPageModel
+    domain/request/          # list query + JSON Schema
+    domain/vo/               # RecordVo / RecordPageVo
+    mapper/                  # model -> VO
+    service/                 # RecordService（内存示例，可替换为 repository-backed service）
+    endpoint/                # 一个文件一个路由 + 聚合器
+src/client/
+  index.tsx                  # extensions = { components, actions, messages }
+  record/
+    components/record-table.tsx
+    models/                  # 与端点 VO 对齐的客户端类型
+    styles.css
+    record.messages.ts
+src/pages/
+  records.page.yaml          # PageHeader + 自定义组件 + dataSource + Pagination
+  sitemap.yaml
+test/extension.test.ts
+migrations/{sqlite,mysql,postgresql}/   # 非 ui
+config/{schema.json,defaults.yaml}     # 非 ui
+dist/server/                           # 生成时先放可验证占位产物
+```
+
+类型差异：
+
+- `fullstack`：服务端领域切片 + 客户端组件 + DSL 页面 + 模块描述符；
+- `backend`：只有 `src/server/`、`tsconfig.server.json`、migrations/config；
+- `ui`：只有 `src/client/`、`src/pages/`、`pactor.module.json` 和客户端 tsconfig。
+
+服务端代码按 feature 划分在 `src/server/<feature>/` 下：`domain/` 放模型、请求、VO，
+`mapper/` 做模型到 VO 的转换，`service/` 放领域规则，`endpoint/` 一个文件一个路由，
+`<feature>/component.ts` 负责该 feature 的服务/端点装配。`src/server/component.ts` 是
+扩展入口，只组合 feature component；`extension.yaml` 的每个 realm 只指向这个入口一次。
+`generate domain <name>` 也写入 `src/server/<name>/`。
+
+前端模块就是扩展包本身：`frontend.modules[]` 使用 `package` 引用，模块 id 等于扩展
+id，`pactor.module.json` 在包根目录，页面在 `src/pages/`。`pnpm build` 会执行
+`tsc -p tsconfig.server.json` 与 `pactor module build`，生成 `dist/server/` 和
+`dist-module/`；宿主应用需要把该包加入自己的依赖后再启用扩展，页面 id 形如
+`<extension-id>:<pageId>`。
 
 生成的页面使用 `PageHeader`，一级页面不加面包屑；表格操作使用文字链接，操作列靠右并
 居中表头/内容。扩展默认 target 为 `portal`。
@@ -192,14 +250,50 @@ comlino generate domain <name> [--extension <dir>] [--scope tenant|workspace|pro
 生成：
 
 ```text
-src/<name>/
-  <name>.entity.ts
-  <name>.repository.ts
-  <name>.contract.ts
+src/server/<name>/
+  domain/entity/<name>.entity.ts
+  domain/status/<name>.status.ts
+  repository/<name>.repository.ts
   index.ts
 ```
 
-只生成骨架，不修改 manifest 或数据库迁移。
+只生成骨架，不修改 manifest 或数据库迁移。实体、repository 和服务端领域切片统一放在
+`src/server/<feature>/`，与 `generate extension` 的目录一致。`generate domain` 不写语言包；
+状态码的 `messageKey` 要自己补进 `resources/i18n/`。
+
+### 5.3 国际化
+
+文案分三层。键空间和加载方式不同，不要合成一份文件。
+
+| 层 | 位置 | 怎么加载 | 给谁用 |
+|---|---|---|---|
+| 扩展服务端消息 | `<extension>/resources/i18n/<locale>.json` | `contributions.ts` 里 `registrar.messages('<extension-id>', './resources/i18n')`，由 `I18nService.loadDirectory()` 读入 | 状态码 `messageKey`、业务错误、资源 `labelKey` |
+| 模块客户端消息 | `<extension>/src/client/<feature>/<feature>.messages.ts` | feature 导出，`src/client/index.tsx` 收成 `extensions.messages`，宿主合并后交给 `SitemapApp` | 页面 props 的 `"${t('key')}"`；组件用 `useOptionalRenderer().context.i18n.t()` |
+| 外壳文案 | `apps/<realm>/src/web/i18n/messages.ts`（或 `i18n/<locale>.ts`） | 宿主把自己的 `hostMessages` 和模块 messages 一起传给 `SitemapApp` | 登录、错误页、加载态、外观设置 |
+
+`fullstack` 和 `backend` 会生成 `resources/i18n/zh-CN.json` 与 `en-US.json`。`ui` 没有服务端语言包。
+客户端表由 `fullstack` 和 `ui` 生成，形如：
+
+```ts
+export const recordMessages = {
+  'zh-CN': { 'example.record.page.records': 'Record' },
+  'en-US': { 'example.record.page.records': 'Record' }
+}
+```
+
+服务端 JSON 的文件名就是 locale。对象可以嵌套，加载时按点号摊平。同一 locale 里键重复会启动失败。
+生成器写入的示例键是 `<extension-id>.record.list`，并作为资源的 `labelKey`。
+
+规则：
+
+- 客户端键用 `<extension-id>.<feature>.<name>`。按 feature 分文件，不集中到一个全局 `messages.ts`。
+- 每条键都要覆盖全部支持语言。至少包含 `application.defaultLocale` 和 `en-US`。宿主 messages 与模块 messages 对同一个键的语言集合要一致。
+- `defineCodes` 的 `messageKey`、资源目录的 `labelKey` 必须能在服务端语言包里找到。缺键时 `translate` 返回键本身，并记入 missing。
+- 页面 props 写 `"${t('example.record.page.records')}"`。不要把作者态 `$i18n` 对象放进普通 props，客户端运行时不会把它变成字符串。
+- `page.title`、sitemap 和菜单的 `title` 仍是字符串字面量，不参与运行时翻译。要随语言变的正文放进 props 的 `t()` 或自定义组件。
+- 语言偏好用 `pactor.locale`。服务端默认语言是 `application.defaultLocale`。切换 locale 会重建页面运行时；模块不能自己改全局 locale。
+
+更完整的契约见 `docs/extension-package.md` §4.1。
 
 ---
 
@@ -234,8 +328,8 @@ comlino check
 
 - 配置加载与 profile；
 - Web YAML 页面/sitemap；
-- `modules/` 下扩展 manifest；
-- 扩展资源、路径和版本；
+- `modules/`、`packages/` 下的扩展；
+- manifest、package、pactor module、resource catalog 的 schema 与跨文件一致性；
 - 配置/DSL/结构错误。
 
 发现错误时设置退出码 4。
@@ -289,9 +383,10 @@ comlino build [--target admin|portal|all]
 行为：
 
 - 对存在的 `apps/<target>` 执行 `vite build`（有 `vite.config.ts` 时）；
-- 执行 `tsc -p tsconfig.server.json`，输出 `dist/server`；
-- 校验 `dist/web/index.html`、`dist/web/comlino-modules.json`、`dist/server/main.js`；
-- 写入 `dist/BUILD-INFO.json`。
+- 有 `tsconfig.server.json` 时执行 `tsc -p tsconfig.server.json`，输出 `dist/server`；
+- 按实际生成物校验 `dist/web/index.html`、`dist/web/comlino-modules.json`、
+  `dist/server/main.js`；
+- 写入 `dist/BUILD-INFO.json`，记录本次实际构建的 client/server。
 
 ### 10.1 release
 
@@ -301,12 +396,17 @@ comlino release [--target admin|portal|all]
 
 先执行 build，然后为每个 realm 打包：
 
-- app `dist`、config、壳层 YAML、public；
-- 根配置与扩展制品；
+- app `dist`、`config`、`public`、`package.json`；
+- 壳层 YAML：`src/server/yaml`（保持配置中的 `web.resourceRoot` 路径）；
+- 根配置与 **该 realm lock 中选中的**扩展制品；
 - `release.json`；
 - `release/` 下的 `.tgz` 与 `.sha256`。
 
-当前 release **不内置 SBOM、签名或 vendored runtime node_modules**；生产应将 release 交给独立制品/签名流水线。
+不会打入 app `src` 中的 TypeScript 源码、`test/`、本地 `.env`、`node_modules`、
+app `dist` 中的 source map / `.d.ts`，或未在 lock 中启用的旧扩展版本。扩展制品按
+其不可变构建产物原样复制。
+当前 release **不内置 SBOM、签名或 vendored runtime node_modules**；生产应将 release
+交给独立制品/签名流水线。
 
 ---
 
@@ -373,7 +473,7 @@ comlino db generate add-customer-index --extension modules/customer --dialect po
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `--extension <dir>` | 当前目录 | 扩展目录 |
-| `--dialect` | `sqlite` | `sqlite` / `mysql` / `postgresql` |
+| `--dialect` | 当前配置驱动 | `sqlite` / `mysql` / `postgresql`；必须与配置驱动一致 |
 
 生成：
 
@@ -425,7 +525,30 @@ Git 必须固定到 ref/commit；npm spec 必须精确或满足 registry 规则�
 comlino extension validate <path>
 ```
 
-验证 manifest、文件、配置、路径；失败退出码 4。
+验证 manifest、文件、配置、路径，并执行与 `extension explain` 相同的跨文件检查
+（package name、module id、basePath、clientEntry、resource catalog schema 等）；
+失败退出码 4。`--json` 输出 `{ valid, issues, extensionId, version }`。
+
+### 13.2.1 explain
+
+```bash
+comlino extension explain [path]
+```
+
+只读说明扩展的四个配置文件如何被解析：
+
+- `extension.yaml`：身份、targets、backend 入口、frontend 模块引用；
+- `package.json`：包名、版本、exports、构建脚本；
+- `pactor.module.json`：模块 id、basePath、yamlRoot、sitemap、clientEntry；
+- `resource-catalog.yaml`：catalogId、version、资源码和分组。
+
+同时输出跨文件 `checks`（`error` / `warning`），例如 module id 与扩展 id 不一致、
+`basePath` 为 `/`、`clientEntry` 缺少 `exports['./client']`、catalog 版本不匹配。
+其中 `resource-catalog.yaml` 使用与启动期相同的 JSON Schema 校验器
+（`schemas/config/resource-declaration.schema.json`），而 `pactor.module.json` 的最终
+格式以 `pactor module build` 为准。完整契约见
+[`docs/extension-package.md`](../../docs/extension-package.md)。`--json` 输出结构化结果；
+存在 error 时退出码 4。
 
 ### 13.3 pack
 
@@ -437,6 +560,8 @@ comlino extension pack <path> [--format zip|tgz] [--out <file>]
 |---|---|---|
 | `--format` | `zip` | `zip` / `tgz` |
 | `--out` | `dist/<id>-<version>.<format>` | 输出文件 |
+
+打包前会执行 `extension explain` 的完整检查；存在 error 时拒绝打包。
 
 ### 13.4 list / inspect
 
@@ -468,11 +593,12 @@ comlino extension disable <id> [--target admin|portal|standalone]
 ### 13.7 upgrade
 
 ```bash
-comlino extension upgrade <id> [--source <source>] [--version <version>]
+comlino extension upgrade <id> [--source <source>] [--version <version>] [--target admin|portal|standalone]
 ```
 
 - 带 `--source`：安装新制品并 enable；支持目录、归档、Git 和 npm；
-- 不带 source：只切换 desired 版本。
+- 不带 source：只切换 desired 版本；
+- `--target` 默认 `portal`，用于选择对应 realm 的 desired state/lock。
 
 ### 13.8 uninstall
 
@@ -496,10 +622,11 @@ comlino extension apply plan.json
 ### 13.10 link
 
 ```bash
-comlino extension link <dir>
+comlino extension link <dir> [--target admin|portal|standalone]
 ```
 
-开发期把本地扩展安装并启用；`prod` profile 会拒绝该命令，生产必须使用不可变制品。
+开发期把本地扩展安装并启用；`--target` 默认 `portal`。`prod` profile 会拒绝该命令，
+生产必须使用不可变制品。
 
 ---
 
@@ -526,18 +653,23 @@ comlino extension link <dir>
 
 ```text
 packages/cli/
-  bin/comlino.js     node 可执行入口
-  src/bin.ts         Commander 命令树
-  src/commands.ts    命令实现
-  src/index.ts       编程入口
-  test/cli.test.ts   脚手架/扩展生命周期测试
+  bin/comlino.js              node 可执行入口
+  src/bin.ts                  Commander 命令树与参数
+  src/commands.ts             命令分发
+  src/index.ts                编程入口
+  src/scaffold/               create / generate extension / generate domain 模板
+  src/extensions/             install/validate/explain/pack/plan/apply 与 explain 检查
+  src/project/                check/doctor/test/dev/build/release/start
+  src/database/               db status/plan/migrate/generate/seed
+  src/shared/                 CommandContext、退出码、root 解析
+  test/cli.test.ts            脚手架、生成器、扩展生命周期与 explain 测试
 ```
 
 依赖：
 
 - `@comlino/core`：配置、数据库、应用启动；
-- `@comlino/console`：数据库迁移使用的共享实体；
-- `@comlino/extensions`：制品、plan/apply；
+- `@comlino/admin` / `@comlino/portal` / `@comlino/console`：数据库迁移使用的共享实体；
+- `@comlino/extensions`：manifest、schema、制品、plan/apply；
 - `@comlino/web`：DSL 检查；
 - `commander` / `yaml` / `cordis`：参数、模板和临时上下文。
 
@@ -558,8 +690,10 @@ pnpm vitest run packages/cli/test
 - 创建 Portal 应用并生成正确的 applicationId；
 - profile 写入与 service skeleton；
 - 非空目录拒绝；
-- 生成 fullstack 扩展，包括点分隔扩展 ID；
-- 生成 domain 骨架（含 tenant/workspace/project/system 基类与 Repository）；
+- 生成 fullstack 扩展（服务端领域切片、客户端组件、DSL 页面、四份配置）；
+- 点分隔扩展 ID；
+- `extension explain` 的四文件解析与跨文件检查；
+- 生成 domain 骨架（写入 `src/server/<feature>/`）；
 - validate/pack/install/enable；
 - plan/apply；
 - disable/uninstall；
@@ -578,4 +712,5 @@ pnpm vitest run packages/cli/test
 7. `extension apply` 只写 lock，不迁移、不重启。
 8. 扩展安装/启用不激活；激活需要部署和重启。
 9. `--json` 会输出机器结果，但 CLI 不保证诊断日志也 JSON 化。
-10. `generate` 只生成骨架，不自动修改 manifest、路由或数据库迁移。
+10. `generate` 生成可构建的垂直切片骨架，但业务规则仍是占位实现；不自动修改宿主菜单、
+    数据库迁移或其他 package。

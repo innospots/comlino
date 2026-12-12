@@ -1,7 +1,8 @@
 # Admin 示例
 
 Admin 独立运营身份域示例：Admin 与 Portal 不共享用户、Token、Session 或 Auth Key。
-本例包含完整的 Admin 运行壳（API + Pactor SPA）和一个可安装的 Pactor 页面包。
+本例包含完整的 Admin 运行壳（API + Pactor SPA）和一个可安装的全栈演示扩展
+（DSL 页面 + 自定义客户端组件 + mock 后端接口）。
 
 ## 结构
 
@@ -19,19 +20,26 @@ examples/admin/
 │   │   ├── dev.ts / main.ts        # dev / production 入口
 │   │   └── yaml/                   # layouts + shell 页面 + 菜单
 │   ├── src/web/                    # Pactor host、HTTP adapter、样式
+│   │   ├── i18n/                   # host locale、messages、Pactor theme
+│   │   └── host/                   # App / navigation / appearance settings
 │   ├── dist/                       # 构建后的 server + web
 │   └── test/
-├── packages/demo/                  # 可安装的 Pactor 页面包
-│   ├── extension.yaml              # example.admin.demo
+├── packages/demo/                  # 可安装的全栈演示扩展
+│   ├── extension.yaml              # example.admin.demo（backend + frontend）
 │   ├── pactor.module.json
-│   └── src/pages/                  # overview + tenants
+│   ├── resource-catalog.yaml
+│   ├── resources/i18n/             # 服务端 zh-CN / en-US 语言包
+│   ├── src/pages/                  # overview / projects / project-detail / tenants
+│   ├── src/client/                 # DemoProjectBoard / DemoProjectDetail + 样式与文案
+│   └── src/server/                 # 资源贡献、组件、mock 服务与接口
 ├── config/extensions.admin.yaml + lock
 ├── data/ extensions/
 ├── package.json
 └── README.md
 ```
 
-app 只负责 Admin preset、配置、Pactor host 和扩展装配；业务页面在 `packages/demo`。
+app 只负责 Admin preset、配置、Pactor host 和扩展装配；业务页面、客户端组件和接口都在
+`packages/demo`。
 
 ## 配置
 
@@ -70,6 +78,9 @@ pnpm typecheck
 - 首页是 app shell 页面 `example-admin-home`。
 - 演示页面来自 `example.admin.demo`：
   - `example.admin.demo:overview`（public）
+  - `example.admin.demo:projects`（`example.admin.demo.project:list`，自定义组件 + mock 接口）
+  - `example.admin.demo:project-detail`（隐藏路由 `/demo/projects/:projectId`，
+    `example.admin.demo.project:read`）
   - `example.admin.demo:tenants`（`operations.tenant:list`）
 
 ## 启动初始化
@@ -95,7 +106,9 @@ pnpm typecheck
 当前菜单：
 
 - 首页
-- 演示：`example.admin.demo:overview` / `:tenants`
+- 外观与主题：`/settings/appearance`（主题皮肤、明暗模式、语言）
+- 演示：`example.admin.demo:overview` / `:projects` / `:tenants`
+- 项目详情：隐藏路由 `/demo/projects/:projectId`
 - 运营管理：运营管理 / 租户管理 / Portal 用户 / Portal 操作审计
 - 平台管理：用户账号 / 角色管理 / 角色绑定 / 租户 / 数据字典 /
   系统设置 / 操作审计 / 登录审计
@@ -104,23 +117,23 @@ pnpm typecheck
 
 `apps/admin/test/pages.test.ts` 会校验 ui-admin 包内每一个页面都能在菜单中找到。
 
-## 导航（本示例的 Rail + 二级导航）
+## 导航（Rail + 页面内二级导航）
 
-Rail 是本示例应用的局部实现，不是框架统一的 admin 布局要求。
+后台布局是固定的三列结构：左侧 icon rail、中间二级导航、右侧页面内容。
 
-- 后台布局是固定三列：左侧 icon rail、中间二级导航、右侧页面内容。
-  - 一级导航只显示 icon，hover 显示名称；
-  - 点击一级导航直接跳到该模块的第一个页面；
-  - 二级导航按 sitemap 菜单树常驻在页面中，不使用弹层/浮层；
-  - 当前页面所在的二级菜单高亮，详情页也保留所属模块的二级导航。
-- 会话菜单（`session.context` 的 `menus`）使用 `key/label/children`，App 用
-  `apps/admin/src/web/host/app-navigation.tsx` 归一化为路由节点：
-  - 叶子项使用页面路径作为菜单 key；
-  - 分组项从子项计算首个可导航路由；
-  - 二级菜单使用 Pactor `Menu`，一级 rail 使用 icon 按钮 + `RailTooltip`。
-- 布局文件：`apps/admin/src/server/yaml/layouts/admin.layout.yaml`。
-- 该导航依赖 `@pactor-app/*` 1.74.0；Vite 需要把 `@pactor-app/runtime` 等包加入
-  `resolve.dedupe`，避免 UI 包与 App 包各自打包一份 runtime。
+- 布局文件 `apps/admin/src/server/yaml/layouts/admin.layout.yaml` 挂载
+  `AppNavigation`；该组件在 `apps/admin/src/web/host/app-navigation.tsx`。
+- 一级导航只显示 icon，hover 显示名称；点击模块只切换页面内的二级导航，
+  不在浮层里展示二级菜单。
+- 二级导航常驻在页面左列，用户在其中选择具体页面后才导航；`Pactor Menu`
+  负责分组展开、选中态和键盘操作。
+- 会话菜单（`session.context` 的 `menus`）使用 `key/label/children`，`AppNavigation`
+  归一化为路由节点：叶子项使用页面路径作为 key，模块项保留子级菜单。
+- 当前路径由 `AppNavigation` 维护：监听 `popstate` 与 `pactor:sitemap-navigate`，
+  路径变化时自动高亮所属模块与二级项。
+- 该导航依赖 `@pactor-app/*` 1.74.0；主题皮肤使用 `@pactor-app/theme` 1.75.x；
+  Vite 需要把 `@pactor-app/runtime` 等包加入 `resolve.dedupe`，避免 UI 包与 App 包各自
+  打包一份 runtime。
 
 ## 公共首页与登录拦截
 
@@ -132,15 +145,72 @@ Rail 是本示例应用的局部实现，不是框架统一的 admin 布局要�
 
 ## 页面展示与权限
 
-- `packages/demo` 只提供 Pactor 服务端 YAML，不包含 React 或 Node 代码。
+- `packages/demo` 是一个全栈扩展：
+  - `src/pages` 提供 DSL 页面；
+  - `src/client` 提供 `DemoProjectBoard` / `DemoProjectDetail` 自定义组件；
+  - `src/server` 提供资源贡献、组件、mock 服务与接口。
+- 四个包配置文件（`extension.yaml`、`package.json`、`pactor.module.json`、
+  `resource-catalog.yaml`）的用途与一致性规则见
+  [`packages/demo/README.md`](packages/demo/README.md) 和
+  [`docs/extension-package.md`](../../docs/extension-package.md)；可用
+  `comlino extension explain packages/demo` 查看解析结果。
 - `overview` 是 public 页面，用于验证安装扩展后菜单和页面即可展示。
+- `projects` 使用 `/api/demo/projects` 的 mock 数据，由 `DemoProjectBoard` 渲染
+  摘要、筛选和分页；`project-detail` 用路径参数 `${route.params.projectId}` 读取
+  `/api/demo/projects/:projectId`。
 - `tenants` 读取 `/api/operations/tenants`，页面和 API 独立授权；匿名访问返回 401，
   无 `operations.tenant:list` 的账号看不到菜单且直接访问被拒绝。
 - 页面测试在 `apps/admin/test/pages.test.ts`，覆盖 DSL 加载、路由、菜单过滤和页级授权。
 
+## 国际化
+
+语言包分三层，文件位置与加载方式如下：
+
+| 层 | 位置 | 加载 |
+|---|---|---|
+| 服务端扩展消息 | `packages/demo/resources/i18n/{zh-CN,en-US}.json` | `src/server/contributions.ts` 的 `registrar.messages('example.admin.demo', './resources/i18n')` |
+| Pactor 模块客户端消息 | `packages/demo/src/client/project/project.messages.ts` | `src/client/project/index.ts` → `src/client/index.tsx` 的 `extensions.messages`，宿主 `mergeModuleExtensions` 合并 |
+| App shell 文案 | `apps/admin/src/web/i18n/messages.ts` | `App.tsx` 合并 `hostMessages` 后传给 `SitemapApp messages` |
+
+- 页面 props 用表达式 `"${t('example.admin.demo.projects.title')}"` 取词；不要直接写
+  `$i18n` 对象，当前客户端运行时不会把它解析成字符串。
+- 自定义组件通过 `useOptionalRenderer().context.i18n.t()`（demo 里封装为
+  `useTranslate`）取词。
+- 语言切换在 `/settings/appearance`：写入 `localStorage['pactor.locale']`，更新
+  `document.documentElement.lang`，并通过 `comlino:locale-change` 通知 `App`；
+  `SitemapApp` 的 `locale/messages` 变化会重建页面运行时。
+- sitemap 菜单标题和 `page.title` 仍是字面量，不随语言切换；这是当前 DSL 的边界。
+
+## 主题与外观
+
+`/settings/appearance` 同时提供三组独立设置：
+
+1. **明暗模式**：浅色 / 深色 / 跟随系统。使用 Pactor 的 `data-pactor-theme`
+   契约；`system` 移除属性，由 `prefers-color-scheme` 接管。偏好存
+   `localStorage['pactor.color-mode']`。
+2. **主题皮肤**：使用 `@pactor-app/theme` 的 14 套预置皮肤（参考 Pactor `packages/theme`
+   的 `THEMES`、`applyTheme`、`readStoredTheme`、`subscribeTheme`）。切换后写入
+   `data-pactor-skin`，并持久化到 Pactor 默认键 `localStorage['pactor.theme']`。首屏
+   静态引入默认皮肤 `@pactor-app/theme/skins/qing-hui.css`，运行时再恢复用户选择。
+3. **语言**：见上一节。
+
+实现文件：
+
+```text
+apps/admin/src/web/i18n/theme.ts    # 明暗模式
+apps/admin/src/web/i18n/skin.ts     # @pactor-app/theme 集成
+apps/admin/src/web/host/appearance-settings.tsx
+apps/admin/src/server/yaml/pages/appearance.page.yaml
+```
+
+组件间距使用 Pactor `Card` / `Segmented` 的标准 padding 和 `gap`，皮肤列表使用
+统一 12px 网格间距，不额外覆盖页面级 padding。
+
 ## 主要接口
 
 ```text
+GET  /api/demo/projects
+GET  /api/demo/projects/:projectId
 GET  /api/operations/tenants
 GET  /api/operations/tenants/:id
 POST /api/operations/tenants/:id/disable

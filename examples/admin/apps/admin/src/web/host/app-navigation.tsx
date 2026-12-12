@@ -15,11 +15,13 @@ interface NavNode {
   label: string
   icon?: string
   route?: string
+  disabled?: boolean
   children?: NavNode[]
 }
 
 interface AppNavigationProps {
   items?: SessionNavItem[]
+  brandTitle?: string
   className?: string
   onNavigate?: (route: string) => void
   children?: ReactNode
@@ -31,14 +33,11 @@ function toNode(item: SessionNavItem): NavNode {
   return {
     id: item.key,
     label: item.label,
-    icon: item.icon,
-    route: leaf && item.key.startsWith('/') ? item.key : undefined,
-    children
+    ...(item.icon !== undefined ? { icon: item.icon } : {}),
+    ...(leaf && item.key.startsWith('/') ? { route: item.key } : {}),
+    ...(item.disabled === true ? { disabled: true } : {}),
+    ...(children !== undefined && children.length > 0 ? { children } : {})
   }
-}
-
-function firstRoute(node: NavNode): string | undefined {
-  return node.route ?? node.children?.map(firstRoute).find(Boolean)
 }
 
 function closestRoute(node: NavNode, path: string): string | undefined {
@@ -53,44 +52,49 @@ function closestRoute(node: NavNode, path: string): string | undefined {
   return best
 }
 
-function toMenuItems(items: NavNode[]): MenuItem[] {
-  return items.map((item) => ({
-    key: item.route ?? item.id,
-    label: item.label,
-    icon: item.icon,
-    children: item.children?.length ? toMenuItems(item.children) : undefined
+function toMenuItems(nodes: NavNode[]): MenuItem[] {
+  return nodes.map((node) => ({
+    key: node.route ?? node.id,
+    label: node.label,
+    icon: node.icon,
+    disabled: node.disabled,
+    children: node.children?.length ? toMenuItems(node.children) : undefined
   }))
 }
 
 /**
- * App shell navigation: an icon-only rail plus a permanent secondary menu.
+ * App shell navigation: an icon-only rail plus an in-page secondary menu.
  *
- * Rail click selects a first-level module and navigates to its first page; the
- * module's menu tree stays in the page as a normal column, never as an overlay.
- * Session menus use `key/label/children`, so they are normalized to route-aware
- * nodes before rendering with Pactor Menu.
+ * Pactor's `Navigation` rail opens its secondary tree as an overlay. This app
+ * deliberately keeps the secondary tree inside the page: clicking a primary
+ * module only switches which module's menu is shown, and the user then selects a
+ * page from that column. Session menus use `key/label/children`, so they are
+ * normalized to route-aware nodes before rendering with Pactor Menu.
  */
-export function AppNavigation({ items, className, onNavigate, children }: AppNavigationProps) {
+export function AppNavigation({ items, brandTitle, className, onNavigate, children }: AppNavigationProps) {
   const [activePath, setActivePath] = useState(() =>
     typeof window === 'undefined' ? '/' : window.location.pathname
   )
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
+  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null)
   const nodes = useMemo(() => (items ?? []).map(toNode), [items])
-  const matchedGroup = useMemo(
+  const matchedModule = useMemo(
     () => nodes.find((node) => closestRoute(node, activePath) !== undefined),
     [nodes, activePath]
   )
-  const activeGroup = useMemo(() => {
-    const selected = nodes.find((node) => node.id === selectedGroupId)
-    return selected ?? matchedGroup ?? null
-  }, [nodes, matchedGroup, selectedGroupId])
+  const activeModule = useMemo(() => {
+    const selected = nodes.find((node) => node.id === selectedModuleId)
+    return selected ?? matchedModule ?? nodes[0] ?? null
+  }, [nodes, matchedModule, selectedModuleId])
   const selectedKey = useMemo(
-    () => closestRoute(activeGroup ?? { id: '', label: '' }, activePath) ?? activePath,
-    [activeGroup, activePath]
+    () => (activeModule === null ? activePath : closestRoute(activeModule, activePath) ?? activePath),
+    [activeModule, activePath]
   )
 
   useEffect(() => {
-    const sync = () => setActivePath(window.location.pathname)
+    const sync = () => {
+      setActivePath(window.location.pathname)
+      setSelectedModuleId(null)
+    }
     // Pactor emits this after its own pushState navigation; keep the rail
     // highlight in sync with page actions as well as browser back/forward.
     window.addEventListener('popstate', sync)
@@ -104,32 +108,42 @@ export function AppNavigation({ items, className, onNavigate, children }: AppNav
   const handleNavigate = useCallback(
     (route: string | undefined) => {
       if (route === undefined || !route.startsWith('/')) return
-      setSelectedGroupId(null)
       setActivePath(route)
       onNavigate?.(route)
     },
     [onNavigate]
   )
 
+  const handlePrimary = useCallback(
+    (node: NavNode) => {
+      if (node.children !== undefined && node.children.length > 0) {
+        // Only switch the in-page secondary menu; navigation happens when the
+        // user selects a page from that column.
+        setSelectedModuleId(node.id)
+        return
+      }
+      setSelectedModuleId(null)
+      handleNavigate(node.route)
+    },
+    [handleNavigate]
+  )
+
   const secondaryItems = useMemo(
-    () => (activeGroup?.children ? toMenuItems(activeGroup.children) : []),
-    [activeGroup]
+    () => (activeModule?.children === undefined ? [] : toMenuItems(activeModule.children)),
+    [activeModule]
   )
 
   return (
     <div className={['comlino-shell-root', className].filter(Boolean).join(' ')}>
-      <aside className="comlino-shell-rail">
+      <aside className="comlino-shell-rail" aria-label={brandTitle ?? '主导航'}>
         {nodes.map((node) => (
           <RailTooltip key={node.id} label={node.label}>
             <button
               type="button"
               aria-label={node.label}
-              aria-current={activeGroup?.id === node.id ? 'page' : undefined}
+              aria-current={activeModule?.id === node.id ? 'page' : undefined}
               className="comlino-shell-rail-item"
-              onClick={() => {
-                setSelectedGroupId(node.id)
-                handleNavigate(firstRoute(node))
-              }}
+              onClick={() => handlePrimary(node)}
             >
               <Icon name={node.icon ?? 'circle'} size="sm" />
             </button>
@@ -137,9 +151,9 @@ export function AppNavigation({ items, className, onNavigate, children }: AppNav
         ))}
       </aside>
       <div className="comlino-shell-body">
-        {secondaryItems.length > 0 ? (
-          <aside className="comlino-shell-secondary">
-            <div className="comlino-shell-secondary-title">{activeGroup?.label}</div>
+        {activeModule !== null && secondaryItems.length > 0 ? (
+          <aside className="comlino-shell-secondary" aria-label={`${activeModule.label}导航`}>
+            <div className="comlino-shell-secondary-title">{activeModule.label}</div>
             <Menu
               items={secondaryItems}
               selectedKey={selectedKey}
@@ -147,7 +161,7 @@ export function AppNavigation({ items, className, onNavigate, children }: AppNav
               defaultExpandAll
               chevronPlacement="left"
               onSelect={(key) => {
-                setSelectedGroupId(null)
+                setSelectedModuleId(null)
                 handleNavigate(key)
               }}
             />

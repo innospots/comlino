@@ -3,21 +3,51 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Demo Admin page package installed as a Comlino extension",
+  "description": "Demo Admin extension: Pactor pages, client components and mock-backed APIs",
   "files": [
+    "dist",
     "dist-module",
     "extension.yaml",
-    "README.md"
+    "README.md",
+    "resource-catalog.yaml",
+    "resources"
   ],
+  "exports": {
+    "./manifest": "./dist-module/manifest.json",
+    "./client": "./dist-module/client/index.js",
+    "./styles.css": "./dist-module/client/index.css"
+  },
   "scripts": {
-    "build": "pactor module build",
-    "pack": "pnpm build && comlino extension pack . --format tgz"
+    "build": "pnpm clean && pnpm build:server && pnpm build:client",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:client": "pactor module build",
+    "pack": "pnpm build && comlino extension pack . --format tgz",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "clean": "rm -rf dist dist-module *.tsbuildinfo"
+  },
+  "peerDependencies": {
+    "@comlino/base": "^0.1.0",
+    "@comlino/service": "^0.1.0",
+    "@pactor-app/ui": "^1.74.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@comlino/base": "workspace:*",
     "@comlino/cli": "workspace:*",
-    "@pactor-app/cli": "^1.74.0"
-  },
-  "exports": {
-    "./manifest": "./dist-module/manifest.json"
+    "@comlino/core": "workspace:*",
+    "@comlino/service": "workspace:*",
+    "@pactor-app/cli": "^1.74.0",
+    "@pactor-app/ui": "^1.74.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "cordis": "4.0.0-rc.14",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4",
+    "yaml": "^2.8.1"
   }
 }

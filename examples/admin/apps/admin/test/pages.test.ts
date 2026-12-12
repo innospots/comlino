@@ -55,10 +55,17 @@ describe('admin example pages', () => {
     expect(loader.page('comlino.admin.login')).toBeDefined()
     expect(loader.page('comlino.error.404')).toBeDefined()
     expect(loader.page('example.admin.demo:overview')).toBeDefined()
+    expect(loader.page('example.admin.demo:projects')).toBeDefined()
+    expect(loader.page('example.admin.demo:project-detail')).toBeDefined()
     expect(loader.page('example.admin.demo:tenants')).toBeDefined()
     expect(loader.sitemapEntries()).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: 'example.admin.demo:overview', path: '/demo/overview' }),
+        expect.objectContaining({ id: 'example.admin.demo:projects', path: '/demo/projects' }),
+        expect.objectContaining({
+          id: 'example.admin.demo:project-detail',
+          path: '/demo/projects/:projectId'
+        }),
         expect.objectContaining({ id: 'example.admin.demo:tenants', path: '/demo/tenants' })
       ])
     )
@@ -113,5 +120,36 @@ describe('admin example pages', () => {
     })
     await expect(host.page('example.admin.demo:tenants', context(anonymous))).rejects.toThrow()
     await expect(host.page('example.admin.demo:tenants', context(operator))).resolves.toBeTruthy()
+  })
+
+  it('authorizes demo projects with the extension resource codes', async () => {
+    const loader = await deployedResources()
+    const host = new WebHostService({
+      applicationId: 'example-admin',
+      loader,
+      permissions: {
+        effectiveResourceCodes: async () => new Set(['example.admin.demo.project:list'])
+      }
+    })
+    await expect(host.page('example.admin.demo:projects', context(anonymous))).rejects.toThrow()
+    await expect(host.page('example.admin.demo:projects', context(operator))).resolves.toBeTruthy()
+    // Detail requires its own read resource; holding list is not enough.
+    await expect(host.page('example.admin.demo:project-detail', context(operator))).rejects.toThrow()
+
+    const withRead = new WebHostService({
+      applicationId: 'example-admin',
+      loader,
+      permissions: {
+        effectiveResourceCodes: async () =>
+          new Set(['example.admin.demo.project:list', 'example.admin.demo.project:read'])
+      }
+    })
+    await expect(withRead.page('example.admin.demo:project-detail', context(operator))).resolves.toBeTruthy()
+    const sitemap = await withRead.mergedSitemap(context(operator))
+    const demoGroup = sitemap.menus.find((menu) => menu.id === 'demo')
+    expect(demoGroup?.children?.map((menu) => menu.pageId)).toEqual([
+      'example.admin.demo:overview',
+      'example.admin.demo:projects'
+    ])
   })
 })

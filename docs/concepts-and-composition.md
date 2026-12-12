@@ -163,6 +163,10 @@ module/ 或 frontend.modules
 
 它回答的是“这个业务能力如何独立交付给多个应用”，而不是“这个进程如何启动”。
 
+四个配置文件的分工、必填字段、影响范围和一致性检查见
+[`extension-package.md`](extension-package.md)。用 `comlino extension explain <dir>`
+可以直接查看一个源码目录的解析结果。
+
 ### 4.2 什么情况下定义 Extension
 
 需要以下任一条件时定义 Extension：

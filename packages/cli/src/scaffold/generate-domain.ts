@@ -22,7 +22,7 @@ export async function generateDomain(context: CommandContext): Promise<void> {
   const repositoryBase = scope === 'workspace' ? 'WorkspaceRepository' : scope === 'project' ? 'ProjectRepository' : scope === 'system' ? 'BaseRepository' : 'TenantRepository'
   const baseName = base === `${className}Entity` ? 'ScopeEntity' : base
   const repositoryBaseName = repositoryBase === `${className}Repository` ? 'ScopeRepository' : repositoryBase
-  const dir = join(extension, 'src', name)
+  const dir = join(extension, 'src', 'server', name)
   if (existsSync(dir)) throw new CliError(`Domain directory already exists: ${dir}`, 2)
   const id = extensionId(await extensionName(extension))
   const prefix = name.replace(/[^a-z0-9]/g, '').slice(0, 3).padEnd(3, 'x')

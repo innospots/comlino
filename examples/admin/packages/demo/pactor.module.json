@@ -4,9 +4,10 @@
   "basePath": "/demo",
   "yamlRoot": "src/pages",
   "sitemap": "sitemap.yaml",
+  "clientEntry": "src/client/index.tsx",
   "actions": [],
   "publicDir": "public",
   "target": "innospots-web-shell@2",
-  "access": { "default": "public" },
+  "access": { "default": "authenticated" },
   "tailwind": { "enabled": false }
 }

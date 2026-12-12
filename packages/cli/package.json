@@ -1,7 +1,7 @@
 {
   "name": "@comlino/cli",
   "version": "0.1.0",
-  "description": "Comlino CLI: create, generate, dev, check, db, extension, build, release, start and doctor",
+  "description": "Comlino CLI: create, generate, dev, check, doctor, test, build, release, start, db and extension lifecycle (validate/explain/install/plan/apply)",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -17,7 +17,8 @@
   },
   "files": [
     "dist",
-    "bin"
+    "bin",
+    "templates"
   ],
   "dependencies": {
     "@comlino/admin": "workspace:*",

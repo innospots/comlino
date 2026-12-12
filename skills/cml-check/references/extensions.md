@@ -20,6 +20,18 @@ manifest
 
 It does not hot-load code, run business HTTP handlers or implement a sandbox.
 
+An installable fullstack package is described by four synchronized files:
+`extension.yaml`, `package.json`, `pactor.module.json` and `resource-catalog.yaml`.
+Their required fields, effects, schema locations and cross-file checks are in
+[docs/extension-package.md](../../../docs/extension-package.md). Inspect a source
+directory with `comlino extension explain <dir>`.
+
+Schema sources: `schemas/config/extension.schema.json` and
+`schemas/config/resource-declaration.schema.json`; runtime mirrors live in
+`packages/extensions/src/manifest/*.schema.ts` and must stay identical.
+`pactor.module.json` is validated by Pactor's `pactor module build`, not by a
+Comlino-owned schema.
+
 ## Four layers
 
 | Layer | Meaning |

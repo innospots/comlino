@@ -83,6 +83,9 @@ pnpm schema:generate
 pnpm schema:test
 ```
 
+`pnpm schema:generate` 会同步 `packages/cli/templates/database/`；`comlino create`
+把同样的 DDL/DML 复制到新工程的 `database/schema/<dialect>/`。两份内容由测试强制一致。
+
 详见 [`schemas/database/README.md`](schemas/database/README.md)。
 
 ## Package 说明
@@ -245,6 +248,8 @@ scripts/ skills/
 `ComlinoApplication` 的职责、生命周期、组件定义与整合方式见
 [`docs/application-runtime.md`](docs/application-runtime.md)；
 概念区别与整合实践见 [`docs/concepts-and-composition.md`](docs/concepts-and-composition.md)。
+扩展包四份配置文件（`extension.yaml`、`package.json`、`pactor.module.json`、
+`resource-catalog.yaml`）的契约见 [`docs/extension-package.md`](docs/extension-package.md)。
 
 ## 插件 / 扩展体系
 

@@ -74,6 +74,9 @@ The concrete chain is `profile-core/src/component.ts` (`profile` provider),
 manifest depends on `example.profile.core`. Admin uses its own adapter and resources.
 Group related services under one key only when they are a cohesive component; split
 independent features into their own components instead of building a global registry.
+The extension manifest selects one component entry per realm (or `shared`); that entry
+is a thin composition root, while `src/server/<feature>/component.ts` owns the
+feature's service lifecycle and endpoint registration.
 
 ## Expose a realm API and UI
 

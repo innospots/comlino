@@ -10,6 +10,16 @@ pages:
     title: 演示首页
     version: 1
     lazy: true
+  - id: projects
+    path: /projects
+    title: 示例项目
+    version: 1
+    lazy: true
+  - id: project-detail
+    path: /projects/:projectId
+    title: 项目详情
+    version: 1
+    lazy: true
   - id: tenants
     path: /tenants
     title: 运营租户

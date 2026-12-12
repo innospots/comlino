@@ -1,0 +1,36 @@
+apiVersion: comlino.resources/v1
+kind: ResourceCatalog
+metadata:
+  catalogId: example.admin.demo
+  version: 0.1.0
+  displayName:
+    zh-CN: 演示扩展
+    en-US: Demo Extension
+  description:
+    zh-CN: 演示扩展的页面、组件与 mock 接口资源
+    en-US: Pages, components and mock APIs of the demo extension
+domains:
+  - key: demo
+    displayName:
+      zh-CN: 功能演示
+      en-US: Feature Demo
+    orderIndex: 20
+    modules:
+      - key: project
+        displayName:
+          zh-CN: 示例项目
+          en-US: Demo projects
+        orderIndex: 10
+        resources:
+          - code: example.admin.demo.project:list
+            displayName:
+              zh-CN: 示例项目列表
+              en-US: List demo projects
+            group: view
+            orderIndex: 10
+          - code: example.admin.demo.project:read
+            displayName:
+              zh-CN: 查看示例项目
+              en-US: View demo project
+            group: view
+            orderIndex: 20

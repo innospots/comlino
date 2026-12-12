@@ -4,9 +4,11 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadApplicationConfig, type AppProfile } from '@comlino/core/config'
-import { ArtifactStore,diagnoseExtension } from '@comlino/extensions'
+import { ArtifactStore } from '@comlino/extensions'
 import { validateResourceRoot } from '@comlino/web'
 import { CliError,type CommandContext,emit,rootOf,assertOneOf,write,TEST_DRIVERS } from '../shared/command-context.js'
+import { explainExtension } from '../extensions/explain.js'
+import { installerFor } from '../extensions/installer.js'
 
 const APP_TARGETS = ['admin', 'portal', 'all'] as const
 
@@ -42,8 +44,14 @@ export async function checkProject(context: CommandContext): Promise<void> {
       const extensionRoot = join(directory, entry.name)
       if (!existsSync(join(extensionRoot, 'extension.yaml'))) continue
       try {
-        const result = await diagnoseExtension(extensionRoot)
-        for (const issue of result.issues) issues.push({ severity: issue.severity, code: issue.code, message: `${container}/${entry.name}: ${issue.message}` })
+        const result = await explainExtension(extensionRoot)
+        for (const issue of result.checks) {
+          issues.push({
+            severity: issue.severity,
+            code: issue.code,
+            message: `${container}/${entry.name}: ${issue.message}`
+          })
+        }
       } catch (error) {
         issues.push({ severity: 'error', code: 'EXTENSION', message: `${container}/${entry.name}: ${(error as Error).message}` })
       }
@@ -194,13 +202,42 @@ export async function release(context: CommandContext): Promise<void> {
     const appPackage = JSON.parse(readFileSync(join(appRoot, 'package.json'), 'utf8')) as { version?: string }
     const staging = join(releaseRoot, `.staging-${app}`)
     rmSync(staging, { recursive: true, force: true })
-    mkdirSync(join(staging, 'apps', app), { recursive: true })
-    cpSync(appRoot, join(staging, 'apps', app), {
-      recursive: true,
-      filter: (path) => !['node_modules', 'test', 'data', '.env', 'release'].includes(path.split('/').at(-1) ?? '')
-    })
+    const stagedApp = join(staging, 'apps', app)
+    mkdirSync(stagedApp, { recursive: true })
+    // Ship runtime assets only. Source, tests, local env and dev config stay out;
+    // shell YAML is kept at its configured path (`web.resourceRoot`).
+    for (const entry of ['dist', 'config', 'public', 'package.json']) {
+      const source = join(appRoot, entry)
+      if (!existsSync(source)) continue
+      cpSync(source, join(stagedApp, entry), {
+        recursive: true,
+        filter: (candidate) =>
+          !candidate.endsWith('.map') &&
+          !candidate.endsWith('.d.ts') &&
+          !candidate.endsWith('.tsbuildinfo')
+      })
+    }
+    const shellYaml = join(appRoot, 'src', 'server', 'yaml')
+    if (existsSync(shellYaml)) cpSync(shellYaml, join(stagedApp, 'src', 'server', 'yaml'), { recursive: true })
     if (existsSync(join(root, 'config'))) cpSync(join(root, 'config'), join(staging, 'config'), { recursive: true })
-    if (existsSync(join(root, 'extensions'))) cpSync(join(root, 'extensions'), join(staging, 'extensions'), { recursive: true })
+    // Only artifacts selected by this realm's lock belong in the release; the
+    // local store may also hold old versions or portal-only extensions.
+    const installer = await installerFor(root, context.profile, app as 'admin' | 'portal')
+    const lock = await installer.lock()
+    const installed = await installer.list()
+    for (const locked of lock.extensions) {
+      const artifact = installed.find(
+        (candidate) =>
+          candidate.id === locked.id &&
+          candidate.version === locked.version &&
+          (locked.digest === undefined || candidate.digest === locked.digest)
+      )
+      if (artifact === undefined) continue
+      const digest = artifact.digest.replace(/^sha256:/, '')
+      cpSync(artifact.path, join(staging, 'extensions', artifact.id, artifact.version, digest), {
+        recursive: true
+      })
+    }
     mkdirSync(join(staging, 'data'), { recursive: true })
     writeFileSync(join(staging, 'data', '.gitkeep'), '')
     writeFileSync(join(staging, 'release.json'), `${JSON.stringify({

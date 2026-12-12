@@ -15,7 +15,7 @@
  * MySQL/PostgreSQL 由同一份 metadata 生成（列类型、索引、唯一约束按方言映射）。
  */
 import { createHash } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createOrm } from '../packages/core/dist/database/index.js'
@@ -216,4 +216,15 @@ for (const dialect of dialects) {
   await writeFile(join(base, 'dml', '001_console_seed.sql'), dmlFor(dialect))
 }
 
+// Keep the CLI scaffold templates in lockstep with the published schema artifacts.
+// `comlino create` copies these files into `database/schema/<dialect>/`.
+const templateRoot = join(root, 'packages', 'cli', 'templates', 'database')
+await rm(templateRoot, { recursive: true, force: true })
+for (const dialect of dialects) {
+  for (const kind of ['ddl', 'dml']) {
+    await cp(join(outRoot, dialect, kind), join(templateRoot, dialect, kind), { recursive: true })
+  }
+}
+
 console.log(`generated ${dialects.length} dialects under ${outRoot}`)
+console.log(`synced CLI scaffold templates under ${templateRoot}`)

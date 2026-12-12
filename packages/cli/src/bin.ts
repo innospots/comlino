@@ -60,10 +60,10 @@ export async function runCli(argv = process.argv): Promise<void> {
       await runCommand('dev', { ...contextOf(), target: options.target })
     })
 
-  program.command('check').description('check manifests, resources, DSL, config and dependency direction').action(async () => {
+  program.command('check').description('check config, manifests, extensions, DSL and resource catalogs').action(async () => {
     await runCommand('check', contextOf())
   })
-  program.command('doctor').description('diagnose environment, config, extensions and permissions').action(async () => {
+  program.command('doctor').description('diagnose environment, config and installed extension artifacts').action(async () => {
     await runCommand('doctor', contextOf())
   })
   program
@@ -75,7 +75,7 @@ export async function runCli(argv = process.argv): Promise<void> {
     })
   program
     .command('build')
-    .description('build immutable server distributions')
+    .description('build server and client distributions')
     .option('--target <target>', 'admin|portal|all', 'all')
     .action(async (options: { target: string }) => {
       await runCommand('build', { ...contextOf(), target: options.target })
@@ -99,7 +99,7 @@ export async function runCli(argv = process.argv): Promise<void> {
   db.command('status').action(async () => runCommand('db-status', contextOf()))
   db.command('plan').action(async () => runCommand('db-plan', contextOf()))
   db.command('migrate').action(async () => runCommand('db-migrate', contextOf()))
-  db.command('generate <name>').option('--extension <dir>', 'extension directory').option('--dialect <dialect>', 'sqlite|mysql|postgresql', 'sqlite').action(
+  db.command('generate <name>').option('--extension <dir>', 'extension directory').option('--dialect <dialect>', 'sqlite|mysql|postgresql').action(
     async (name: string, options: { dialect: string; extension?: string }) => {
       await runCommand('db-generate', { ...contextOf(), name, extension: options.extension, dialect: options.dialect })
     }
@@ -122,6 +122,12 @@ export async function runCli(argv = process.argv): Promise<void> {
       await runCommand('extension-validate', { ...contextOf(), path })
     })
   extension
+    .command('explain [path]')
+    .description('explain extension.yaml, package.json, pactor.module.json and resource-catalog.yaml')
+    .action(async (path?: string) => {
+      await runCommand('extension-explain', { ...contextOf(), path: path ?? '.' })
+    })
+  extension
     .command('pack <path>')
     .option('--format <format>', 'zip|tgz', 'zip')
     .option('--out <file>', 'output file')
@@ -129,7 +135,12 @@ export async function runCli(argv = process.argv): Promise<void> {
       await runCommand('extension-pack', { ...contextOf(), path, format: options.format, out: options.out })
     })
   extension.command('list').action(async () => runCommand('extension-list', contextOf()))
-  extension.command('inspect <id>').action(async (id: string) => runCommand('extension-inspect', { ...contextOf(), id }))
+  extension
+    .command('inspect <id>')
+    .option('--version <version>')
+    .action(async (id: string, options: { version?: string }) => {
+      await runCommand('extension-inspect', { ...contextOf(), id, version: options.version })
+    })
   extension
     .command('enable <id>')
     .option('--version <version>')
@@ -147,10 +158,11 @@ export async function runCli(argv = process.argv): Promise<void> {
     .command('upgrade <id>')
     .option('--source <source>', 'archive, directory, Git or npm source')
     .option('--version <version>')
+    .option('--target <target>', 'admin|portal|standalone', 'portal')
     .option('--ref <ref>', 'Git ref/commit')
     .option('--git-host <hosts>', 'comma-separated allowed Git hosts')
-    .action(async (id: string, options: { source?: string; version?: string; ref?: string; gitHost?: string }) => {
-      await runCommand('extension-upgrade', { ...contextOf(), id, source: options.source, version: options.version, ref: options.ref, gitHosts: options.gitHost })
+    .action(async (id: string, options: { source?: string; version?: string; target: string; ref?: string; gitHost?: string }) => {
+      await runCommand('extension-upgrade', { ...contextOf(), id, source: options.source, version: options.version, target: options.target, ref: options.ref, gitHosts: options.gitHost })
     })
   extension
     .command('uninstall <id>')
@@ -168,8 +180,8 @@ export async function runCli(argv = process.argv): Promise<void> {
   extension.command('apply <plan>').action(async (plan: string) => {
     await runCommand('extension-apply', { ...contextOf(), plan })
   })
-  extension.command('link <dir>').action(async (dir: string) => {
-    await runCommand('extension-link', { ...contextOf(), dir })
+  extension.command('link <dir>').option('--target <target>', 'admin|portal|standalone', 'portal').action(async (dir: string, options: { target: string }) => {
+    await runCommand('extension-link', { ...contextOf(), dir, target: options.target })
   })
 
   await program.parseAsync(argv)

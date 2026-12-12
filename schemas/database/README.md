@@ -108,6 +108,10 @@ pnpm schema:generate
 pnpm vitest run tests/database-schema.test.ts
 ```
 
+`pnpm schema:generate` 同时同步 `packages/cli/templates/database/`，供
+`comlino create` 复制到新工程的 `database/schema/<dialect>/{ddl,dml}`。测试会校验
+仓库 schema 与 CLI 模板完全一致；新增/修改 DDL 后不要只改其中一份。
+
 - SQLite 的 `001_console_schema.sql` 直接来自 MikroORM SchemaGenerator；
 - MySQL/PostgreSQL 从同一份 entity metadata 映射列类型、索引和唯一约束；
 - 索引名按方言长度截断（MySQL 64、PostgreSQL 63），并加 hash 后缀避免冲突；

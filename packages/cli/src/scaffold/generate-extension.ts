@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs'
 import { join,resolve } from 'node:path'
 import { stringify as stringifyYaml } from 'yaml'
 import { CliError,type CommandContext,emit,rootOf,write } from '../shared/command-context.js'
-import { CLI_PACKAGE_VERSION,homePage } from './create-app.js'
+import { CLI_PACKAGE_VERSION, PACTOR_VERSION } from './create-app.js'
+import { extensionFiles, testTemplate, tsconfigClient, tsconfigServer, tsconfigTest } from './extension-templates.js'
 
 export function extensionId(name: string): string {
   const clean = name
@@ -31,6 +32,13 @@ export async function generateExtension(context: CommandContext): Promise<void> 
     : resolve(root, 'modules', id.split('.').at(-1)!)
   if (existsSync(directory)) throw new CliError(`Extension directory already exists: ${directory}`, 2)
   const targets = ['portal']
+  const short = id.split('.').at(-1)!
+  const feature = 'record'
+  const className = 'Record'
+  const resource = `${short}.${feature}:list`
+  const apiPath = `/api/${short}/${feature}s`
+  const templateInput = { id, short, feature, className, resource, apiPath }
+
   const manifest = {
     schemaVersion: '1.0',
     id,
@@ -40,56 +48,120 @@ export async function generateExtension(context: CommandContext): Promise<void> 
     license: 'MIT',
     category: type === 'backend' ? 'domain' : type === 'ui' ? 'ui' : 'fullstack',
     targets,
-    compatibility: { comlino: CLI_PACKAGE_VERSION, cordis: '>=4.0.0-rc.0', pactor: '^1.0.0', databases: ['sqlite', 'mysql', 'postgresql'] },
+    compatibility: { comlino: CLI_PACKAGE_VERSION, cordis: '>=4.0.0-rc.0', pactor: PACTOR_VERSION, databases: ['sqlite', 'mysql', 'postgresql'] },
     dependencies: { extensions: {}, optionalExtensions: {} },
     ...(type === 'ui' ? {} : {
       backend: {
-        contributions: './dist/contributions.js',
-        components: { shared: './dist/component.js', portal: './dist/portal/component.js' }
+        contributions: './dist/server/contributions.js',
+        components: { portal: './dist/server/component.js' }
       }
     }),
+    // A Pactor module is the package itself: id and package name are the
+    // identity chain required by the integration standards, and the module
+    // descriptor lives at the package root so `pactor module build` can emit
+    // `dist-module/` next to the backend build output.
     ...(type === 'backend' ? {} : {
-      frontend: { modules: [{ id: `${id}-ui`, path: './module', targets }] }
+      frontend: { modules: [{ id, package: id, targets: [...targets] }] }
     }),
     ...(type === 'ui' ? {} : {
-      persistence: { namespace: id.split('.').at(-1)!.replace(/[^a-z0-9_]/g, '_'), migrations: './migrations' },
+      persistence: { namespace: short.replace(/[^a-z0-9_]/g, '_'), migrations: './migrations' },
       configuration: { schema: './config/schema.json', defaults: './config/defaults.yaml' }
     }),
     lifecycle: { activation: 'restart', preserveData: true }
   }
   await write(join(directory, 'extension.yaml'), `${stringifyYaml(manifest)}`)
+
+  const buildScripts = type === 'fullstack'
+    ? {
+        build: 'pnpm clean && pnpm build:server && pnpm build:client',
+        'build:server': 'tsc -p tsconfig.server.json',
+        'build:client': 'pactor module build',
+        clean: 'rm -rf dist dist-module *.tsbuildinfo'
+      }
+    : type === 'ui'
+      ? { build: 'pactor module build' }
+      : { build: 'tsc -p tsconfig.server.json' }
+  const typecheck = type === 'backend'
+    ? 'tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.test.json --noEmit'
+    : type === 'ui'
+      ? 'tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit'
+      : 'tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit'
+
   await write(join(directory, 'package.json'), `${JSON.stringify({
     name: id,
     version: '0.1.0',
     private: true,
     type: 'module',
-    scripts: { build: 'tsc -b' },
-    dependencies: {
+    files: ['dist', 'dist-module', 'extension.yaml', 'resource-catalog.yaml', 'resources', 'README.md'],
+    scripts: {
+      ...buildScripts,
+      test: 'vitest run',
+      typecheck
+    },
+    ...(type === 'backend' ? {} : {
+      exports: {
+        './manifest': './dist-module/manifest.json',
+        './client': './dist-module/client/index.js',
+        './styles.css': './dist-module/client/index.css'
+      }
+    }),
+    dependencies: type === 'ui' ? {} : {
       '@comlino/base': '^0.1.0',
       '@comlino/core': '^0.1.0',
       '@mikro-orm/core': '^7.2.13',
       '@mikro-orm/decorators': '^7.2.13',
       cordis: '4.0.0-rc.14'
     },
-    devDependencies: { typescript: '^5.9.2', vitest: '^3.2.4' }
+    ...(type === 'backend' ? {} : {
+      peerDependencies: {
+        react: '^19.2.0',
+        'react-dom': '^19.2.0'
+      }
+    }),
+    devDependencies: {
+      ...(type === 'backend' ? {} : {
+        '@pactor-app/cli': PACTOR_VERSION,
+        react: '^19.2.0',
+        'react-dom': '^19.2.0',
+        '@types/react': '^19.3.0',
+        '@types/react-dom': '^19.3.0'
+      }),
+      '@types/node': '^24.0.0',
+      typescript: '^5.9.2',
+      vitest: '^3.2.4'
+    }
   }, null, 2)}\n`)
-  await write(join(directory, 'tsconfig.json'), `${JSON.stringify({
-    compilerOptions: {
-      target: 'ES2022',
-      module: 'NodeNext',
-      moduleResolution: 'NodeNext',
-      strict: true,
-      declaration: true,
-      outDir: 'dist',
-      rootDir: 'src',
-      skipLibCheck: true
-    },
-    include: ['src/**/*.ts']
-  }, null, 2)}\n`)
-  await write(join(directory, 'README.md'), `# ${id}\n\nBusiness extension generated by Comlino.\n`)
+
+  if (type !== 'ui') await write(join(directory, 'tsconfig.server.json'), tsconfigServer())
+  if (type !== 'backend') await write(join(directory, 'tsconfig.client.json'), tsconfigClient())
+  await write(join(directory, 'tsconfig.test.json'), tsconfigTest())
+
+  await write(join(directory, 'README.md'), `# ${id}\n\nBusiness extension generated by Comlino.\n\n${type === 'backend' ? '' : `This package is also the Pactor frontend module: the manifest references it by package\nname, pages live in \`src/pages/\`, and \`pactor module build\` emits \`dist-module/\`.\nAdd the package to the host application's dependencies before enabling the extension.\n\nFrontend page ids are namespaced as \`${id}:<pageId>\`; the generated page is\n\`${id}:${feature}s\` at the module base path \`/${short}\`.\n\n`}\`\`\`bash\npnpm install\npnpm build\n\`\`\`\n`)
+
+  for (const [relative, content] of Object.entries(extensionFiles(templateInput, type as 'backend' | 'ui' | 'fullstack'))) {
+    await write(join(directory, relative), content)
+  }
+  await write(join(directory, 'test', 'extension.test.ts'), testTemplate(templateInput, type as 'backend' | 'ui' | 'fullstack'))
+  await write(join(directory, 'public', '.gitkeep'), '')
+
+  if (type !== 'backend') {
+    await write(join(directory, 'pactor.module.json'), `${JSON.stringify({
+      id,
+      name: short,
+      basePath: `/${short}`,
+      yamlRoot: 'src/pages',
+      sitemap: 'sitemap.yaml',
+      clientEntry: 'src/client/index.tsx',
+      actions: [],
+      publicDir: 'public',
+      target: 'innospots-web-shell@2',
+      access: { default: 'authenticated' },
+      tailwind: { enabled: false }
+    }, null, 2)}\n`)
+  }
+
   if (type !== 'ui') {
-    const short = id.split('.').at(-1)!
-    const display = short.replace(/[-_]/g, ' ')
+    const display = className
     await write(join(directory, 'resource-catalog.yaml'), `apiVersion: comlino.resources/v1
 kind: ResourceCatalog
 metadata:
@@ -104,70 +176,32 @@ domains:
       en: Main
       zh-CN: 主要功能
     modules:
-      - key: record
+      - key: ${feature}
         displayName:
-          en: Record
-          zh-CN: 记录
+          en: ${className}
+          zh-CN: ${className}
         resources:
-          - code: '${short}.record:list'
+          - code: '${resource}'
             displayName:
-              en: List records
-              zh-CN: 记录列表
+              en: List ${feature}s
+              zh-CN: ${className}列表
             group: view
 `)
-
-    await write(join(directory, 'src', 'contributions.ts'), `import type { ContributionRegistrar } from '@comlino/core/runtime'
-
-/** Start-phase declarations only: no DB, timers or external side effects. */
-export function contribute(registrar: ContributionRegistrar): void {
-  registrar.resources([
-    { code: '${id.split('.').at(-1)}.record:list', labelKey: '${id}.record.list', scope: 'tenant', targets: ['portal'] }
-  ])
-  registrar.migrations('./migrations')
-}
-`)
-    await write(join(directory, 'src', 'component.ts'), `import type { Context } from 'cordis'
-
-/** Runtime entry; register domain services here. */
-export default function component(_ctx: Context): void {
-}
-`)
-    await write(join(directory, 'src', 'portal', 'component.ts'), `export { default } from '../component.js'\n`)
     // A runnable prebuilt placeholder keeps validate/pack/install useful before
-    // the developer replaces it with the real TypeScript build output.
-    await write(join(directory, 'dist', 'contributions.js'), `export function contribute(registrar) {
+    // the developer runs the real TypeScript build.
+    await write(join(directory, 'dist', 'server', 'contributions.js'), `export function contribute(registrar) {
   registrar.resources([
-    { code: '${id.split('.').at(-1)}.record:list', labelKey: '${id}.record.list', scope: 'tenant', targets: ['portal'] }
+    { code: '${resource}', labelKey: '${id}.record.list', scope: 'tenant', targets: ['portal'] }
   ])
+  registrar.messages('${id}', './resources/i18n')
   registrar.migrations('./migrations')
 }\n`)
-    await write(join(directory, 'dist', 'component.js'), `export default function component() { return () => {} }\n`)
-    await write(join(directory, 'dist', 'portal', 'component.js'), `export { default } from '../component.js'\n`)
+    await write(join(directory, 'dist', 'server', 'component.js'), `export default function component() { return () => {} }\n`)
     await write(join(directory, 'config', 'schema.json'), JSON.stringify({ type: 'object', properties: {}, additionalProperties: true }, null, 2))
     await write(join(directory, 'config', 'defaults.yaml'), `{}\n`)
     for (const dialect of ['sqlite', 'mysql', 'postgresql']) {
       await write(join(directory, 'migrations', dialect, 'README.md'), `Place dialect-specific SQL migrations here. Logical ids are shared across dialects.\n`)
     }
-    await write(join(directory, 'test', 'extension.test.ts'), `import { describe, expect, it } from 'vitest'\n\ndescribe('${id}', () => { it('is configured', () => expect(true).toBe(true)) })\n`)
-  }
-  if (type !== 'backend') {
-    await write(join(directory, 'module', 'yaml', 'pages', 'home.page.yaml'), homePage(`${id}-home`))
-    await write(join(directory, 'module', 'yaml', 'sitemap.yaml'), `pages:
-  - id: ${id}-home
-    path: /${id.split('.').at(-1)}
-    title: Home
-`)
-    await write(join(directory, 'module', 'package.json'), `${JSON.stringify({ name: `${id}-ui`, version: '0.1.0' }, null, 2)}\n`)
-    await write(join(directory, 'module', 'pactor.module.json'), `${JSON.stringify({
-      id: `${id}-ui`,
-      name: `${id}-ui`,
-      basePath: '/',
-      yamlRoot: 'yaml',
-      sitemap: 'sitemap.yaml',
-      target: 'innospots-web-shell@2',
-      access: { default: 'authenticated' },
-      tailwind: { enabled: false }
-    }, null, 2)}\n`)
   }
   await emit(context, { created: directory, id, type }, `Generated ${type} extension ${id} at ${directory}`)
 }

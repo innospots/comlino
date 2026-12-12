@@ -47,3 +47,5 @@ roles:
       - operations.tenant:read
       - operations.user:list
       - operations.audit:list
+      - example.admin.demo.project:list
+      - example.admin.demo.project:read

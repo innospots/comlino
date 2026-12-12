@@ -1,32 +1,51 @@
-dsl: '1.0'
+dsl: "1.0"
 page:
   id: overview
   title: 演示首页
 access:
   type: public
-
 body:
   type: Page
   props:
-    title: 演示首页
+    title: ${t('example.admin.demo.overview.title')}
   children:
     - type: PageHeader
       props:
-        title: Admin Demo
-        description: 这个页面由独立 Pactor Module 包提供，通过 Comlino 扩展安装。
+        title: ${t('example.admin.demo.overview.title')}
+        description: ${t('example.admin.demo.overview.description')}
+      children:
+        - type: Button
+          access:
+            requests:
+              - method: GET
+                url: /api/demo/projects
+          props:
+            text: ${t('example.admin.demo.overview.openProjects')}
+            variant: primary
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /demo/projects
     - type: Card
       props:
-        title: 页面包能力
+        title: ${t('example.admin.demo.overview.capabilitiesTitle')}
       children:
         - type: Text
           props:
-            text: packages/demo 只包含服务端 YAML，不携带 React 或 Node 代码。
+            text: 页面 packages/demo/src/pages：overview、projects、project-detail、tenants。
         - type: Text
           props:
-            text: 安装扩展后，菜单和页面由 App 的 sitemap 引用，不需要修改 App 源码。
+            text: 客户端组件 packages/demo/src/client：DemoProjectBoard / DemoProjectDetail，经 Pactor 模块注册为 DSL 组件。
+        - type: Text
+          props:
+            text: 后端接口 packages/demo/src/server：GET /api/demo/projects 与 GET /api/demo/projects/:projectId，返回内存 mock 数据。
+        - type: Text
+          props:
+            text: 没有实体、没有迁移、没有数据库；页面授权与接口授权分别校验。
     - type: Card
       props:
-        title: 去平台管理
+        title: ${t('example.admin.demo.overview.continueTitle')}
       children:
         - type: Flex
           props:
@@ -35,10 +54,23 @@ body:
             - type: Button
               access:
                 requests:
-                  - { method: GET, url: /api/operations/tenants }
+                  - method: GET
+                    url: /api/demo/projects
               props:
-                text: 运营租户
+                text: ${t('example.admin.demo.overview.projects')}
                 variant: primary
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /demo/projects
+            - type: Button
+              access:
+                requests:
+                  - method: GET
+                    url: /api/operations/tenants
+              props:
+                text: ${t('example.admin.demo.overview.tenants')}
               events:
                 onClick:
                   - action: navigate
@@ -47,9 +79,10 @@ body:
             - type: Button
               access:
                 requests:
-                  - { method: GET, url: /api/iam/users }
+                  - method: GET
+                    url: /api/iam/users
               props:
-                text: 用户账号
+                text: ${t('example.admin.demo.overview.users')}
               events:
                 onClick:
                   - action: navigate
@@ -58,9 +91,10 @@ body:
             - type: Button
               access:
                 requests:
-                  - { method: GET, url: /api/audit/operations }
+                  - method: GET
+                    url: /api/audit/operations
               props:
-                text: 操作审计
+                text: ${t('example.admin.demo.overview.audit')}
               events:
                 onClick:
                   - action: navigate

@@ -1,11 +1,13 @@
 import { portalRealmEntities } from '@comlino/portal'
 import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createOrm, isPowerOfTwo, splitSqlStatements, type EntityClassLike, type Orm } from '@comlino/core/database'
 import { consoleEntities } from '@comlino/console'
 
 const schemaRoot = join(process.cwd(), 'schemas', 'database')
+const templateRoot = join(process.cwd(), 'packages', 'cli', 'templates', 'database')
 let orm: Orm
 
 beforeAll(async () => {
@@ -57,6 +59,20 @@ describe('database schema artifacts', () => {
     expect(dictionaries).toHaveLength(2)
     for (const dictionary of dictionaries) expect(JSON.parse(dictionary.items)).toHaveLength(3)
     expect(Number(settings[0]?.count)).toBe(2)
+  })
+
+  it('keeps CLI scaffold database templates in sync', async () => {
+    for (const dialect of ['sqlite', 'mysql', 'postgresql']) {
+      for (const kind of ['ddl', 'dml']) {
+        for (const file of ['001_console_schema.sql', '002_framework_migration.sql', '001_console_seed.sql']) {
+          const source = join(schemaRoot, dialect, kind, file)
+          if (!existsSync(source)) continue
+          expect(await readFile(join(templateRoot, dialect, kind, file), 'utf8')).toBe(
+            await readFile(source, 'utf8')
+          )
+        }
+      }
+    }
   })
 
   it('keeps MySQL/PostgreSQL DDL table and index catalogs in sync', async () => {

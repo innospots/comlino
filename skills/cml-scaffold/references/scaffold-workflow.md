@@ -23,22 +23,34 @@ these examples. Generate in a fresh directory; existing destinations are rejecte
   `src/web/`, `vite.config.ts`, client/server tsconfigs, layouts/login/home YAML and
   SQLite dev config. `dev` prefers `dev.ts` and mounts Vite middleware on the API port;
   `build` runs Vite plus server TypeScript; `release` produces per-realm tgz + SHA-256.
+  Every app gets `config/application.yaml` plus `dev`/`prod` overlays. The project root
+  gets `database/schema/<dialect>/{ddl,dml}` from CLI templates and `database/seed/`.
 - `db migrate` records one framework baseline (create on empty, adopt existing tables)
   and then runs installed extension migrations. `db generate` emits a non-destructive
   schema-diff draft; `db seed` runs app `database/seed/<driver>/*.sql`.
 - Extension generation writes `extension.yaml`, package and TypeScript config. Backend
-  variants add contribution/component stubs, prebuilt placeholder entries, config,
-  migration directories and a placeholder test. UI variants add a basic YAML module.
-  The stub and placeholder test are not a working business feature or evidence of
-  authorization, persistence, production packaging or client build correctness.
+  variants add feature-first server code under `src/server/<feature>/`:
+  `domain/{model,request,vo}`, `mapper/`, `service/`, `endpoint/`, a feature-owned
+  `component.ts`, plus the `src/server/component.ts` composition root and
+  `contributions.ts`, prebuilt placeholder entries, config, migration directories,
+  `resources/i18n/{zh-CN,en-US}.json` and a placeholder test. Frontend variants add `src/client/index.tsx`,
+  `src/client/<feature>/` (components, models, styles, messages), a package-root
+  `pactor.module.json` and YAML pages under `src/pages/`; the manifest references the
+  package itself with the extension id. YAML-only modules do not declare a `./client`
+  export or `clientEntry`. Add the generated package to the host app dependencies and
+  run `pactor module build` before enabling the extension. The four-file contract is
+  [docs/extension-package.md](../../../docs/extension-package.md); inspect an edited
+  package with `comlino extension explain <dir>`. The stub and placeholder test
+  are not a working business feature or evidence of authorization, persistence,
+  production packaging or client build correctness.
 - Domain generation writes an entity, repository, business status codes and re-export
-  index under `src/<feature>/`. It does **not** generate a complete service, realm
-  endpoints, Pactor module, migrations or meaningful tests. Align generated resource
-  codes and ID prefix with the actual contribution and domain before use.
-- The current generator uses `modules/*`, not the recommended separate
-  `packages/<domain>-core`, `<domain>-portal` and `<domain>-admin` packages. Choose the
-  structure appropriate to the requested deployment and complete missing wiring; do not
-  describe these packages as already generated.
+  index under `src/server/<feature>/`. It does **not** generate a complete service,
+  realm endpoints, Pactor module, migrations or meaningful tests. Align generated
+  resource codes and ID prefix with the actual contribution and domain before use.
+- The current generator writes standalone extensions under `modules/*`; when the project
+  uses the split-domain layout, move them under
+  `packages/<domain>-{core,portal,admin}` and keep the same feature-first `src/server`
+  and `src/client` directories.
 
 For installable fullstack work, inspect the real profile example in
 `examples/admin-portal/packages/profile-{core,portal,admin}`. Add realm-specific

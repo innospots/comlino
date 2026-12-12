@@ -10,7 +10,6 @@
     "start": "COMLINO_PROFILE=prod node --env-file-if-exists=../../.env dist/server/main.js",
     "check": "tsx ../../../../packages/cli/src/bin.ts check --root .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
-    "pretest": "pnpm --filter @comlino/example-admin-demo build",
     "test": "vitest run"
   },
   "dependencies": {
@@ -27,6 +26,7 @@
     "@comlino/example-admin-demo": "workspace:*",
     "@pactor-app/app": "^1.74.0",
     "@pactor-app/blocks": "^1.74.0",
+    "@pactor-app/theme": "^1.74.0",
     "@pactor-app/ui": "^1.74.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

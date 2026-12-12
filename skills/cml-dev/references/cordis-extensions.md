@@ -63,6 +63,15 @@ while Cordis service dependencies belong in `inject`/`provide`. Keep their ident
 and built paths consistent. For a working three-package example inspect
 `examples/admin-portal/packages/profile-{core,portal,admin}/extension.yaml`.
 
+The installable package has four configuration files with different owners:
+`extension.yaml` (identity/targets/entries), `package.json` (npm exports and build),
+`pactor.module.json` (module id/basePath/YAML root/client entry) and
+`resource-catalog.yaml` (localized resource metadata). Server-side i18n lives in
+`resources/i18n/<locale>.json` and is registered from `contributions.ts` with
+`registrar.messages('<extension-id>', './resources/i18n')`. Read the canonical contract in
+[docs/extension-package.md](../../../docs/extension-package.md) and run
+`comlino extension explain <dir>` to inspect cross-file checks.
+
 Build before validating and packing. `loadDeployment` loads the resolved artifacts,
 contributions and components; use `verifyLock: true` for deployment startup. Plan is
 read-only; apply updates the approved lock and does not migrate, activate or restart.

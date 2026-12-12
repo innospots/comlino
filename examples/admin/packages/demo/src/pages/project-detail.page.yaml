@@ -1,0 +1,37 @@
+dsl: "1.0"
+page:
+  id: project-detail
+  title: 项目详情
+access:
+  type: resource
+  resource: example.admin.demo.project:read
+dataSources:
+  project:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/demo/projects/${route.params.projectId}
+body:
+  type: Page
+  children:
+    - type: Flex
+      props:
+        gap: small
+      children:
+        - type: Button
+          props:
+            text: ${t('example.admin.demo.detail.back')}
+          events:
+            onClick:
+              - action: navigate
+                params:
+                  to: /demo/projects
+    - type: PageHeader
+      props:
+        title: ${t('example.admin.demo.detail.title')}
+        description: ${t('example.admin.demo.detail.description')}
+    - type: DemoProjectDetail
+      props:
+        project: ${data.project}
+        loading: ${dataStatus.project.loading}
