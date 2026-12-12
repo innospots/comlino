@@ -68,6 +68,6 @@ export async function write(path: string, content: string): Promise<void> {
   await writeFile(path, content, { mode: 0o600 })
 }
 
-export const CLI_VERSION = '0.1.0'
+export const CLI_VERSION = '0.2.0'
 
 export const TEST_DRIVERS = ['sqlite', 'mysql', 'postgresql'] as const

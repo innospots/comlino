@@ -107,7 +107,7 @@ id: example.admin.demo          # 稳定反向域名，公开契约
 version: 0.1.0                  # 必须与 package.json version 一致
 targets: [admin]                # admin / portal / standalone
 compatibility:
-  comlino: ^0.1.0
+  comlino: ^0.2.0
   cordis: '>=4.0.0-rc.0'
   pactor: ^1.74.0
   databases: [sqlite, mysql, postgresql]
@@ -192,8 +192,8 @@ npm 侧的身份和导出表。宿主应用、Vite 插件和 `pactor module buil
     "pack": "pnpm build && comlino extension pack . --format tgz"
   },
   "peerDependencies": {
-    "@comlino/base": "^0.1.0",
-    "@comlino/service": "^0.1.0",
+    "@comlino/base": "^0.2.0",
+    "@comlino/service": "^0.2.0",
     "@pactor-app/ui": "^1.74.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

@@ -27,8 +27,8 @@
     "clean": "rm -rf dist dist-module *.tsbuildinfo"
   },
   "peerDependencies": {
-    "@comlino/base": "^0.1.0",
-    "@comlino/service": "^0.1.0",
+    "@comlino/base": "^0.2.0",
+    "@comlino/service": "^0.2.0",
     "@pactor-app/ui": "^1.74.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

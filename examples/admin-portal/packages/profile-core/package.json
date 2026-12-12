@@ -41,8 +41,8 @@
     "reflect-metadata": "^0.2.2"
   },
   "peerDependencies": {
-    "@comlino/base": "^0.1.0",
-    "@comlino/core": "^0.1.0",
+    "@comlino/base": "^0.2.0",
+    "@comlino/core": "^0.2.0",
     "cordis": "4.0.0-rc.14"
   },
   "devDependencies": {

@@ -72,7 +72,7 @@ export async function createApp(options: AppOptions = {}): Promise<ComlinoApplic
     root: appRoot,
     target: '${target}',
     database: config.database?.driver ?? 'sqlite',
-    frameworkVersion: '0.1.0',
+    frameworkVersion: '${CLI_VERSION}',
     allowUnsigned: config.application.profile !== 'prod',
     ...(config.extensionsRoot !== undefined ? { storeRoot: config.extensionsRoot } : {}),
     ...(config.extensionsFile !== undefined ? { desiredPath: config.extensionsFile } : {}),

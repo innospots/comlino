@@ -106,8 +106,8 @@ export async function generateExtension(context: CommandContext): Promise<void> 
       }
     }),
     dependencies: type === 'ui' ? {} : {
-      '@comlino/base': '^0.1.0',
-      '@comlino/core': '^0.1.0',
+      '@comlino/base': CLI_PACKAGE_VERSION,
+      '@comlino/core': CLI_PACKAGE_VERSION,
       '@mikro-orm/core': '^7.2.13',
       '@mikro-orm/decorators': '^7.2.13',
       cordis: '4.0.0-rc.14'

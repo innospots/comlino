@@ -7,6 +7,7 @@
 import { pathToFileURL } from 'node:url'
 import { Command } from 'commander'
 import { CliError, runCommand, type CommandContext } from './commands.js'
+import { CLI_VERSION } from './shared/command-context.js'
 
 /** Parse argv, dispatch the command and let errors reach the bin wrapper. */
 export async function runCli(argv = process.argv): Promise<void> {
@@ -14,7 +15,7 @@ export async function runCli(argv = process.argv): Promise<void> {
   program
     .name('comlino')
     .description('Comlino framework CLI')
-    .version('0.1.0')
+    .version(CLI_VERSION)
     .option('--root <dir>', 'application root (defaults to workspace marker)')
     .option('--json', 'machine-readable output on stdout')
     .option('--profile <profile>', 'configuration profile', 'dev')

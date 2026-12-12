@@ -1,9 +1,9 @@
 {
   "name": "comlino",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Comlino \u2014 composable full-stack enterprise extension framework",
+  "description": "Comlino — composable full-stack enterprise extension framework",
   "license": "MIT",
   "engines": {
     "node": ">=22.11.0"

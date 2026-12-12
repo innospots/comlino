@@ -1,6 +1,6 @@
 {
   "name": "@comlino/base",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Comlino pure contracts: status codes, exceptions, results, scope, predicates, i18n and events",
   "license": "MIT",
   "type": "module",
@@ -16,5 +16,7 @@
       "import": "./dist/*.js"
     }
   },
-  "files": ["dist"]
+  "files": [
+    "dist"
+  ]
 }

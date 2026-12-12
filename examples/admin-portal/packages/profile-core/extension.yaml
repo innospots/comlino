@@ -10,7 +10,7 @@ targets:
   - portal
   - admin
 compatibility:
-  comlino: ^0.1.0
+  comlino: ^0.2.0
   cordis: '>=4.0.0-rc.0'
   databases:
     - sqlite
