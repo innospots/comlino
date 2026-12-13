@@ -65,7 +65,7 @@ cd examples/project-portal
 
 pnpm build        # demo server + Pactor module + pack tgz + install + app SPA/server
 pnpm setup        # 同 build
-pnpm dev          # http://127.0.0.1:8095
+pnpm dev          # http://127.0.0.1:8105
 ```
 
 `pnpm build` 的执行顺序：
@@ -92,7 +92,7 @@ pnpm install:extensions
 ## 使用
 
 1. 启动 `pnpm dev`。
-2. 打开 `http://127.0.0.1:8095`，首次使用在 `/login` 页注册新账号
+2. 打开 `http://127.0.0.1:8105`，首次使用在 `/login` 页注册新账号
    （例如 `projdemo` / `<strong-password>`）。
 3. 使用 API 创建 workspace 和 project；shell 会依次解析 ACTIVE
    tenant → workspace → project，每一步调用 `POST /api/auth/scope` 让服务端把选择
@@ -102,7 +102,7 @@ pnpm install:extensions
 # 0) 登录，把两个 cookie 存进 curl 的 cookie jar
 curl -s -c cookies.txt -H 'content-type: application/json' \
   -d '{"username":"<user>","password":"<password>"}' \
-  http://127.0.0.1:8095/api/auth/login
+  http://127.0.0.1:8105/api/auth/login
 
 CSRF=$(awk '$6=="comlino_csrf"{print $7}' cookies.txt)
 
@@ -110,32 +110,32 @@ CSRF=$(awk '$6=="comlino_csrf"{print $7}' cookies.txt)
 curl -s -b cookies.txt -c cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"tenantId":"<tenant>"}' \
-  http://127.0.0.1:8095/api/auth/scope
+  http://127.0.0.1:8105/api/auth/scope
 
 # 2) 创建 workspace，再选中它（project 必须挂在已选中的 workspace 下）
 curl -s -b cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"code":"demo","name":"Demo"}' \
-  http://127.0.0.1:8095/api/workspaces
+  http://127.0.0.1:8105/api/workspaces
 
 curl -s -b cookies.txt -c cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"tenantId":"<tenant>","workspaceId":"<workspace>"}' \
-  http://127.0.0.1:8095/api/auth/scope
+  http://127.0.0.1:8105/api/auth/scope
 
 # 3) 创建 project，然后收窄到 project scope
 curl -s -b cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"code":"apollo","name":"Apollo"}' \
-  http://127.0.0.1:8095/api/workspaces/<workspace>/projects
+  http://127.0.0.1:8105/api/workspaces/<workspace>/projects
 
 curl -s -b cookies.txt -c cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"tenantId":"<tenant>","workspaceId":"<workspace>","projectId":"<project>"}' \
-  http://127.0.0.1:8095/api/auth/scope
+  http://127.0.0.1:8105/api/auth/scope
 
 # 4) 模块 API（scope 全部来自 cookie）
-curl -s -b cookies.txt http://127.0.0.1:8095/api/modules/example.project.demo/tasks
+curl -s -b cookies.txt http://127.0.0.1:8105/api/modules/example.project.demo/tasks
 ```
 
 选择放在 cookie 而不是 header 或 URL：刷新与链接都自动沿用同一 scope，链接和 referer
@@ -151,7 +151,7 @@ curl -s -b cookies.txt http://127.0.0.1:8095/api/modules/example.project.demo/ta
 | 配置 | dev | prod |
 |---|---|---|
 | `application.id` | `example-project` | 同 |
-| `server.port` | 8095 | 8095 |
+| `server.port` | 8105 | 8105 |
 | `database.driver` | sqlite | mysql |
 | `security.authKeyRef` | `PORTAL_AUTH_KEY` | 同 |
 | `web.clientRoot` | `./dist/web` | 同 |

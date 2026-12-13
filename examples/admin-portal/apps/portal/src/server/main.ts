@@ -12,7 +12,7 @@ async function main(): Promise<void> {
   await bootstrapPortalRealm(app)
 
   const config = (app.ctx.get('config') as { config: { server?: { host: string; port: number } } }).config
-  console.log(`Portal: http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8092}`)
+  console.log(`Portal: http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8102}`)
 
   const shutdown = async (): Promise<void> => {
     await app.stop()

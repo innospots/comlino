@@ -3,6 +3,7 @@ import { SitemapApp } from '@pactor-app/app'
 import { Login } from '@pactor-app/blocks'
 import { moduleExtensions } from 'virtual:comlino-modules'
 import { mergeModuleExtensions } from '@comlino/ui-modules'
+import { WorkspaceNavigation } from './app-navigation.js'
 import { createComlinoHttpAdapter } from './http-adapter.js'
 import { resolveActiveScope } from './context.js'
 
@@ -29,7 +30,10 @@ export function App() {
     }
   }, [])
 
-  const components = useMemo(() => ({ ...merged.components, Login }), [merged.components])
+  const components = useMemo(
+    () => ({ ...merged.components, Login, WorkspaceNavigation }),
+    [merged.components]
+  )
   if (!ready) return <div className="comlino-loading">加载中…</div>
 
   return (

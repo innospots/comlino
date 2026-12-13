@@ -26,7 +26,7 @@ examples/multi-tenant-portal/
 | 配置 | dev | prod |
 |---|---|---|
 | `application.id` | `example-multi-tenant` | 同 |
-| `server.port` | 8093 | 8093 |
+| `server.port` | 8103 | 8103 |
 | `database.driver` | sqlite | mysql |
 | `security.authKeyRef` | `PORTAL_AUTH_KEY` | 同 |
 
@@ -40,7 +40,7 @@ PORTAL_AUTH_KEY=...
 ```bash
 cd examples/multi-tenant-portal
 pnpm setup
-pnpm dev            # http://127.0.0.1:8093/docs
+pnpm dev            # http://127.0.0.1:8103/docs
 pnpm test
 pnpm typecheck
 ```

@@ -5,6 +5,7 @@ body:
     className: comlino-shell-root
     brandTitle: Comlino Admin
     items: ${data.session.menus}
+    user: ${data.session.user}
   events:
     onNavigate:
       - action: navigate

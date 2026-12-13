@@ -109,7 +109,7 @@ targets: [admin]                # admin / portal / standalone
 compatibility:
   comlino: ^0.2.0
   cordis: '>=4.0.0-rc.0'
-  pactor: ^1.74.0
+  pactor: ^1.76.0
   databases: [sqlite, mysql, postgresql]
 dependencies:
   extensions: {}                # 必装依赖，精确范围
@@ -194,7 +194,7 @@ npm 侧的身份和导出表。宿主应用、Vite 插件和 `pactor module buil
   "peerDependencies": {
     "@comlino/base": "^0.2.0",
     "@comlino/service": "^0.2.0",
-    "@pactor-app/ui": "^1.74.0",
+    "@pactor-app/ui": "^1.76.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   }

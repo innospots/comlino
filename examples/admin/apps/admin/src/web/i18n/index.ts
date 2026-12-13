@@ -7,13 +7,16 @@ export {
   type ColorMode
 } from './theme.js'
 export {
+  applyDefaultSkin,
   applySkin,
   applyStoredSkin,
-  DEFAULT_THEME,
+  DEFAULT_SKIN,
+  isSkinSelection,
   readStoredSkin,
   subscribeSkin,
   THEMES,
   themeText,
+  type SkinSelection,
   type ThemeDefinition,
   type ThemeName
 } from './skin.js'

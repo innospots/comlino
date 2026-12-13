@@ -1,0 +1,53 @@
+dsl: '1.0'
+page:
+  id: workspace-users
+  title: 空间用户
+access:
+  type: resource
+  resource: workspace.member:list
+
+dataSources:
+  members:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/workspaces/${route.params.workspaceId}/members
+  users:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/iam/users
+
+body:
+  type: Page
+  children:
+    - type: Flex
+      props:
+        direction: vertical
+        gap: middle
+      children:
+        - type: Flex
+          props:
+            gap: small
+          children:
+            - type: Button
+              props:
+                text: 返回空间详情
+                variant: ghost
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /demo/workspaces/${route.params.workspaceId}
+        - type: PageHeader
+          props:
+            title: 空间用户
+            description: 管理当前工作空间的成员；只有租户成员可以被加入。
+        - type: WorkspaceUsers
+          props:
+            workspaceId: ${route.params.workspaceId}
+            members: ${data.members}
+            users: ${data.users}
+            loading: ${dataStatus.members.loading || dataStatus.users.loading}

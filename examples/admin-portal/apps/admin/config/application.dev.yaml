@@ -8,7 +8,7 @@ application:
   timezone: UTC
 server:
   host: 127.0.0.1
-  port: 8091
+  port: 8101
   cors:
     enabled: false
     origins: []

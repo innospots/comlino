@@ -59,14 +59,14 @@ apps/admin/
 1. 读取 `application.<profile>.yaml`。
 2. `loadDeployment` 只加载 Admin target 的扩展（core + profile-admin）。
 3. `createAdminPreset()` 装配 Admin 身份域、Console 领域、operations、Web/HTTP。
-4. 启动 Admin HTTP listener（8091）。
+4. 启动 Admin HTTP listener（8101）。
 5. `bootstrap.ts` 在首次启动时按环境变量创建 super-admin，并授予所有 Admin target
    资源（包括 `example.profile.admin.*`）。
 
 开发：
 
 - `pnpm dev` 使用同端口 Vite middleware。
-- Admin 前端和 API 共用一个 8091 listener。
+- Admin 前端和 API 共用一个 8101 listener。
 
 生产：
 
@@ -81,7 +81,7 @@ apps/admin/
 |---|---|---|
 | `application.id` | `example.admin-portal` | 同 |
 | `application.realm` | `admin` | 同 |
-| `server.port` | 8091 | 8091 |
+| `server.port` | 8101 | 8101 |
 | `database.driver` | sqlite | mysql |
 | `database.connection.filename` | `../../data/application.db` | 环境变量 |
 | `web.resourceRoot` | `./src/server/yaml` | 同 |
@@ -266,6 +266,6 @@ pnpm start
 - Portal 和 Admin 共享 `data/application.db`；不要在两个 app 同时执行 `createSchema`
   以外的 schema 破坏性操作。
 - 两个 app 都在同一 host 时使用同名 `comlino_session` Cookie；本地同时登录建议
-  Admin 用 `localhost:8091`，Portal 用 `127.0.0.1:8092`。
+  Admin 用 `localhost:8101`，Portal 用 `127.0.0.1:8102`。
 - SQLite 并发写入有限；同时登录/写入可能遇到 `database is locked`。
 - `/tenants`、`/admin/users` 等 console/admin 页面需要在 `sitemap.yaml` 有菜单项才能路由。

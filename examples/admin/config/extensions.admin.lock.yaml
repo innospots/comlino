@@ -1,9 +1,9 @@
 schemaVersion: "1.0"
-revision: rev-2c69abdc
+revision: rev-286facc3
 extensions:
   - id: example.admin.demo
     version: 0.1.0
-    digest: sha256:2ff0a26c41d6c29eab817e8378361696359d8761c55cee9f1d44b472082dae7f
+    digest: sha256:63d47a49f85984841fe1265d7f87946cb3270d0324bd0eae5333964d3d1cf720
     source:
       type: tgz
       uri: packages/demo/dist/example.admin.demo-0.1.0.tgz

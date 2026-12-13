@@ -22,11 +22,11 @@ pnpm install
 cp .env.example .env   # 生成 COMLINO_MASTER_KEY / PORTAL_AUTH_KEY / ADMIN_AUTH_KEY
 
 pnpm build             # 打包 4 个包 -> 安装扩展 -> 构建两个 app
-pnpm dev               # 8091 admin / 8092 portal
+pnpm dev               # 8101 admin / 8102 portal
 ```
 
-- Portal: http://127.0.0.1:8092
-- Admin: http://127.0.0.1:8091 ，Swagger: http://127.0.0.1:8091/docs
+- Portal: http://127.0.0.1:8102
+- Admin: http://127.0.0.1:8101 ，Swagger: http://127.0.0.1:8101/docs
 
 Admin 首次启动时，`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` 会创建一次
 super-admin。没有内置弱密码账号。

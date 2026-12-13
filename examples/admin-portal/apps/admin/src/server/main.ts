@@ -8,7 +8,7 @@ async function main(): Promise<void> {
   await bootstrapAdmin(app)
 
   const config = (app.ctx.get('config') as { config: { server?: { host: string; port: number } } }).config
-  console.log(`Admin: http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8091}`)
+  console.log(`Admin: http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8101}`)
 
   const shutdown = async (): Promise<void> => {
     await app.stop()

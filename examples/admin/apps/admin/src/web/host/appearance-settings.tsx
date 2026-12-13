@@ -2,9 +2,12 @@ import React, { useEffect, useState } from 'react'
 import { Card, Segmented, useOptionalRenderer } from '@pactor-app/ui'
 import {
   applyColorMode,
+  applyDefaultSkin,
   applyLocale,
   applySkin,
+  DEFAULT_SKIN,
   isHostLocale,
+  isSkinSelection,
   readStoredColorMode,
   readStoredLocale,
   readStoredSkin,
@@ -14,7 +17,7 @@ import {
   themeText,
   type ColorMode,
   type HostLocale,
-  type ThemeName
+  type SkinSelection
 } from '../i18n/index.js'
 
 const COLOR_MODES: ReadonlyArray<{ value: ColorMode; labelKey: string; fallback: string }> = [
@@ -25,10 +28,6 @@ const COLOR_MODES: ReadonlyArray<{ value: ColorMode; labelKey: string; fallback:
 
 function isColorMode(value: unknown): value is ColorMode {
   return value === 'light' || value === 'dark' || value === 'system'
-}
-
-function isThemeName(value: unknown): value is ThemeName {
-  return typeof value === 'string' && THEMES.some((theme) => theme.name === value)
 }
 
 /**
@@ -48,7 +47,7 @@ export function AppearanceSettings() {
     isHostLocale(contextLocale) ? contextLocale : readStoredLocale()
   )
   const [colorMode, setColorMode] = useState<ColorMode>(() => readStoredColorMode())
-  const [skin, setSkin] = useState<ThemeName>(() => readStoredSkin())
+  const [skin, setSkin] = useState<SkinSelection>(() => readStoredSkin())
 
   useEffect(() => {
     const onColorMode = (event: Event) => {
@@ -57,7 +56,7 @@ export function AppearanceSettings() {
     }
     window.addEventListener('comlino:color-mode-change', onColorMode)
     const unsubscribe = subscribeSkin((theme) => {
-      if (isThemeName(theme)) setSkin(theme)
+      if (isSkinSelection(theme)) setSkin(theme)
     })
     return () => {
       window.removeEventListener('comlino:color-mode-change', onColorMode)
@@ -74,8 +73,13 @@ export function AppearanceSettings() {
   const colorModeLabel = colorModeEntry
     ? translate(colorModeEntry.labelKey, colorModeEntry.fallback)
     : colorMode
-  const skinEntry = THEMES.find((theme) => theme.name === skin)
-  const skinLabel = skinEntry ? themeText(skinEntry, locale).label : skin
+  const skinEntry = skin === DEFAULT_SKIN ? undefined : THEMES.find((theme) => theme.name === skin)
+  const skinLabel =
+    skin === DEFAULT_SKIN
+      ? translate('example.admin.appearance.skin.default', '默认主题')
+      : skinEntry
+        ? themeText(skinEntry, locale).label
+        : skin
   const languageLabel =
     locale === 'zh-CN'
       ? translate('example.admin.appearance.language.zh', '简体中文')
@@ -123,6 +127,26 @@ export function AppearanceSettings() {
           role="radiogroup"
           aria-label={translate('example.admin.appearance.skin.title', '主题皮肤')}
         >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={skin === DEFAULT_SKIN}
+            className={`theme-skin${skin === DEFAULT_SKIN ? ' theme-skin--selected' : ''}`}
+            onClick={() => {
+              setSkin(DEFAULT_SKIN)
+              applyDefaultSkin()
+            }}
+          >
+            <span className="theme-skin__swatch theme-skin__swatch--default" />
+            <span className="theme-skin__text">
+              <span className="theme-skin__label">
+                {translate('example.admin.appearance.skin.default', '默认主题')}
+              </span>
+              <span className="theme-skin__family">
+                {translate('example.admin.appearance.skin.defaultFamily', 'Pactor 基础主题')}
+              </span>
+            </span>
+          </button>
           {THEMES.map((theme) => {
             const text = themeText(theme, locale)
             const selected = theme.name === skin

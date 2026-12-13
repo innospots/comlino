@@ -1,0 +1,54 @@
+dsl: '1.0'
+page:
+  id: workspace-detail
+  title: 空间详情
+access:
+  type: resource
+  resource: workspace.workspace:list
+
+dataSources:
+  workspaces:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/workspaces
+  members:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/workspaces/${route.params.workspaceId}/members
+
+body:
+  type: Page
+  children:
+    - type: Flex
+      props:
+        direction: vertical
+        gap: middle
+      children:
+        - type: Flex
+          props:
+            gap: small
+          children:
+            - type: Button
+              props:
+                text: 返回空间列表
+                variant: ghost
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /demo/workspaces
+        - type: PageHeader
+          props:
+            title: 空间详情
+            description: 查看空间基础信息与成员规模。
+        - type: WorkspaceDetail
+          props:
+            workspaceId: ${route.params.workspaceId}
+            workspaces: ${data.workspaces}
+            members: ${data.members}
+            loading: ${dataStatus.workspaces.loading}
+            membersLoading: ${dataStatus.members.loading}

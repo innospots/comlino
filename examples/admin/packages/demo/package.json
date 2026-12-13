@@ -29,7 +29,7 @@
   "peerDependencies": {
     "@comlino/base": "^0.2.0",
     "@comlino/service": "^0.2.0",
-    "@pactor-app/ui": "^1.74.0",
+    "@pactor-app/ui": "^1.76.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
@@ -38,8 +38,8 @@
     "@comlino/cli": "workspace:*",
     "@comlino/core": "workspace:*",
     "@comlino/service": "workspace:*",
-    "@pactor-app/cli": "^1.74.0",
-    "@pactor-app/ui": "^1.74.0",
+    "@pactor-app/cli": "^1.76.0",
+    "@pactor-app/ui": "^1.76.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

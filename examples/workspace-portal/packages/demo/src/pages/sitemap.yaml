@@ -10,3 +10,18 @@ pages:
     title: 演示页面
     version: 1
     lazy: true
+  - id: workspaces
+    path: /workspaces
+    title: 工作空间
+    version: 1
+    lazy: true
+  - id: workspace-detail
+    path: /workspaces/:workspaceId
+    title: 空间详情
+    version: 1
+    lazy: true
+  - id: workspace-users
+    path: /workspaces/:workspaceId/users
+    title: 空间用户
+    version: 1
+    lazy: true

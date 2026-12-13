@@ -7,11 +7,11 @@ repository workspace but keep the same `apps/<realm>` + `packages/` shape.
 | Example | Scenario | Entry port |
 |---|---|---|
 | `minimal` | Cordis-only minimal application | none |
-| `admin` | Admin-only operations realm | 8091 |
-| `admin-portal` | Admin + Portal shells sharing a database; business packages (core/portal/admin) and optional bootstrap/release | 8091 / 8092 |
-| `multi-tenant-portal` | API-focused multi-tenant portal (no Vite client): create/join tenants, workspace + project | 8093 |
-| `workspace-portal` | Single fixed tenant with workspace, project disabled | 8094 |
-| `project-portal` | Single fixed tenant with workspace + project | 8095 |
+| `admin` | Admin-only operations realm | 8100 |
+| `admin-portal` | Admin + Portal shells sharing a database; business packages (core/portal/admin) and optional bootstrap/release | 8101 / 8102 |
+| `multi-tenant-portal` | API-focused multi-tenant portal (no Vite client): create/join tenants, workspace + project | 8103 |
+| `workspace-portal` | Single fixed tenant with workspace, project disabled | 8104 |
+| `project-portal` | Single fixed tenant with workspace + project | 8105 |
 
 ## Quick start
 
@@ -61,8 +61,8 @@ packaged image. The remaining scenarios use one realm plus a smaller demo packag
 ```bash
 cd examples/admin
 pnpm setup            # build demo package + install extension
-pnpm dev              # 8091
-# same for multi-tenant-portal (8093), workspace-portal (8094), project-portal (8095)
+pnpm dev              # 8100
+# same for multi-tenant-portal (8103), workspace-portal (8104), project-portal (8105)
 cd examples/minimal
 pnpm dev
 ```

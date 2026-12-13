@@ -72,6 +72,14 @@ body {
   color: var(--sidebar-accent-foreground, #0369a1);
 }
 
+.comlino-shell-rail-footer {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
 .comlino-shell-body {
   display: flex;
   flex: 1;
@@ -164,6 +172,10 @@ body {
   height: 20px;
   border: 1px solid var(--border, #cbd5e1);
   border-radius: 999px;
+}
+
+.theme-skin__swatch--default {
+  background: var(--primary, #2563eb);
 }
 
 .theme-skin__text {

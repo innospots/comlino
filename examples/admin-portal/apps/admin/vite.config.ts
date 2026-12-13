@@ -31,7 +31,7 @@ export default defineConfig({
     dedupe: ['react', 'react-dom', 'pactor-app', '@pactor-app/app', '@pactor-app/core', '@pactor-app/ui']
   },
   server: {
-    port: 8091,
+    port: 8101,
     strictPort: true
   }
 })

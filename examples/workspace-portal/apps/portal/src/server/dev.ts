@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   })
   viteMiddleware = vite.middlewares as unknown as Middleware
 
-  console.log('Workspace Portal dev: http://127.0.0.1:8094')
+  console.log('Workspace Portal dev: http://127.0.0.1:8104')
   const shutdown = async (): Promise<void> => {
     await vite.close().catch(() => undefined)
     await app.stop()

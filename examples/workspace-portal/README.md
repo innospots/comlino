@@ -32,7 +32,9 @@ examples/workspace-portal/
 │   │   ├── service/
 │   │   └── endpoint/                     # 一个 endpoint 一个文件
 │   ├── src/client/note/                  # 组件 / props / CSS / messages
+│   ├── src/client/workspace/             # 工作空间卡片、详情、成员组件
 │   ├── src/pages/note/overview.page.yaml # 使用自定义组件和图片
+│   ├── src/pages/workspace/              # 空间列表 / 详情 / 用户页面
 │   └── test/service.test.ts
 ├── config/extensions.portal.yaml + lock
 ├── data/ extensions/
@@ -40,6 +42,28 @@ examples/workspace-portal/
 ```
 
 固定 Tenant：`demo-team`（TEAM）。
+
+## 导航与工作空间页面
+
+应用壳使用 Pactor `Navigation` 的 Rail 布局：左侧是图标导轨，悬停时展开全高
+一级菜单（图标 + 文案），账户入口固定在底部 `UserMenu`（个人资料 / 登录会话 /
+个人偏好 / 主题 / 退出登录）。菜单仍由 app 的 `sitemap.yaml` 拥有，模块只提供
+页面与路由。
+
+`packages/demo` 提供三个工作空间页面，全部直接调用 Portal 的 workspace API：
+
+| 页面 | 路由 | 接口 |
+|---|---|---|
+| 空间列表 | `/demo/workspaces` | `GET/POST /api/workspaces` |
+| 空间详情 | `/demo/workspaces/:workspaceId` | `GET /api/workspaces`、`GET /api/workspaces/:id/members` |
+| 空间用户 | `/demo/workspaces/:workspaceId/users` | `GET /api/iam/users`、`GET/PUT/DELETE /api/workspaces/:id/members` |
+
+列表页包含创建空间表单；卡片可进入详情或成员页。详情页显示空间信息和成员数量，
+成员页支持添加租户成员、移除成员。
+
+Workspace 管理接口是 tenant scope，而模块笔记是 workspace scope。示例保留
+`comlino_workspace` cookie 供模块数据使用，并在 workspace 管理请求上通过
+`x-comlino-tenant` / `x-comlino-workspace` selector 显式覆盖，不来回改 cookie。
 
 ## 全栈模块
 
@@ -64,7 +88,7 @@ cd examples/workspace-portal
 
 pnpm build        # demo server + Pactor module + pack tgz + install + app SPA/server
 pnpm setup        # 同 build
-pnpm dev          # http://127.0.0.1:8094
+pnpm dev          # http://127.0.0.1:8104
 ```
 
 `pnpm build` 的执行顺序：
@@ -91,7 +115,7 @@ pnpm install:extensions
 ## 使用
 
 1. 启动 `pnpm dev`。
-2. 打开 `http://127.0.0.1:8094`，首次使用在 `/login` 页注册新账号
+2. 打开 `http://127.0.0.1:8104`，首次使用在 `/login` 页注册新账号
    （例如 `wsdemo` / `<strong-password>`）。
 3. 使用 API 创建一个 workspace；shell 会在启动时选出第一个 ACTIVE
    tenant/workspace，调用 `POST /api/auth/scope` 让服务端写进 cookie。之后
@@ -101,7 +125,7 @@ pnpm install:extensions
 # 0) 登录，把两个 cookie 存进 curl 的 cookie jar
 curl -s -c cookies.txt -H 'content-type: application/json' \
   -d '{"username":"<user>","password":"<password>"}' \
-  http://127.0.0.1:8094/api/auth/login
+  http://127.0.0.1:8104/api/auth/login
 
 # 每个写请求都要回显 CSRF token（cookie 认证的双提交）
 CSRF=$(awk '$6=="comlino_csrf"{print $7}' cookies.txt)
@@ -110,28 +134,29 @@ CSRF=$(awk '$6=="comlino_csrf"{print $7}' cookies.txt)
 curl -s -b cookies.txt -c cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"tenantId":"<tenant>"}' \
-  http://127.0.0.1:8094/api/auth/scope
+  http://127.0.0.1:8104/api/auth/scope
 
 # 2) 创建 workspace（tenant 来自 cookie，无需再传 header）
 curl -s -b cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"code":"demo","name":"Demo"}' \
-  http://127.0.0.1:8094/api/workspaces
+  http://127.0.0.1:8104/api/workspaces
 
 # 3) 收窄到 workspace，然后读模块 API
 curl -s -b cookies.txt -c cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"tenantId":"<tenant>","workspaceId":"<workspace>"}' \
-  http://127.0.0.1:8094/api/auth/scope
+  http://127.0.0.1:8104/api/auth/scope
 
-curl -s -b cookies.txt http://127.0.0.1:8094/api/modules/example.workspace.demo/notes
+curl -s -b cookies.txt http://127.0.0.1:8104/api/modules/example.workspace.demo/notes
 ```
 
 选择放在 cookie 而不是 header 或 URL：刷新、前进后退和链接都自动沿用同一 scope，
 而链接与 referer 不会带上别人的选择。脚本化调用仍可用
 `x-comlino-tenant` / `x-comlino-workspace` 覆盖（优先级高于 cookie）。
 
-左侧菜单「工作空间笔记」打开模块页面。页面中的图片地址形如
+Rail 导轨中的「工作空间」悬停展开后点击进入空间列表，即可创建空间并进入详情/
+成员页；「工作空间笔记」打开模块笔记页面。页面中的图片地址形如
 `/modules/example.workspace.demo/0.1.0/logo.svg`，由模块资源 mount 提供。
 开发模式下 `/modules` 已列为框架保留前缀，不会被 Vite middleware 的 SPA
 fallback 抢走。
@@ -141,7 +166,7 @@ fallback 抢走。
 | 配置 | dev | prod |
 |---|---|---|
 | `application.id` | `example-workspace` | 同 |
-| `server.port` | 8094 | 8094 |
+| `server.port` | 8104 | 8104 |
 | `database.driver` | sqlite | mysql |
 | `security.authKeyRef` | `PORTAL_AUTH_KEY` | 同 |
 | `web.clientRoot` | `./dist/web` | 同 |

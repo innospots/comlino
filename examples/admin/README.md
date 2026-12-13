@@ -46,7 +46,7 @@ app 只负责 Admin preset、配置、Pactor host 和扩展装配；业务页面
 | 配置 | dev | prod |
 |---|---|---|
 | `application.id` | `example-admin` | 同 |
-| `server.port` | 8091 | 8091 |
+| `server.port` | 8100 | 8100 |
 | `database.driver` | sqlite | mysql |
 | `web.modules` | `@comlino/ui-admin`、`@comlino/ui-shared` | 同 |
 | `web.clientRoot` | `./dist/web` | 同 |
@@ -66,7 +66,7 @@ BOOTSTRAP_ADMIN_PASSWORD=...
 ```bash
 cd examples/admin
 pnpm setup          # 构建并安装 packages/demo 扩展
-pnpm dev            # Vite middleware + Admin API：http://127.0.0.1:8091
+pnpm dev            # Vite middleware + Admin API：http://127.0.0.1:8100
 pnpm build          # 安装扩展 + 构建 SPA/服务端到 apps/admin/dist
 pnpm start          # 生产模式运行 dist
 pnpm test
@@ -131,9 +131,21 @@ pnpm typecheck
   归一化为路由节点：叶子项使用页面路径作为 key，模块项保留子级菜单。
 - 当前路径由 `AppNavigation` 维护：监听 `popstate` 与 `pactor:sitemap-navigate`，
   路径变化时自动高亮所属模块与二级项。
-- 该导航依赖 `@pactor-app/*` 1.74.0；主题皮肤使用 `@pactor-app/theme` 1.75.x；
+- 该导航依赖 `@pactor-app/*` 1.76.0；主题皮肤使用 `@pactor-app/theme` 1.76.x；
   Vite 需要把 `@pactor-app/runtime` 等包加入 `resolve.dedupe`，避免 UI 包与 App 包各自
   打包一份 runtime。
+
+## 账户菜单
+
+Rail 底部使用 Pactor `UserMenu`，数据来自 `session.user`：
+
+- 头像 / 姓名 / 第二行身份信息；
+- 账户入口：外观与主题、用户账号、登录审计；
+- 在线状态：在线 / 忙碌 / 离开，写入 `localStorage['comlino.user-status']`；
+- 退出登录：带 CSRF 头调用 `POST /api/auth/logout`，清理 session 后回到 `/login`。
+
+布局通过 `${data.session.user}` 传入用户，组件在
+`apps/admin/src/web/host/app-navigation.tsx` 的 rail footer 渲染。
 
 ## 公共首页与登录拦截
 
@@ -189,9 +201,10 @@ pnpm typecheck
    契约；`system` 移除属性，由 `prefers-color-scheme` 接管。偏好存
    `localStorage['pactor.color-mode']`。
 2. **主题皮肤**：使用 `@pactor-app/theme` 的 14 套预置皮肤（参考 Pactor `packages/theme`
-   的 `THEMES`、`applyTheme`、`readStoredTheme`、`subscribeTheme`）。切换后写入
-   `data-pactor-skin`，并持久化到 Pactor 默认键 `localStorage['pactor.theme']`。首屏
-   静态引入默认皮肤 `@pactor-app/theme/skins/qing-hui.css`，运行时再恢复用户选择。
+   的 `THEMES`、`applyTheme`、`readStoredTheme`、`subscribeTheme`）。列表第一项是
+   **默认主题**：不加载任何皮肤，使用 Pactor UI 基础令牌，并移除
+   `data-pactor-skin` / `pactor.theme`。选择预置皮肤后写入 `data-pactor-skin` 并持久化到
+   `localStorage['pactor.theme']`；刷新时仅恢复已选择的皮肤。
 3. **语言**：见上一节。
 
 实现文件：
@@ -218,4 +231,4 @@ GET  /api/operations/users
 GET  /api/operations/audit
 ```
 
-Swagger：`http://127.0.0.1:8091/docs`。
+Swagger：`http://127.0.0.1:8100/docs`。

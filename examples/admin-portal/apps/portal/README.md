@@ -79,7 +79,7 @@ apps/portal/
 |---|---|---|
 | `application.id` | `example.admin-portal` | 同 |
 | `application.realm` | `portal` | 同 |
-| `server.port` | 8092 | 8092 |
+| `server.port` | 8102 | 8102 |
 | `database.driver` | sqlite | mysql |
 | `database.connection.filename` | `../../data/application.db` | 环境变量 |
 | `web.resourceRoot` | `./src/server/yaml` | 同 |
@@ -260,6 +260,6 @@ pnpm start
 
 - Portal 和 Admin 共享 `data/application.db`；Identity 表分离（`ptl_*` / `adm_*`）。
 - 两个 app 都在同一 host 时使用同名 `comlino_session` Cookie；本地切换登录建议
-  Portal 用 `127.0.0.1:8092`，Admin 用 `localhost:8091`。
+  Portal 用 `127.0.0.1:8102`，Admin 用 `localhost:8101`。
 - SQLite 写入并发有限；同时登录/写入可能遇到 `database is locked`，重试或使用 MySQL。
 - `scripts/dev.mjs` 先启动 Portal、ready 后再启动 Admin，避免共享库建表竞争。

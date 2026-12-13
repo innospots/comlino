@@ -6,7 +6,7 @@ import { CliError, type CommandContext, emit, write, CLI_VERSION } from '../shar
 import { requireSlug } from './name.js'
 
 export const CLI_PACKAGE_VERSION = `^${CLI_VERSION}`
-export const PACTOR_VERSION = '^1.74.0'
+export const PACTOR_VERSION = '^1.76.0'
 
 const SIMPLE_APP_TEMPLATE = (realm: 'admin' | 'portal', name: string) => `import { fileURLToPath } from 'node:url'
 import { bootstrapApplication } from '@comlino/core'

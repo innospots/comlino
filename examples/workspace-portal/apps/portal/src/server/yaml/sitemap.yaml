@@ -11,7 +11,7 @@ menus:
     type: page
     pageId: example-workspace-home
     title: 首页
-    icon: workspace
+    icon: house
     order: 1
 
   - id: login
@@ -22,23 +22,53 @@ menus:
     layout: login
     hidden: true
 
-  # Module page supplied by example.workspace.demo (packages/demo).
+  # Workspace administration pages supplied by example.workspace.demo.
+  # The list is tenant-scoped; detail/users routes stay hidden but participate in
+  # path matching and are linked from the cards.
+  - id: workspaces
+    type: group
+    title: 工作空间
+    icon: briefcase
+    order: 2
+    children:
+      - id: workspace-list
+        type: page
+        pageId: 'example.workspace.demo:workspaces'
+        title: 空间列表
+        icon: layout-grid
+        resource: workspace.workspace:list
+
+  - id: workspace-detail
+    type: page
+    pageId: 'example.workspace.demo:workspace-detail'
+    path: /demo/workspaces/:workspaceId
+    title: 空间详情
+    hidden: true
+    activeMenu: workspace-list
+    resource: workspace.workspace:list
+
+  - id: workspace-users
+    type: page
+    pageId: 'example.workspace.demo:workspace-users'
+    path: /demo/workspaces/:workspaceId/users
+    title: 空间用户
+    hidden: true
+    activeMenu: workspace-list
+    resource: workspace.member:list
+
+  # Demo page supplied by example.workspace.demo (packages/demo).
   - id: demo
     type: page
     pageId: 'example.workspace.demo:overview'
     title: 工作空间笔记
     icon: sparkles
-    order: 2
+    order: 3
 
-  - id: account
-    type: group
-    title: 账号
-    icon: user-round
-    order: 99
-    children:
-      - { id: account-profile, type: page, pageId: comlino.identity.account, title: 个人资料, icon: user-round }
-      - { id: account-sessions, type: page, pageId: comlino.identity.sessions, title: 登录会话, icon: history }
-      - { id: account-preferences, type: page, pageId: comlino.identity.preferences, title: 个人偏好, icon: settings }
+  # Account pages are reached from the Pactor UserMenu, not the rail. They stay
+  # as hidden routes so the user menu can navigate to them.
+  - { id: account-profile, type: page, pageId: comlino.identity.account, path: /account, title: 个人资料, hidden: true }
+  - { id: account-sessions, type: page, pageId: comlino.identity.sessions, path: /account/sessions, title: 登录会话, hidden: true }
+  - { id: account-preferences, type: page, pageId: comlino.identity.preferences, path: /account/preferences, title: 个人偏好, hidden: true }
 
   - { id: error-404, type: page, pageId: comlino.error.404, title: 页面不存在, hidden: true }
   - { id: error-forbidden, type: page, pageId: comlino.error.forbidden, title: 无权访问, hidden: true }

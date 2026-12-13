@@ -5,19 +5,20 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@pactor-app/app': ^1.74.0
-  '@pactor-app/blocks': ^1.74.0
-  '@pactor-app/cli': ^1.74.0
-  '@pactor-app/core': ^1.74.0
-  '@pactor-app/expression': ^1.74.0
-  '@pactor-app/markdown': ^1.74.0
-  '@pactor-app/module-pack': ^1.74.0
-  '@pactor-app/permission': ^1.74.0
-  '@pactor-app/resource': ^1.74.0
-  '@pactor-app/router': ^1.74.0
-  '@pactor-app/runtime': ^1.74.0
-  '@pactor-app/schema': ^1.74.0
-  '@pactor-app/ui': ^1.74.0
+  '@pactor-app/app': ^1.76.0
+  '@pactor-app/blocks': ^1.76.0
+  '@pactor-app/cli': ^1.76.0
+  '@pactor-app/core': ^1.76.0
+  '@pactor-app/expression': ^1.76.0
+  '@pactor-app/markdown': ^1.76.0
+  '@pactor-app/module-pack': ^1.76.0
+  '@pactor-app/permission': ^1.76.0
+  '@pactor-app/resource': ^1.76.0
+  '@pactor-app/router': ^1.76.0
+  '@pactor-app/runtime': ^1.76.0
+  '@pactor-app/schema': ^1.76.0
+  '@pactor-app/theme': ^1.76.0
+  '@pactor-app/ui': ^1.76.0
 
 importers:
 
@@ -94,17 +95,17 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/web
       '@pactor-app/app':
-        specifier: ^1.74.0
-        version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@pactor-app/blocks':
-        specifier: ^1.74.0
-        version: 1.74.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@pactor-app/theme':
-        specifier: ^1.74.0
-        version: 1.75.0
+        specifier: ^1.76.0
+        version: 1.76.0
       '@pactor-app/ui':
-        specifier: ^1.74.0
-        version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -158,11 +159,11 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/service
       '@pactor-app/cli':
-        specifier: ^1.74.0
-        version: 1.74.0
+        specifier: ^1.76.0
+        version: 1.76.0
       '@pactor-app/ui':
-        specifier: ^1.74.0
-        version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -260,8 +261,8 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/cli
       '@pactor-app/cli':
-        specifier: ^1.74.0
-        version: 1.74.0
+        specifier: ^1.76.0
+        version: 1.76.0
 
   examples/project-portal:
     dependencies:
@@ -315,14 +316,14 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/ui-shared
       '@pactor-app/app':
-        specifier: ^1.74.0
-        version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@pactor-app/blocks':
-        specifier: ^1.74.0
-        version: 1.74.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@pactor-app/ui':
-        specifier: ^1.74.0
-        version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -377,8 +378,8 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/cli
       '@pactor-app/cli':
-        specifier: ^1.74.0
-        version: 1.74.0
+        specifier: ^1.76.0
+        version: 1.76.0
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -453,14 +454,14 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/ui-shared
       '@pactor-app/app':
-        specifier: ^1.74.0
-        version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@pactor-app/blocks':
-        specifier: ^1.74.0
-        version: 1.74.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@pactor-app/ui':
-        specifier: ^1.74.0
-        version: 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: ^1.76.0
+        version: 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -515,8 +516,11 @@ importers:
         specifier: workspace:*
         version: link:../../../../packages/cli
       '@pactor-app/cli':
-        specifier: ^1.74.0
-        version: 1.74.0
+        specifier: ^1.76.0
+        version: 1.76.0
+      '@pactor-app/ui':
+        specifier: ^1.76.0
+        version: 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -1747,75 +1751,75 @@ packages:
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
 
-  '@pactor-app/app@1.74.0':
-    resolution: {integrity: sha512-5Rr9cYMjhU2ch22d+A0grvjEiDOQ2fThtfzIb6b/nWk7G0nmXhVG48Jt5niyjMam5x7FgrTZmljKUEiONce9VA==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/app/-/@pactor-app/app-1.74.0.tgz}
+  '@pactor-app/app@1.76.0':
+    resolution: {integrity: sha512-nM7Q1J7nml1BRGtdgHpWtO31/DaieR6V32dAZJJi+uXs5xwLvYbh80+PIp6pk+kqUf3HoMAVbcko+0RbYSTsvQ==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/app/-/@pactor-app/app-1.76.0.tgz}
     engines: {node: '>=18'}
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
       react-router-dom: '>=6'
 
-  '@pactor-app/blocks@1.74.0':
-    resolution: {integrity: sha512-5E5P7kWoZ7ZkS8dfH8Ox6MZhjgiTI3OZIFBfeodxwOh9iPa0HuI6WDYgS6ZRBdQLJj09hcsE69WpOb1CEAt0Ow==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/blocks/-/@pactor-app/blocks-1.74.0.tgz}
+  '@pactor-app/blocks@1.76.0':
+    resolution: {integrity: sha512-InIDBAEDcjU35fCtGj+cOyzjo3THtYdwJBJs57/y1IO7F5CKC8MTmSYESm9DtUkn964SA5Mbk5ZfPP6v66erog==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/blocks/-/@pactor-app/blocks-1.76.0.tgz}
     engines: {node: '>=18'}
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
 
-  '@pactor-app/cli@1.74.0':
-    resolution: {integrity: sha512-TU6sx+PkXAOMFD0y/xo6Q0ePZhHHfcnZmZH0mLnGAKjauj/n5NHqxTUZLmhV9ACaQC8bjoDii0jgdHzpGqgDuw==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/cli/-/@pactor-app/cli-1.74.0.tgz}
+  '@pactor-app/cli@1.76.0':
+    resolution: {integrity: sha512-RDlGokayv8NBtw1ngIu9EY510MMgtyXyRTQYD7G601nr41ww/3oxg26oo7bD0KgjPjZVEFJZgKkM4ThLH7dJCg==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/cli/-/@pactor-app/cli-1.76.0.tgz}
     engines: {node: '>=18'}
     hasBin: true
 
-  '@pactor-app/core@1.74.0':
-    resolution: {integrity: sha512-qn3LUPI63uV8AmixCWCnOSTQIDlN7pj9m1ZDqcAY4OAfTT1/PHFGoLKtkt4XOzkpvGjIAsGvRmFnvGnd/YPPFA==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/core/-/@pactor-app/core-1.74.0.tgz}
+  '@pactor-app/core@1.76.0':
+    resolution: {integrity: sha512-+FlSGrKenlDxNJScMiMJMWyXfb9qIObnwkplA/JqouR9G3ptfFaCoG5L70jMgpUlRdabAZchSNXMrSX0Eab7pw==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/core/-/@pactor-app/core-1.76.0.tgz}
     engines: {node: '>=18'}
 
-  '@pactor-app/expression@1.74.0':
-    resolution: {integrity: sha512-wt9mI1YlrbGAtOYxug341JhMXtrUI2lv8lcsY4CdiHSW95zmSYWQi+FumdAcjhM2Y1LO7xrJKUkap8GOqX8GaA==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/expression/-/@pactor-app/expression-1.74.0.tgz}
+  '@pactor-app/expression@1.76.0':
+    resolution: {integrity: sha512-tNeemGrqfmnsV8EuZX3YFfjnaHc+YYTjmOcCUb06gBKCWNsr22N2ur9YyTjYWELLoMFzdr6hlFZASZAcQYiZaQ==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/expression/-/@pactor-app/expression-1.76.0.tgz}
     engines: {node: '>=18'}
 
-  '@pactor-app/markdown@1.74.0':
-    resolution: {integrity: sha512-ryUAxVl4VR+GgBlUpx6tQSAZBjQ7xy05Xm92iIN5LK3KBCku+oIA/Vf4jyGVAgIgfsZc85fhoECQReKstqcGgA==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/markdown/-/@pactor-app/markdown-1.74.0.tgz}
+  '@pactor-app/markdown@1.76.0':
+    resolution: {integrity: sha512-po9YRy8twD22fBH1GqACIY6fdMUJfptnsgQOjiOIWbO2X8ZpPpKwRlVEENPIc18BgwMomtga8nfaHhE42QAfcg==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/markdown/-/@pactor-app/markdown-1.76.0.tgz}
     engines: {node: '>=18'}
     peerDependencies:
       react: '>=18'
 
-  '@pactor-app/module-pack@1.74.0':
-    resolution: {integrity: sha512-iKXJBxelwG3BvITG/1wiLQkgUjIzXheo2PY32xwlA5hD6JvZOXhY9FvAyFBBr08WHXbrMUeClx5J+u/ei0sbcQ==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/module-pack/-/@pactor-app/module-pack-1.74.0.tgz}
+  '@pactor-app/module-pack@1.76.0':
+    resolution: {integrity: sha512-SWDiUT5EawcGA/w8cKPzYxW1NId+DpfxSBm65eCsMfi7M6oy4sPjfyFITNVDHG7IJhn9fqrJht0Mz5UCwudK6Q==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/module-pack/-/@pactor-app/module-pack-1.76.0.tgz}
     engines: {node: '>=18'}
 
-  '@pactor-app/permission@1.74.0':
-    resolution: {integrity: sha512-AkoZsFW4EVGyBEhAlg1YsMlzJEVf8e9oYFbVBZ8b7s//XOsxP92P8olyhZVjS7j3g+AKM57cr/lyaxj6jc3BIg==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/permission/-/@pactor-app/permission-1.74.0.tgz}
+  '@pactor-app/permission@1.76.0':
+    resolution: {integrity: sha512-oFFid869NXM8NvKmG9dr401LkoYx7tThVOoO4vCSCwa+pOR6Xo0sp8sgExgqJ0r4dA7zKPUenaysDHLzzgC0hw==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/permission/-/@pactor-app/permission-1.76.0.tgz}
     engines: {node: '>=18'}
 
-  '@pactor-app/resource@1.74.0':
-    resolution: {integrity: sha512-Crl/31vX4a9AOZbV7kWTWGmocc+2J3dbbQE5aKRAdZeIi74ySY8T2RxOMrgwRUkuJM1tRyulTLHa6UkvvF8BEw==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/resource/-/@pactor-app/resource-1.74.0.tgz}
+  '@pactor-app/resource@1.76.0':
+    resolution: {integrity: sha512-WBwws4H3wIt1jYUJ+ZJTYDJUQu3CU7UGnjemlTqcxTHcj9lQM91WLJFSVbnLKs4a7+EEtlpDLbyUrI/9CcQ3/g==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/resource/-/@pactor-app/resource-1.76.0.tgz}
     engines: {node: '>=18'}
 
-  '@pactor-app/router@1.74.0':
-    resolution: {integrity: sha512-KszPHFShoyPLoTjJsVpR6SEVWiGkjkqp3PYEz7CEkdnoAiiSW0E9rmxJzo3l8D3tIZ2uIZ9M7IM0DnRlClzGWQ==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/router/-/@pactor-app/router-1.74.0.tgz}
+  '@pactor-app/router@1.76.0':
+    resolution: {integrity: sha512-LBTlM0yZmxKg5ALaejZEGxijJBH/fRzetY2J7sKxCFa44VlOh1tBg8igLGvSzIXWx1L2I1aJs1qG2pzga3aqNA==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/router/-/@pactor-app/router-1.76.0.tgz}
     engines: {node: '>=18'}
     peerDependencies:
       react: '>=18'
       react-router-dom: '>=6'
 
-  '@pactor-app/runtime@1.74.0':
-    resolution: {integrity: sha512-XuQpbNrqVymT6E5obfEShO1GeNidawDdP3A29LTgua2vPJbjTSf7TcDUK9b/C292Hi5Uqf3bHNOUho1GUG9UTA==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/runtime/-/@pactor-app/runtime-1.74.0.tgz}
+  '@pactor-app/runtime@1.76.0':
+    resolution: {integrity: sha512-SCQZEt3GmoD3OBwDCqFI2v0dYa6gIC5F4k+Fz/fPE6R0sYr8Os/7mdRuQVnRStgOCMtUtz/ZcHoylXyfQglH0A==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/runtime/-/@pactor-app/runtime-1.76.0.tgz}
     engines: {node: '>=18'}
     peerDependencies:
       react: '>=18'
 
-  '@pactor-app/schema@1.74.0':
-    resolution: {integrity: sha512-hC3n5rZ+PZu+8e1aUplmJr+O/bOHcR+1Idmi7XRkqLJEeXbx0l2IwOsHr54ZOy4ApSQIFFXejJmegy+6yva5+w==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/schema/-/@pactor-app/schema-1.74.0.tgz}
+  '@pactor-app/schema@1.76.0':
+    resolution: {integrity: sha512-9u4ZC27KFSCFxh866Jn/biQqn9djCi2C1MyWA66P5ub8JvcpBR+PU6iewoOR/jc/sAWFt/l4bsPTLP5bkVmpAw==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/schema/-/@pactor-app/schema-1.76.0.tgz}
     engines: {node: '>=18'}
 
-  '@pactor-app/theme@1.75.0':
-    resolution: {integrity: sha512-usG2Q9tBx2enClltua2T+AIa684OS53168fRC1jDCXHXH2XKBgVMHdaPWMiGpV3mVpiM9oqqXDcZLbCV8DBEeA==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/theme/-/@pactor-app/theme-1.75.0.tgz}
+  '@pactor-app/theme@1.76.0':
+    resolution: {integrity: sha512-0e5REWpg2edM7d/quZv+vKyoJp121l2qXiLU+2vxUe/ACUt5170BU2xuhi6HcdeKa6cQH0ZQFMTGkuPrj+lfNw==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/theme/-/@pactor-app/theme-1.76.0.tgz}
     engines: {node: '>=18'}
 
-  '@pactor-app/ui@1.74.0':
-    resolution: {integrity: sha512-Ys9QTnCH9UfviOwHnSI6CcqXX2ELDWvQ7vIydweIVWrAASJ4BJKdDhcD6C3z9GFPL4+LebhQLcpt6d4Hv/A2BQ==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/ui/-/@pactor-app/ui-1.74.0.tgz}
+  '@pactor-app/ui@1.76.0':
+    resolution: {integrity: sha512-k5GV88LhEOm8XsySAg3a1cOdBmvM9swg11HRem4duZYXuGEQsxT1NtAOWS6Z8ElKg2nXEnrXaK54hwhX1KsfJw==, tarball: https://packages.aliyun.com/693b57fbc9f33056ad3d893a/npm/npm-registry/@pactor-app/ui/-/@pactor-app/ui-1.76.0.tgz}
     engines: {node: '>=18'}
     peerDependencies:
       react: '>=18'
@@ -5296,16 +5300,16 @@ snapshots:
 
   '@oxc-project/types@0.160.0': {}
 
-  '@pactor-app/app@1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
+  '@pactor-app/app@1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
     dependencies:
-      '@pactor-app/core': 1.74.0
-      '@pactor-app/expression': 1.74.0
-      '@pactor-app/permission': 1.74.0
-      '@pactor-app/resource': 1.74.0
-      '@pactor-app/router': 1.74.0(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
-      '@pactor-app/runtime': 1.74.0(react@19.3.1)
-      '@pactor-app/schema': 1.74.0
-      '@pactor-app/ui': 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+      '@pactor-app/core': 1.76.0
+      '@pactor-app/expression': 1.76.0
+      '@pactor-app/permission': 1.76.0
+      '@pactor-app/resource': 1.76.0
+      '@pactor-app/router': 1.76.0(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+      '@pactor-app/runtime': 1.76.0(react@19.3.1)
+      '@pactor-app/schema': 1.76.0
+      '@pactor-app/ui': 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-router-dom: 7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5319,7 +5323,7 @@ snapshots:
       - typescript
       - yjs
 
-  '@pactor-app/blocks@1.74.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
+  '@pactor-app/blocks@1.76.0(@babel/runtime@8.1.5)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/theme-one-dark@6.1.3)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/lang-javascript': 6.2.5
@@ -5328,9 +5332,9 @@ snapshots:
       '@codemirror/lang-sql': 6.10.0
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.2
-      '@pactor-app/core': 1.74.0
-      '@pactor-app/runtime': 1.74.0(react@19.3.1)
-      '@pactor-app/ui': 1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+      '@pactor-app/core': 1.76.0
+      '@pactor-app/runtime': 1.76.0(react@19.3.1)
+      '@pactor-app/ui': 1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
       '@uiw/react-codemirror': 4.25.14(@babel/runtime@8.1.5)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       clsx: 2.1.1
       lucide-react: 1.88.0(@types/react@19.3.3)(react@19.3.1)
@@ -5353,24 +5357,24 @@ snapshots:
       - typescript
       - yjs
 
-  '@pactor-app/cli@1.74.0':
+  '@pactor-app/cli@1.76.0':
     dependencies:
-      '@pactor-app/core': 1.74.0
-      '@pactor-app/expression': 1.74.0
-      '@pactor-app/module-pack': 1.74.0
-      '@pactor-app/schema': 1.74.0
+      '@pactor-app/core': 1.76.0
+      '@pactor-app/expression': 1.76.0
+      '@pactor-app/module-pack': 1.76.0
+      '@pactor-app/schema': 1.76.0
       yaml: 2.9.1
 
-  '@pactor-app/core@1.74.0': {}
+  '@pactor-app/core@1.76.0': {}
 
-  '@pactor-app/expression@1.74.0':
+  '@pactor-app/expression@1.76.0':
     dependencies:
-      '@pactor-app/core': 1.74.0
+      '@pactor-app/core': 1.76.0
 
-  '@pactor-app/markdown@1.74.0(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
+  '@pactor-app/markdown@1.76.0(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
     dependencies:
       '@mdxeditor/editor': 4.6.2(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
-      '@pactor-app/core': 1.74.0
+      '@pactor-app/core': 1.76.0
       katex: 0.18.11
       react: 19.3.1
       react-markdown: 10.1.0(@types/react@19.3.3)(react@19.3.1)
@@ -5388,49 +5392,49 @@ snapshots:
       - typescript
       - yjs
 
-  '@pactor-app/module-pack@1.74.0':
+  '@pactor-app/module-pack@1.76.0':
     dependencies:
       esbuild: 0.25.12
       yaml: 2.9.1
 
-  '@pactor-app/permission@1.74.0':
+  '@pactor-app/permission@1.76.0':
     dependencies:
-      '@pactor-app/core': 1.74.0
+      '@pactor-app/core': 1.76.0
 
-  '@pactor-app/resource@1.74.0':
+  '@pactor-app/resource@1.76.0':
     dependencies:
-      '@pactor-app/core': 1.74.0
+      '@pactor-app/core': 1.76.0
 
-  '@pactor-app/router@1.74.0(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@pactor-app/router@1.76.0(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@pactor-app/core': 1.74.0
-      '@pactor-app/permission': 1.74.0
+      '@pactor-app/core': 1.76.0
+      '@pactor-app/permission': 1.76.0
       react: 19.3.1
       react-router-dom: 7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@pactor-app/runtime@1.74.0(react@19.3.1)':
+  '@pactor-app/runtime@1.76.0(react@19.3.1)':
     dependencies:
-      '@pactor-app/core': 1.74.0
-      '@pactor-app/expression': 1.74.0
-      '@pactor-app/schema': 1.74.0
+      '@pactor-app/core': 1.76.0
+      '@pactor-app/expression': 1.76.0
+      '@pactor-app/schema': 1.76.0
       react: 19.3.1
       semver: 7.8.6
 
-  '@pactor-app/schema@1.74.0':
+  '@pactor-app/schema@1.76.0':
     dependencies:
-      '@pactor-app/core': 1.74.0
+      '@pactor-app/core': 1.76.0
       ajv: 8.20.0
 
-  '@pactor-app/theme@1.75.0': {}
+  '@pactor-app/theme@1.76.0': {}
 
-  '@pactor-app/ui@1.74.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
+  '@pactor-app/ui@1.76.0(@codemirror/language@6.13.1)(@date-fns/tz@1.5.0)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)':
     dependencies:
       '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@pactor-app/core': 1.74.0
-      '@pactor-app/markdown': 1.74.0(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
-      '@pactor-app/permission': 1.74.0
-      '@pactor-app/router': 1.74.0(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
-      '@pactor-app/runtime': 1.74.0(react@19.3.1)
+      '@pactor-app/core': 1.76.0
+      '@pactor-app/markdown': 1.76.0(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)(yjs@13.6.33)
+      '@pactor-app/permission': 1.76.0
+      '@pactor-app/router': 1.76.0(react-router-dom@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+      '@pactor-app/runtime': 1.76.0(react@19.3.1)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

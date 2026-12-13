@@ -29,6 +29,45 @@ export function activeWorkspace(): string | undefined {
   return currentWorkspace
 }
 
+/**
+ * Scope headers for APIs that do not operate on the globally selected workspace.
+ *
+ * The realm keeps the workspace cookie for module data (for example the demo
+ * notes). Workspace administration is tenant-scoped, so those calls explicitly
+ * select the tenant and clear the workspace instead of mutating the cookie that
+ * other pages rely on. Member APIs select the workspace from their own path.
+ */
+export function scopeHeaders(url: string): Record<string, string> {
+  const tenantId = currentTenant
+  if (tenantId === undefined) return {}
+
+  let path = url
+  try {
+    path = new URL(url, window.location.origin).pathname
+  } catch {
+    // Keep the raw value for relative URLs that URL cannot parse in this runtime.
+    path = url.split('?')[0] ?? url
+  }
+
+  if (path === '/api/workspaces') {
+    return { 'x-comlino-tenant': tenantId, 'x-comlino-workspace': '' }
+  }
+
+  const memberPath = /^\/api\/workspaces\/([^/]+)\/members(?:\/|$)/.exec(path)
+  if (memberPath !== null) {
+    return {
+      'x-comlino-tenant': tenantId,
+      'x-comlino-workspace': decodeURIComponent(memberPath[1] ?? '')
+    }
+  }
+
+  if (path === '/api/iam/users' || path.startsWith('/api/iam/users/')) {
+    return { 'x-comlino-tenant': tenantId, 'x-comlino-workspace': '' }
+  }
+
+  return {}
+}
+
 function unwrap<T>(body: unknown): T | undefined {
   if (typeof body !== 'object' || body === null) return undefined
   const envelope = body as { success?: boolean; data?: T }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Icon, Menu, RailTooltip, type MenuItem } from '@pactor-app/ui'
+import { Icon, Menu, RailTooltip, UserMenu, type MenuItem } from '@pactor-app/ui'
+import { withCsrfHeader } from '@comlino/ui-modules'
 
 /** Session menu shape emitted by the Pactor sitemap session bridge. */
 interface SessionNavItem {
@@ -19,13 +20,30 @@ interface NavNode {
   children?: NavNode[]
 }
 
+interface SessionUser {
+  id?: string
+  name?: string
+  email?: string
+}
+
+type UserStatus = 'available' | 'busy' | 'away'
+
 interface AppNavigationProps {
   items?: SessionNavItem[]
+  user?: SessionUser
   brandTitle?: string
   className?: string
   onNavigate?: (route: string) => void
   children?: ReactNode
 }
+
+const ACCOUNT_ITEMS = [
+  { label: '外观与主题', value: '/settings/appearance', icon: 'palette' },
+  { label: '用户账号', value: '/admin/users', icon: 'users' },
+  { label: '登录审计', value: '/audit/logins', icon: 'history' }
+] as const
+
+const USER_STATUS_STORAGE_KEY = 'comlino.user-status'
 
 function toNode(item: SessionNavItem): NavNode {
   const children = item.children?.map(toNode)
@@ -71,11 +89,16 @@ function toMenuItems(nodes: NavNode[]): MenuItem[] {
  * page from that column. Session menus use `key/label/children`, so they are
  * normalized to route-aware nodes before rendering with Pactor Menu.
  */
-export function AppNavigation({ items, brandTitle, className, onNavigate, children }: AppNavigationProps) {
+export function AppNavigation({ items, user, brandTitle, className, onNavigate, children }: AppNavigationProps) {
   const [activePath, setActivePath] = useState(() =>
     typeof window === 'undefined' ? '/' : window.location.pathname
   )
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null)
+  const [status, setStatus] = useState<UserStatus>(() => {
+    if (typeof window === 'undefined') return 'available'
+    const stored = window.localStorage.getItem(USER_STATUS_STORAGE_KEY)
+    return stored === 'available' || stored === 'busy' || stored === 'away' ? stored : 'available'
+  })
   const nodes = useMemo(() => (items ?? []).map(toNode), [items])
   const matchedModule = useMemo(
     () => nodes.find((node) => closestRoute(node, activePath) !== undefined),
@@ -133,6 +156,24 @@ export function AppNavigation({ items, brandTitle, className, onNavigate, childr
     [activeModule]
   )
 
+  const handleStatusChange = useCallback((next: UserStatus) => {
+    setStatus(next)
+    try {
+      window.localStorage.setItem(USER_STATUS_STORAGE_KEY, next)
+    } catch {
+      // Storage can be unavailable in private browsing.
+    }
+  }, [])
+
+  const handleSignOut = useCallback(async () => {
+    try {
+      const request = withCsrfHeader({ method: 'POST', headers: {} as Record<string, string> })
+      await fetch('/api/auth/logout', { ...request, credentials: 'include' })
+    } finally {
+      window.location.assign('/login')
+    }
+  }, [])
+
   return (
     <div className={['comlino-shell-root', className].filter(Boolean).join(' ')}>
       <aside className="comlino-shell-rail" aria-label={brandTitle ?? '主导航'}>
@@ -149,6 +190,26 @@ export function AppNavigation({ items, brandTitle, className, onNavigate, childr
             </button>
           </RailTooltip>
         ))}
+        <div className="comlino-shell-rail-footer">
+          <UserMenu
+            user={{
+              name: user?.name ?? user?.id ?? 'Admin',
+              email: user?.email ?? user?.id ?? '',
+              plan: 'Admin'
+            }}
+            items={[...ACCOUNT_ITEMS]}
+            status={status}
+            onStatusChange={handleStatusChange}
+            showTheme={false}
+            showLanguage={false}
+            showName={false}
+            align="start"
+            side="right"
+            onSelect={(value) => handleNavigate(value)}
+            onSignOut={handleSignOut}
+            signOutKeys={['⇧', '⌘', 'Q']}
+          />
+        </div>
       </aside>
       <div className="comlino-shell-body">
         {activeModule !== null && secondaryItems.length > 0 ? (

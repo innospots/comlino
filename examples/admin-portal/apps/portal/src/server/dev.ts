@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   viteMiddleware = vite.middlewares as unknown as Middleware
 
   const config = (app.ctx.get('config') as { config: { server?: { host: string; port: number } } }).config
-  console.log(`Portal dev: http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8092}`)
+  console.log(`Portal dev: http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8102}`)
 
   const shutdown = async (): Promise<void> => {
     await vite.close().catch(() => undefined)

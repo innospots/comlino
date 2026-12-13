@@ -20,7 +20,9 @@ export const hostMessages: Record<HostLocale, Record<string, string>> = {
     'example.admin.appearance.theme.system': '跟随系统',
     'example.admin.appearance.skin.title': '主题皮肤',
     'example.admin.appearance.skin.description':
-      '使用 @pactor-app/theme 的预置皮肤，切换后写入 data-pactor-skin 并持久化到 pactor.theme。',
+      '默认主题不加载皮肤；选择预置皮肤后写入 data-pactor-skin 并持久化到 pactor.theme。',
+    'example.admin.appearance.skin.default': '默认主题',
+    'example.admin.appearance.skin.defaultFamily': 'Pactor 基础主题',
     'example.admin.appearance.language.title': '语言',
     'example.admin.appearance.language.description': '切换后页面运行时和模块文案会按新语言重建。',
     'example.admin.appearance.language.zh': '简体中文',
@@ -39,7 +41,9 @@ export const hostMessages: Record<HostLocale, Record<string, string>> = {
     'example.admin.appearance.theme.system': 'System',
     'example.admin.appearance.skin.title': 'Theme skin',
     'example.admin.appearance.skin.description':
-      'Uses the preset skins from @pactor-app/theme; selection writes data-pactor-skin and persists to pactor.theme.',
+      'The default option loads no skin; selecting a preset writes data-pactor-skin and persists to pactor.theme.',
+    'example.admin.appearance.skin.default': 'Default theme',
+    'example.admin.appearance.skin.defaultFamily': 'Pactor base theme',
     'example.admin.appearance.language.title': 'Language',
     'example.admin.appearance.language.description': 'The page runtime and module messages rebuild for the selected language.',
     'example.admin.appearance.language.zh': '简体中文',
