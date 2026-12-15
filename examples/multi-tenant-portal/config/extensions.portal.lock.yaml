@@ -1,9 +1,9 @@
 schemaVersion: "1.0"
-revision: rev-641982f
+revision: rev-8d4099f0
 extensions:
   - id: example.multi-tenant.demo
     version: 0.1.0
-    digest: sha256:185ae8b1ccf2ec5029d72f14184ceaf14326e309a552747109f82d7ec9f5f0a7
+    digest: sha256:64ee44bc4928605f0f3bc7488fede6897cf46bcd317e4b405f547615070572ab
     source:
       type: tgz
       uri: packages/demo/dist/example.multi-tenant.demo-0.1.0.tgz

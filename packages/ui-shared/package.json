@@ -1,6 +1,6 @@
 {
   "name": "@comlino/ui-shared",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Comlino shared Pactor page resources (home and error pages)",
   "license": "MIT",
   "type": "module",

@@ -1,9 +1,9 @@
 schemaVersion: "1.0"
-revision: rev-f3cfdb61
+revision: rev-b415f31d
 extensions:
   - id: example.profile.core
     version: 0.1.0
-    digest: sha256:5a130cb4878f62294a81dcfd6417cc3dcfb5bfde4d74006361e7433d7db0c38a
+    digest: sha256:804a8f02a01b77a76e5cff378128607388c46a491bda7d0be4ce7260d2824770
     source:
       type: tgz
       uri: packages/profile-core/example-profile-core-0.1.0.tgz
@@ -12,7 +12,7 @@ extensions:
     dependencies: {}
   - id: example.profile.portal
     version: 0.1.0
-    digest: sha256:0c95a20ac991a3ecc07f5a855b5ddf977e777d0d88d3b51864c9f32c3b617872
+    digest: sha256:62a0fa448269264bfd65626cf6d08c7f7ffd3366834c61d8cf1c53adb849a9e2
     source:
       type: tgz
       uri: packages/profile-portal/example-profile-portal-0.1.0.tgz
@@ -22,7 +22,7 @@ extensions:
       example.profile.core: 0.1.0
   - id: example.workbench
     version: 0.1.0
-    digest: sha256:c41f26363c2e5d23403da81c02238218c18e3b219a3c28c2367a86650636b1fd
+    digest: sha256:786e87b72655dac58c7c6bf8ab2f2a0031776fc2548cf311320a683112038cae
     source:
       type: tgz
       uri: packages/workbench/example-workbench-0.1.0.tgz

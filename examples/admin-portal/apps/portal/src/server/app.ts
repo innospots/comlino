@@ -43,7 +43,7 @@ export async function createPortalApp(options: PortalAppOptions = {}): Promise<C
     database: config.database?.driver ?? 'sqlite',
     // The example targets the 0.1 line while the framework's default
     // compatibility version is still 1.0.0.
-    frameworkVersion: '0.2.0',
+    frameworkVersion: '0.3.0',
     allowUnsigned: config.application.profile !== 'prod',
     ...(config.extensionsRoot !== undefined ? { storeRoot: config.extensionsRoot } : {}),
     ...(config.extensionsFile !== undefined ? { desiredPath: config.extensionsFile } : {}),

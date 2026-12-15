@@ -9,7 +9,7 @@ category: fullstack
 targets:
   - portal
 compatibility:
-  comlino: ^0.2.0
+  comlino: ^0.3.0
   cordis: '>=4.0.0-rc.0'
   pactor: ^1.76.0
   databases:

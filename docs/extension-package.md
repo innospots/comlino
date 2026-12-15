@@ -107,7 +107,7 @@ id: example.admin.demo          # 稳定反向域名，公开契约
 version: 0.1.0                  # 必须与 package.json version 一致
 targets: [admin]                # admin / portal / standalone
 compatibility:
-  comlino: ^0.2.0
+  comlino: ^0.3.0
   cordis: '>=4.0.0-rc.0'
   pactor: ^1.76.0
   databases: [sqlite, mysql, postgresql]
