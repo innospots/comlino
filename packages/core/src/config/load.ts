@@ -99,6 +99,8 @@ export interface ApplicationConfig {
     requireAccessDeclaration: true
     csrf: boolean
     cookie: { secure: boolean; httpOnly: true; sameSite: 'lax' | 'strict' | 'none' }
+    /** Header scope selectors are kept for compatibility by default; use 'service-only' to restrict them. */
+    scopeHeaders?: 'any' | 'service-only'
     keyProvider: { type: 'environment'; reference: string }
     authKeyRef: string
     masking: true

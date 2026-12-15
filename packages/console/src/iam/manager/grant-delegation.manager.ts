@@ -20,6 +20,8 @@ export async function assertCanDelegate(
 ): Promise<void> {
   const resourceKeys = requested.map((item) => typeof item === 'string' ? item : item.resourceKey)
   if (resourceKeys.length === 0) return
+  const scopeType = context.scope.type
+  if (scopeType === 'none') throw new AuthorizationError(undefined, { reason: 'data scope required' })
   const held = await iam.effectiveResourceCodes(context.principal, context.scope)
   const missing = resourceKeys.filter((key) => !held.has(key))
   if (missing.length > 0) {
@@ -29,7 +31,7 @@ export async function assertCanDelegate(
   for (const item of requested) {
     const resource = typeof item === 'string' ? item : item.resourceKey
     const policy = typeof item === 'string' ? undefined : item.fieldPolicy
-    const decision = await iam.authorize({ context, resource, requiredScope: context.scope.type })
+    const decision = await iam.authorize({ context, resource, requiredScope: scopeType })
     for (const [field, access] of Object.entries(decision.fields)) {
       if (rank[policy?.[field] ?? 'read'] < rank[access]) {
         throw new AuthorizationError(undefined, { reason: `cannot weaken field restriction on ${resource}` })

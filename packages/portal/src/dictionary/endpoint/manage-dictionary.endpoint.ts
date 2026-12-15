@@ -10,6 +10,7 @@ export function registerManageDictionaryEndpoint(api: ApiRegistry, dictionaries:
     method: 'PUT',
     path: '/api/system/dictionaries/:namespace/:code',
     access: { type: 'resource', resource: 'system.dictionary:manage', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     schema: { body: DICTIONARY_SCHEMA },
     handler: async (request) => {
       const params = request.params as { namespace: string; code: string }

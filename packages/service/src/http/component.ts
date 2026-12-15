@@ -2,7 +2,7 @@ import type { Context } from 'cordis'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 import type { ReadinessService, ConfigService, LoggingService, I18nService } from '@comlino/core'
 import type { ApiRegistry } from '../api/index.js'
-import type { AuthProvider, AuthorizationPort } from '../security/index.js'
+import type { AuthProvider, AuthorizationPort, ScopeAccessHandler } from '../security/index.js'
 import type { AuditPort } from '../observability/index.js'
 import { HttpServer, type HttpServerOptions } from './index.js'
 
@@ -16,6 +16,8 @@ declare module 'cordis' {
 export interface HttpComponentOptions {
   /** Authentication port; resolved from `identity` when omitted. */
   authProvider?: AuthProvider
+  /** Data-scope ownership handler; resolved from `identity` when omitted. */
+  scopeAccessHandler?: ScopeAccessHandler
   /** Authorization port; resolved from `iam` when omitted. */
   authorizationPort?: AuthorizationPort
   /** Optional audit sink; defaults to NoopAuditPort when omitted. */
@@ -45,6 +47,8 @@ export interface HttpComponentOptions {
   csrfPort?: string
   /** Which scopes a principal may select; defaults to the realm policy. */
   scopePolicy?: HttpServerOptions['scopePolicy']
+  /** Header scope selector policy; defaults to `security.scopeHeaders` or `any`. */
+  scopeHeaders?: HttpServerOptions['scopeHeaders']
   /** Additional services that must be ready before the listener starts. */
   after?: ReadonlyArray<string>
   /** Service name providing the authorization port (default: iam). */
@@ -81,13 +85,15 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
       const authorizationPort =
         options.authorizationPort ??
         (ctx.get(options.authorizationService ?? 'iam') as AuthorizationPort | undefined)
-      const authProvider =
-        options.authProvider ??
-        (
-          ctx.get(options.authService ?? 'identity') as
-            | { authProvider?: AuthProvider }
-            | undefined
-        )?.authProvider
+      const identityService =
+        ctx.get(options.authService ?? 'identity') as
+          | {
+              authProvider?: AuthProvider
+              scopeAccessHandler?: ScopeAccessHandler
+            }
+          | undefined
+      const authProvider = options.authProvider ?? identityService?.authProvider
+      const scopeAccessHandler = options.scopeAccessHandler ?? identityService?.scopeAccessHandler
       let audit = options.audit
       if (!audit && options.auditService) {
         const provider = ctx.get(options.auditService) as { asAuditPort?: () => AuditPort } | undefined
@@ -121,6 +127,7 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
         i18n,
         readiness,
         authProvider,
+        scopeAccessHandler,
         authorizationPort,
         audit,
         docs: options.docs,
@@ -134,6 +141,7 @@ export function httpComponent(options: HttpComponentOptions = {}): ComlinoCompon
         listen: options.listen,
         csp: options.csp,
         csrf,
+        scopeHeaders: options.scopeHeaders ?? config.config.security?.scopeHeaders ?? 'any',
         ...(options.scopePolicy !== undefined ? { scopePolicy: options.scopePolicy } : {})
       })
       const dispose = ctx.provide('http', server)

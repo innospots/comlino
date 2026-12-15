@@ -15,6 +15,7 @@ export function registerReadContactEndpoint(
     tags: ['profile/contact'],
     path: CONTACT_API,
     access: { type: 'resource', resource: CONTACT_READ, scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: async (request) => {
       const context = requireAuthorization(request)
       return toContactVo(await services.contact.get(context, context.principal.id))

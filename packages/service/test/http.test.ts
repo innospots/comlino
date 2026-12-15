@@ -16,7 +16,7 @@ import { I18nService } from '@comlino/core/i18n'
 import { defaultMessages } from '@comlino/core/i18n'
 import { LoggingService } from '@comlino/core/logging'
 import { ReadinessService } from '@comlino/core/runtime'
-import { ApiRegistry, HttpServer, issueAuthorizationContext, matchPath, parseScopeSelector, resolveRequestId } from '@comlino/service'
+import { ApiRegistry, HttpServer, ScopeAccessHandler, issueAuthorizationContext, matchPath, parseScopeSelector, resolveRequestId } from '@comlino/service'
 import type { AuthProvider, AuthorizationPort, HttpServerOptions } from '@comlino/service'
 
 function config(server?: ApplicationConfig['server']): ConfigService {
@@ -206,7 +206,163 @@ describe('http adapter', () => {
     await server.close()
   })
 
-  it('uses query scope only for read-only methods', async () => {
+  it('verifies declared data scope before resource authorization', async () => {
+    const scopeAccessHandler = new ScopeAccessHandler({
+      findTenant: async (tenantId) => (tenantId === 't1' ? { status: 'ACTIVE' } : undefined),
+      findMembership: async (userId, tenantId) =>
+        userId === 'user-1' && tenantId === 't1' ? { id: 'm1', status: 'ACTIVE' } : undefined
+    })
+    const { api, server } = await setup(undefined, { scopeAccessHandler })
+    api.register({
+      id: 'test.scoped.data',
+      method: 'GET',
+      path: '/api/test/scoped-data',
+      access: { type: 'authenticated' },
+      dataScope: { require: 'tenant' },
+      handler: ({ context }) => ({ scope: context.scope, dataScope: context.dataScope })
+    })
+    const missing = await server.inject({
+      method: 'GET',
+      url: '/api/test/scoped-data',
+      headers: { authorization: 'Bearer user-1' }
+    })
+    expect(missing.statusCode).toBe(403)
+
+    const foreign = await server.inject({
+      method: 'GET',
+      url: '/api/test/scoped-data',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-tenant': 't2' }
+    })
+    expect(foreign.statusCode).toBe(404)
+
+    const ok = await server.inject({
+      method: 'GET',
+      url: '/api/test/scoped-data',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-tenant': 't1' }
+    })
+    expect(ok.statusCode).toBe(200)
+    expect(ok.json().data).toMatchObject({
+      scope: { type: 'tenant', tenantId: 't1' },
+      dataScope: { level: 'tenant', tenantId: 't1' }
+    })
+    await server.close()
+  })
+
+  it('can restrict scope headers to service identities', async () => {
+    const { api, server } = await setup(undefined, { scopeHeaders: 'service-only' })
+    api.register({
+      id: 'test.header.policy',
+      method: 'GET',
+      path: '/api/test/header-policy',
+      access: { type: 'authenticated' },
+      handler: ({ context }) => context.scope
+    })
+    const user = await server.inject({
+      method: 'GET',
+      url: '/api/test/header-policy',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-tenant': 't1' }
+    })
+    expect(user.statusCode).toBe(200)
+    expect(user.json().data).toEqual({ type: 'none' })
+    const service = await server.inject({
+      method: 'GET',
+      url: '/api/test/header-policy',
+      headers: { authorization: 'Bearer service-1', 'x-comlino-tenant': 't1' }
+    })
+    expect(service.statusCode).toBe(200)
+    expect(service.json().data).toEqual({ type: 'tenant', tenantId: 't1' })
+    await server.close()
+  })
+
+  it('persists a verified scope for a legacy session after cookie fallback', async () => {
+    const commits: Array<{ id: string; tenantId?: string }> = []
+    const scopeAccessHandler = new ScopeAccessHandler({
+      findTenant: async () => ({ status: 'ACTIVE' }),
+      findMembership: async () => ({ id: 'm1', status: 'ACTIVE' })
+    })
+    const { api, server } = await setup(undefined, {
+      authProvider: {
+        async authenticate() {
+          return { id: 'user-1', kind: 'user' }
+        },
+        async authenticateIdentity() {
+          return {
+            principal: { id: 'user-1', kind: 'user' },
+            session: { id: 's1', dataScope: { level: 'none', version: -1 } }
+          }
+        },
+        async commitScope(sessionId, scope) {
+          commits.push({ id: sessionId, ...(scope.tenantId ? { tenantId: scope.tenantId } : {}) })
+          return { version: 1 }
+        }
+      },
+      scopeAccessHandler
+    })
+    api.register({
+      id: 'test.legacy.scope',
+      method: 'GET',
+      path: '/api/test/legacy-scope',
+      access: { type: 'authenticated' },
+      dataScope: { require: 'tenant' },
+      handler: ({ context }) => ({ scope: context.scope, version: context.dataScope?.version })
+    })
+    const response = await server.inject({
+      method: 'GET',
+      url: '/api/test/legacy-scope',
+      headers: { authorization: 'Bearer user-1', 'x-comlino-tenant': 't1' }
+    })
+    expect(response.statusCode).toBe(200)
+    expect(response.json().data).toMatchObject({ scope: { type: 'tenant', tenantId: 't1' }, version: 1 })
+    expect(commits).toEqual([{ id: 's1', tenantId: 't1' }])
+    await server.close()
+  })
+
+  it('enforces optional workspace membership when the route asks for it', async () => {
+    const handler = new ScopeAccessHandler({
+      findTenant: async () => ({ status: 'ACTIVE' }),
+      findMembership: async () => ({ id: 'm1', status: 'ACTIVE' }),
+      findWorkspace: async () => ({ status: 'ACTIVE' })
+    })
+    await expect(
+      handler.verify({
+        principal: { id: 'u1', kind: 'user' },
+        requested: { tenantId: 't1', workspaceId: 'w1' },
+        required: 'workspace',
+        workspaceMembership: true
+      })
+    ).rejects.toThrow(/RESOURCE.NOT_FOUND/)
+    const allowed = new ScopeAccessHandler({
+      findTenant: async () => ({ status: 'ACTIVE' }),
+      findMembership: async () => ({ id: 'm1', status: 'ACTIVE' }),
+      findWorkspace: async () => ({ status: 'ACTIVE' }),
+      findWorkspaceMembership: async () => ({ id: 'wm1' })
+    })
+    await expect(
+      allowed.verify({
+        principal: { id: 'u1', kind: 'user' },
+        requested: { tenantId: 't1', workspaceId: 'w1' },
+        required: 'workspace',
+        workspaceMembership: true
+      })
+    ).resolves.toMatchObject({ level: 'workspace', tenantId: 't1', workspaceId: 'w1' })
+  })
+
+  it('rejects a public route that declares a data-scope requirement', async () => {
+    const { api, server } = await setup()
+    expect(() =>
+      api.register({
+        id: 'test.scoped.public',
+        method: 'GET',
+        path: '/api/test/scoped-public',
+        access: { type: 'public' },
+        dataScope: { require: 'tenant' },
+        handler: () => 'never'
+      })
+    ).toThrow(/public route/)
+    await server.close()
+  })
+
+  it('ignores query scope parameters for every method and uses cookies instead', async () => {
     const { api, server } = await setup()
     for (const method of ['GET', 'POST'] as const) {
       api.register({
@@ -218,9 +374,15 @@ describe('http adapter', () => {
       })
     }
     const read = await server.inject({ method: 'GET', url: '/api/test/scope?tenantId=t1' })
-    expect(read.json().data).toEqual({ type: 'tenant', tenantId: 't1' })
+    expect(read.json().data).toEqual({ type: 'none' })
     const write = await server.inject({ method: 'POST', url: '/api/test/scope?tenantId=t1' })
-    expect(write.json().data).toEqual({ type: 'system' })
+    expect(write.json().data).toEqual({ type: 'none' })
+    const fromCookie = await server.inject({
+      method: 'GET',
+      url: '/api/test/scope?tenantId=t2',
+      headers: { cookie: 'comlino_tenant=t1' }
+    })
+    expect(fromCookie.json().data).toEqual({ type: 'tenant', tenantId: 't1' })
     await server.close()
   })
 

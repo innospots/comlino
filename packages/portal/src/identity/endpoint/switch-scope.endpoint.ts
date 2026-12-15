@@ -1,30 +1,21 @@
 import type { ApiRegistry } from '@comlino/service'
-import { NotFoundError } from '@comlino/base'
+import { AuthorizationError, scopeFromDataScope } from '@comlino/base'
 import { scopeCookies, type CookiePolicy } from '@comlino/service/context'
-import type { DatabaseService } from '@comlino/core/database'
-import { ProjectEntity } from '@comlino/console'
-import { WorkspaceEntity } from '@comlino/console'
-import { TenantService } from '@comlino/console'
+import type { IdentityService } from '@comlino/console'
 import { SWITCH_SCOPE_SCHEMA } from '../domain/request/identity.schema.js'
+import { switchScope } from '../handler/switch-scope.handler.js'
 
 /**
  * One route: `identity.auth.scope` — switch the active tenant/workspace/project.
  *
- * The selection lives in cookies so it survives navigation and stays out of URLs.
- * This endpoint is the only writer: it validates that the caller actually belongs
- * to the tenant and that the workspace/project chain exists inside it, then
- * rewrites the three cookies. Switching to a narrower or broader scope is the same
- * call; ids that are absent are cleared.
- *
- * Validation is deliberately done here rather than trusted from the cookie alone:
- * the cookie can be edited by the user, so every request re-resolves membership
- * during authorization anyway. This endpoint just avoids persisting an obviously
- * unusable selection.
+ * A switch updates two places that must agree: the server-side session row (the
+ * authority) and the browser cookies (a mirror for display and legacy callers).
+ * Ownership is checked by the shared ScopeAccessHandler before either is written;
+ * a rejected selection leaves both untouched.
  */
 export function registerSwitchScopeEndpoint(
   api: ApiRegistry,
-  tenants: TenantService,
-  db: DatabaseService,
+  identity: IdentityService,
   cookie: CookiePolicy
 ): void {
   api.register({
@@ -37,47 +28,24 @@ export function registerSwitchScopeEndpoint(
     responseMode: 'native',
     handler: async (request) => {
       const body = request.body as { tenantId: string; workspaceId?: string; projectId?: string }
-      const principal = request.context.principal
-
-      // The caller must be an active member of the tenant they select.
-      const membership = await tenants.findActiveMembership(principal.id, body.tenantId)
-      if (!membership) throw new NotFoundError()
-
-      if (body.workspaceId !== undefined) {
-        const workspace = await db
-          .boundaryRepository(WorkspaceEntity, { tenantId: body.tenantId })
-          .findOne({ workspaceId: body.workspaceId, status: 'ACTIVE' })
-        if (!workspace) throw new NotFoundError()
-      }
-      if (body.projectId !== undefined) {
-        if (body.workspaceId === undefined) throw new NotFoundError()
-        const project = await db
-          .boundaryRepository(ProjectEntity, {
-            tenantId: body.tenantId,
-            workspaceId: body.workspaceId
-          })
-          .findOne({ projectId: body.projectId, status: 'ACTIVE' })
-        if (!project) throw new NotFoundError()
-      }
-
-      const scope =
-        body.projectId !== undefined && body.workspaceId !== undefined
-          ? ({ type: 'project', tenantId: body.tenantId, workspaceId: body.workspaceId, projectId: body.projectId } as const)
-          : body.workspaceId !== undefined
-            ? ({ type: 'workspace', tenantId: body.tenantId, workspaceId: body.workspaceId } as const)
-            : ({ type: 'tenant', tenantId: body.tenantId } as const)
-
+      const sessionId = request.session?.id
+      if (!sessionId) throw new AuthorizationError()
+      const { scope, version } = await switchScope(identity, {
+        principal: request.context.principal,
+        sessionId,
+        target: body
+      })
       return {
         statusCode: 200,
-        // Same protection as the session cookie: this deployment decides whether
-        // the scope cookies are `Secure`, not the realm.
-        // One header entry per cookie: folding them into a comma-separated
-        // value is not legal for `set-cookie`.
-        headers: { 'set-cookie': scopeCookies(scope, cookie) },
+        headers: {
+          // One header entry per cookie: folding them into a comma-separated
+          // value is not legal for `set-cookie`.
+          'set-cookie': scopeCookies(scopeFromDataScope(scope), cookie)
+        },
         body: {
           success: true,
           code: 'OK',
-          data: { scope },
+          data: { scope: scopeFromDataScope(scope), dataScope: scope, scopeVersion: version },
           requestId: request.requestId
         }
       }

@@ -21,6 +21,7 @@ export {
 export { CSRF_COOKIE, CSRF_HEADER, readCsrfToken, withCsrfHeader } from './csrf.js'
 export {
   PROJECT_COOKIE,
+  SCOPE_CHANGED_EVENT,
   SCOPE_ENDPOINT,
   TENANT_COOKIE,
   WORKSPACE_COOKIE,

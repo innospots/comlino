@@ -40,9 +40,9 @@ export function registerIdentityEndpoints(
   registerListUserEndpoint(api, identity)
   registerReadUserEndpoint(api, identity)
 
-  // The scope switch needs a database, the tenant service and the cookie policy;
-  // a realm that assembles them without the others simply omits the route.
-  if (options.tenants !== undefined && options.db !== undefined && options.cookie !== undefined) {
-    registerSwitchScopeEndpoint(api, options.tenants, options.db, options.cookie)
+  // The scope switch needs a server-side session to persist the selection; a
+  // realm that assembles identity without a cookie policy simply omits the route.
+  if (options.cookie !== undefined) {
+    registerSwitchScopeEndpoint(api, identity, options.cookie)
   }
 }

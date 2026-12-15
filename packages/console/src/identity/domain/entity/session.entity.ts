@@ -40,4 +40,21 @@ export abstract class SessionBase extends BaseEntity {
 
   @Property({ type: 'string', length: 256, nullable: true })
   userAgent?: string
+
+  /** Current data scope; nullable when the user has not selected one yet. */
+  @Property({ type: 'string', length: 32, nullable: true })
+  tenantId?: string
+
+  @Property({ type: 'string', length: 32, nullable: true })
+  workspaceId?: string
+
+  @Property({ type: 'string', length: 32, nullable: true })
+  projectId?: string
+
+  /** -1 marks a session created before scope storage existed (legacy fallback). */
+  @Property({ type: 'integer' })
+  scopeVersion = 0
+
+  @Property({ type: 'datetime', nullable: true })
+  scopeUpdatedAt?: Date
 }

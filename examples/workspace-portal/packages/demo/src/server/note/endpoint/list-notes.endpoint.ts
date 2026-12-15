@@ -15,6 +15,7 @@ export function registerListNotesEndpoint(
     tags: ['workspace/notes'],
     path: NOTE_API_PATH,
     access: { type: 'resource', resource: NOTE_RESOURCE, scope: 'workspace' },
+    dataScope: { require: 'workspace' },
     handler: async (request) => {
       const notes = await service.list(requireNoteAuthorization(request))
       return notes.map(toWorkspaceNoteVo)

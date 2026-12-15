@@ -11,6 +11,7 @@ export function registerCreateWorkspaceEndpoint(api: ApiRegistry, workspaces: Wo
     method: 'POST',
     path: '/api/workspaces',
     access: { type: 'resource', resource: 'workspace.workspace:create', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     successStatus: 201,
     schema: { body: WORKSPACE_CREATE_SCHEMA },
     handler: async (request) => {

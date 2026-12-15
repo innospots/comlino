@@ -9,6 +9,7 @@ export function registerListUserEndpoint(api: ApiRegistry, identity: IdentitySer
     method: 'GET',
     path: '/api/iam/users',
     access: { type: 'resource', resource: 'iam.user:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => identity.listUsers(tenantOf(request.context))
   })
 }

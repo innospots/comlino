@@ -9,6 +9,7 @@ export function registerListDictionaryEndpoint(api: ApiRegistry, dictionaries: D
     method: 'GET',
     path: '/api/system/dictionaries',
     access: { type: 'resource', resource: 'system.dictionary:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => dictionaries.list(tenantOf(request.context))
   })
 }

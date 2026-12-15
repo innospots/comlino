@@ -9,6 +9,7 @@ export function registerListSettingEndpoint(api: ApiRegistry, settings: Settings
     method: 'GET',
     path: '/api/system/settings',
     access: { type: 'resource', resource: 'system.setting:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => settings.list({ tenantId: tenantOf(request.context), locale: request.context.locale })
   })
 }

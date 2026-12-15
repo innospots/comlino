@@ -9,6 +9,7 @@ export function registerListMemberEndpoint(api: ApiRegistry, tenants: TenantServ
     method: 'GET',
     path: '/api/tenants/:id/members',
     access: { type: 'resource', resource: 'tenant.membership:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => tenants.memberships(assertTenant(request.context, (request.params as { id: string }).id))
   })
 }

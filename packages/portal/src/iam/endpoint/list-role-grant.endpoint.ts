@@ -9,6 +9,7 @@ export function registerListRoleGrantEndpoint(api: ApiRegistry, iam: IamService)
     method: 'GET',
     path: '/api/iam/roles/:id/grants',
     access: { type: 'resource', resource: 'iam.role:read', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => iam.listGrants((request.params as { id: string }).id, tenantOf(request.context))
   })
 }

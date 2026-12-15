@@ -117,7 +117,12 @@ create table "adm_session" (
   "auth_version" integer not null default 1,
   "csrf_hash" varchar(128) null,
   "ip" varchar(64) null,
-  "user_agent" varchar(256) null
+  "user_agent" varchar(256) null,
+  "tenant_id" varchar(32) null,
+  "workspace_id" varchar(32) null,
+  "project_id" varchar(32) null,
+  "scope_version" integer not null default 0,
+  "scope_updated_at" timestamptz null
 );
 create table "adm_user" (
   "user_id" varchar(32) not null primary key,
@@ -321,7 +326,12 @@ create table "ptl_session" (
   "auth_version" integer not null default 1,
   "csrf_hash" varchar(128) null,
   "ip" varchar(64) null,
-  "user_agent" varchar(256) null
+  "user_agent" varchar(256) null,
+  "tenant_id" varchar(32) null,
+  "workspace_id" varchar(32) null,
+  "project_id" varchar(32) null,
+  "scope_version" integer not null default 0,
+  "scope_updated_at" timestamptz null
 );
 create table "ptl_tenant" (
   "tenant_id" varchar(32) not null primary key,

@@ -10,6 +10,7 @@ export function registerListWorkspaceEndpoint(api: ApiRegistry, workspaces: Work
     method: 'GET',
     path: '/api/workspaces',
     access: { type: 'resource', resource: 'workspace.workspace:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: async (request) => {
       const models = await workspaces.list(authorizationOf(request))
       return models.map(toWorkspaceVo)

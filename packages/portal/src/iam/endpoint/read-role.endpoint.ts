@@ -9,6 +9,7 @@ export function registerReadRoleEndpoint(api: ApiRegistry, iam: IamService): voi
     method: 'GET',
     path: '/api/iam/roles/:id',
     access: { type: 'resource', resource: 'iam.role:read', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => iam.getRole((request.params as { id: string }).id, tenantOf(request.context))
   })
 }

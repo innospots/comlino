@@ -17,6 +17,7 @@ export function registerUpdatePreferenceEndpoint(
     tags: ['profile/preference'],
     path: PREFERENCE_API,
     access: { type: 'resource', resource: PREFERENCE_UPDATE, scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     schema: { body: PREFERENCE_UPDATE_SCHEMA },
     audit: { action: 'example.profile.preferences.update', resource: PREFERENCE_UPDATE },
     handler: async (request) => {

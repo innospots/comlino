@@ -21,8 +21,25 @@ export function createAuditComponent(options: ConsoleComponentOptions): ComlinoC
         realm: options.realm,
         db: getDb(ctx)
       })
-
-      return ctx.provide('audit', audit)
+      // Explicit system-scope database access must leave an audit trail.
+      const db = getDb(ctx)
+      db.setSystemAccessListener(async (event) => {
+        await audit.record({
+          actorId: event.actor.id,
+          actorKind: event.actor.kind,
+          action: 'SCOPE_SYSTEM_ACCESS',
+          resource: 'database.system',
+          scopeKey: 'system',
+          code: 'OK',
+          success: true,
+          detail: { reason: event.reason }
+        })
+      })
+      const dispose = ctx.provide('audit', audit)
+      return () => {
+        db.setSystemAccessListener(undefined)
+        dispose()
+      }
     }
   }
 }

@@ -9,6 +9,7 @@ export function registerReadKeysRoleGrantEndpoint(api: ApiRegistry, iam: IamServ
     method: 'GET',
     path: '/api/iam/roles/:id/grants/keys',
     access: { type: 'resource', resource: 'iam.role:read', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: async (request) => {
       const grants = await iam.listGrants((request.params as { id: string }).id, tenantOf(request.context))
       return grants.filter((grant) => grant.effect === 'ALLOW').map((grant) => grant.resourceKey)

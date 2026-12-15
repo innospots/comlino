@@ -14,21 +14,34 @@ import {
   NotFoundError,
   ValidationError,
   CommonCodes,
+  type DataScope,
   type ExecutionContext,
-  type Principal
+  type Principal,
+  type VerifiedDataScope
 } from '@comlino/base'
 import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { FilterQuery } from '@mikro-orm/core'
 import type { PasswordHasher } from '@comlino/core/security'
 import type { TokenService } from '@comlino/core/security'
-import type { AuthProvider, AuthenticationRequest } from '@comlino/service'
+import { ScopeAccessHandler, type AuthProvider, type AuthenticationRequest, type AuthenticatedIdentity } from '@comlino/service'
 import type { IdentityEntitySet } from '../domain/types/index.js'
 import type { UserBase, CredentialBase, SessionBase } from '../domain/entity/index.js'
-import { MembershipEntity } from '../../tenant/domain/entity/index.js'
+import { MembershipEntity, TenantRecord } from '../../tenant/domain/entity/index.js'
+import { WorkspaceEntity as ConsoleWorkspaceEntity } from '../../workspace/domain/entity/workspace.entity.js'
+import { WorkspaceMemberEntity } from '../../workspace/domain/entity/workspace-member.entity.js'
+import { ProjectEntity as ConsoleProjectEntity } from '../../project/domain/entity/project.entity.js'
 
 /** Audit event emitted by identity operations. */
 export interface IdentityAuditEvent {
-  action: 'REGISTER' | 'LOGIN' | 'LOGIN_FAILED' | 'LOGOUT' | 'PASSWORD_CHANGED' | 'USER_DISABLED'
+  action:
+    | 'REGISTER'
+    | 'LOGIN'
+    | 'LOGIN_FAILED'
+    | 'LOGOUT'
+    | 'PASSWORD_CHANGED'
+    | 'USER_DISABLED'
+    | 'SCOPE_SELECTED'
+    | 'SCOPE_DENIED'
   success: boolean
   code: string
   userId?: string
@@ -86,6 +99,8 @@ export interface LoginResult {
    * every request, so this is informational, never a grant.
    */
   scope: string
+  /** Default data scope stored on the new session (single active tenant or none). */
+  dataScope: DataScope
 }
 
 
@@ -101,6 +116,30 @@ function normalizeEmail(value: string | undefined): string | undefined {
     throw new ValidationError([{ field: 'email', code: 'INVALID_EMAIL', message: 'invalid email' }], CommonCodes.VALIDATION_FAILED)
   }
   return normalized
+}
+
+function sessionDataScope(session: {
+  tenantId?: string
+  workspaceId?: string
+  projectId?: string
+  scopeVersion?: number
+}): DataScope {
+  const version = session.scopeVersion ?? 0
+  if (version < 0) return { level: 'none', version: -1 }
+  if (session.tenantId && session.workspaceId && session.projectId) {
+    return {
+      level: 'project',
+      tenantId: session.tenantId,
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      version
+    }
+  }
+  if (session.tenantId && session.workspaceId) {
+    return { level: 'workspace', tenantId: session.tenantId, workspaceId: session.workspaceId, version }
+  }
+  if (session.tenantId) return { level: 'tenant', tenantId: session.tenantId, version }
+  return { level: 'none', version }
 }
 
 function invalid(field: string, message: string): ValidationError {
@@ -120,6 +159,7 @@ export class IdentityService {
   private readonly sessions: BoundaryRepository<SessionBase>
   private readonly memberships: BoundaryRepository<MembershipEntity>
   readonly authProvider: AuthProvider
+  readonly scopeAccessHandler: ScopeAccessHandler
 
   constructor(options: IdentityServiceOptions, db: DatabaseService) {
     this.options = options
@@ -128,8 +168,30 @@ export class IdentityService {
     this.credentials = db.boundaryRepository(options.entities.credential, { applicationId: options.applicationId })
     this.sessions = db.boundaryRepository(options.entities.session, {})
     this.memberships = db.boundaryRepository(MembershipEntity, {})
+    this.scopeAccessHandler = new ScopeAccessHandler(
+      {
+        findTenant: (tenantId) => this.findTenant(tenantId),
+        findMembership: (userId, tenantId) => this.findMembership(userId, tenantId),
+        findWorkspace: (tenantId, workspaceId) => this.findWorkspace(tenantId, workspaceId),
+        findProject: (tenantId, workspaceId, projectId) => this.findProject(tenantId, workspaceId, projectId),
+        findWorkspaceMembership: (userId, tenantId, workspaceId) =>
+          this.findWorkspaceMembership(userId, tenantId, workspaceId)
+      },
+      {
+        onDenied: async (event) => {
+          await this.audit({
+            action: 'SCOPE_DENIED',
+            success: false,
+            code: 'AUTH.FORBIDDEN',
+            userId: event.principalId
+          })
+        }
+      }
+    )
     this.authProvider = {
       authenticate: (request) => this.authenticateRequest(request),
+      authenticateIdentity: (request) => this.authenticateIdentityRequest(request),
+      commitScope: (sessionId, scope) => this.updateSessionScope(sessionId, scope),
       revalidate: (principal) => this.revalidate(principal)
     }
   }
@@ -207,6 +269,14 @@ export class IdentityService {
     const csrfToken = this.options.tokens.randomToken(24)
     try {
       const result = await this.db.transaction(this.serviceContext(), async () => {
+        const memberships = await this.memberships.find(
+          { userId: user.userId, status: 'ACTIVE' },
+          { limit: 2, orderBy: { joinedAt: 'asc' } }
+        )
+        const defaultTenantId = memberships.length === 1 ? memberships[0]?.tenantId : undefined
+        const dataScope: DataScope = defaultTenantId
+          ? { level: 'tenant', tenantId: defaultTenantId, version: 0 }
+          : { level: 'none', version: 0 }
         await this.sessions.create({
           userId: user.userId,
           sessionHash: token.digest,
@@ -215,7 +285,9 @@ export class IdentityService {
           authVersion: 1,
           csrfHash: this.options.tokens.digestToken(csrfToken),
           ip: input.ip,
-          userAgent: input.userAgent
+          userAgent: input.userAgent,
+          ...(defaultTenantId ? { tenantId: defaultTenantId } : {}),
+          scopeVersion: 0
         })
         await this.users.nativeUpdate({ userId: user.userId }, { lastLoginAt: new Date() })
         if (this.options.passwords.needsRehash(credential.secretHash)) {
@@ -228,7 +300,8 @@ export class IdentityService {
           token: token.token,
           csrfToken,
           expiresAt: token.expiresAt,
-          scope: this.scopeCeiling()
+          scope: this.scopeCeiling(),
+          dataScope
         }
       })
       await this.options.onUserReady?.(result.user)
@@ -338,27 +411,124 @@ export class IdentityService {
   }
 
   private async authenticateRequest(request: AuthenticationRequest): Promise<Principal | undefined> {
+    return (await this.authenticateIdentityRequest(request))?.principal
+  }
+
+  private async authenticateIdentityRequest(request: AuthenticationRequest): Promise<AuthenticatedIdentity | undefined> {
     const authorization = request.headers.authorization
     const bearer = (Array.isArray(authorization) ? authorization[0] : authorization)?.replace(/^Bearer\s+/i, '')
     const cookie = request.headers.cookie
     const cookieValue = Array.isArray(cookie) ? cookie[0] : cookie
     const sessionFromCookie = cookieValue?.split(';').map((part) => part.trim()).find((part) => part.startsWith('comlino_session='))?.split('=')[1]
     const token = bearer ?? sessionFromCookie
-    if (token) {
-      const digest = this.options.tokens.digestToken(token)
-      const session = await this.sessions.findOne({ sessionHash: digest })
-      if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return undefined
-      const user = await this.users.findOne({ userId: session.userId })
-      if (!user || user.status !== 'ACTIVE') return undefined
-      return {
+    if (!token) return undefined
+    const digest = this.options.tokens.digestToken(token)
+    const session = await this.sessions.findOne({ sessionHash: digest })
+    if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return undefined
+    const user = await this.users.findOne({ userId: session.userId })
+    if (!user || user.status !== 'ACTIVE') return undefined
+    return {
+      principal: {
         id: user.userId,
         kind: 'user',
         realm: this.options.realm,
         displayName: user.displayName,
         scopeKey: this.scopeCeiling()
+      },
+      session: {
+        id: session.sessionId,
+        dataScope: sessionDataScope(session)
       }
     }
-    return undefined
+  }
+
+  /** Persist the verified data scope on the session; returns the new version. */
+  async updateSessionScope(sessionId: string, scope: VerifiedDataScope): Promise<{ version: number }> {
+    return this.db.transaction(this.serviceContext(), async () => {
+      const session = await this.sessions.findOne({ sessionId })
+      if (!session || session.revokedAt) throw new NotFoundError()
+      const current = session.scopeVersion ?? 0
+      const unchanged =
+        session.tenantId === scope.tenantId &&
+        (session.workspaceId ?? undefined) === scope.workspaceId &&
+        (session.projectId ?? undefined) === scope.projectId
+      if (unchanged) return { version: current < 0 ? 0 : current }
+      const next = (current < 0 ? 0 : current) + 1
+      await this.sessions.nativeUpdate(
+        { sessionId },
+        {
+          tenantId: scope.tenantId,
+          workspaceId: scope.workspaceId ?? null,
+          projectId: scope.projectId ?? null,
+          scopeVersion: next,
+          scopeUpdatedAt: new Date()
+        }
+      )
+      await this.audit({
+        action: 'SCOPE_SELECTED',
+        success: true,
+        code: 'OK',
+        userId: session.userId
+      })
+      return { version: next }
+    })
+  }
+
+  private async findTenant(tenantId: string): Promise<{ status: string } | undefined> {
+    try {
+      const row = await this.db
+        .boundaryRepository(TenantRecord, { applicationId: this.options.applicationId })
+        .findOne({ tenantId })
+      return row ? { status: row.status } : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private async findMembership(userId: string, tenantId: string): Promise<{ id: string; status: string } | undefined> {
+    const row = await this.memberships.findOne({ tenantId, userId })
+    return row ? { id: row.membershipId, status: row.status } : undefined
+  }
+
+  private async findWorkspace(tenantId: string, workspaceId: string): Promise<{ status: string } | undefined> {
+    try {
+      const row = await this.db
+        .boundaryRepository(ConsoleWorkspaceEntity, { tenantId })
+        .findOne({ workspaceId, tenantId })
+      return row ? { status: row.status } : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private async findProject(
+    tenantId: string,
+    workspaceId: string,
+    projectId: string
+  ): Promise<{ status: string } | undefined> {
+    try {
+      const row = await this.db
+        .boundaryRepository(ConsoleProjectEntity, { tenantId, workspaceId })
+        .findOne({ projectId, tenantId, workspaceId })
+      return row ? { status: row.status } : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private async findWorkspaceMembership(
+    userId: string,
+    tenantId: string,
+    workspaceId: string
+  ): Promise<{ id: string } | undefined> {
+    try {
+      const row = await this.db
+        .boundaryRepository(WorkspaceMemberEntity, { tenantId, workspaceId })
+        .findOne({ tenantId, workspaceId, userId })
+      return row ? { id: row.workspaceMemberId } : undefined
+    } catch {
+      return undefined
+    }
   }
 
   /**

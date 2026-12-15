@@ -9,6 +9,7 @@ export function registerOptionsRoleEndpoint(api: ApiRegistry, iam: IamService): 
     method: 'GET',
     path: '/api/iam/roles/options',
     access: { type: 'resource', resource: 'iam.role:read', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: async (request) => {
       const roles = await iam.listRoles(tenantOf(request.context))
       return roles

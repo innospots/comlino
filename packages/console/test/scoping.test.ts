@@ -1,7 +1,15 @@
 import { portalRealmEntities } from '@comlino/portal'
 import { Context } from 'cordis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
+import {
+  AUTHORIZATION_CONTEXT_BRAND,
+  VERIFIED_DATA_SCOPE_BRAND,
+  dataScopeFromScope,
+  type AuthorizationContext,
+  type DataScope,
+  type Scope,
+  type VerifiedDataScope
+} from '@comlino/base'
 import { createOrm, DatabaseService, type EntityClassLike, type Orm } from '@comlino/core/database'
 import {
   ProjectRepository,
@@ -45,6 +53,13 @@ afterAll(async () => {
   await orm.close(true)
 })
 
+/** Verified data scope mirroring the selected authorization scope. */
+function dataScopeFor(scope: Scope): DataScope {
+  const data = dataScopeFromScope(scope)
+  if (data.level === 'none') return data
+  return { ...data, [VERIFIED_DATA_SCOPE_BRAND]: true } as VerifiedDataScope
+}
+
 /** Branded context; a repository rejects anything whose resource differs. */
 function contextFor(
   resource: string,
@@ -58,6 +73,7 @@ function contextFor(
     traceId: 'trace',
     principal: { id: principalId, kind: 'user' },
     scope,
+    dataScope: dataScopeFor(scope),
     locale: 'en-US',
     timezone: 'UTC',
     resource,

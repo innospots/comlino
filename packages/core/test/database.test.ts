@@ -9,9 +9,11 @@ import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino
 import type { DatabaseConfig } from '@comlino/core/config'
 import {
   TenantEntity,
+  WorkspaceEntity,
   createOrm,
   DatabaseService,
   TenantRepository,
+  WorkspaceRepository,
   MigrationCatalog,
   MigrationRunner,
   splitSqlStatements
@@ -42,6 +44,19 @@ class CustomerEntity extends TenantEntity {
 
   @Property({ version: true, type: 'integer' })
   version = 0
+}
+
+@Entity({ tableName: 'test_workspace_probe' })
+class WorkspaceProbeEntity extends WorkspaceEntity {
+  @PrimaryKey({ type: 'string', length: 32 })
+  probeId: string = createEntityId(this.constructor as unknown as { idPrefix(): string; name?: string })
+
+  static override idPrefix(): string {
+    return 'wpr'
+  }
+
+  @Property({ type: 'string', length: 128 })
+  name!: string
 }
 
 const databaseConfig: DatabaseConfig = {
@@ -237,6 +252,34 @@ describe('scoped repository boundary', () => {
     expect(await t2.findOne({ customerId: row.customerId })).toBeNull()
     expect(await t1.count()).toBe(1)
     expect(await t2.count()).toBe(0)
+    await orm.close(true)
+  })
+
+  it('rejects a create whose payload scope differs from the boundary', async () => {
+    const { orm, db } = await setup()
+    const t1 = db.boundaryRepository(CustomerEntity, { tenantId: 't1' })
+    const t2 = db.boundaryRepository(CustomerEntity, { tenantId: 't2' })
+    await expect(t1.create({ name: 'Forged', tenantId: 't2' })).rejects.toThrow(/scope mismatch|CONFLICT/)
+    expect(await t2.count()).toBe(0)
+    await orm.close(true)
+  })
+
+  it('rejects creating a workspace row from tenant scope', async () => {
+    const orm = await createOrm({
+      database: databaseConfig,
+      entities: [CustomerEntity, WorkspaceProbeEntity],
+      memory: true
+    })
+    const db = new DatabaseService(new Context(), orm)
+    await db.createSchema()
+    const repo = new WorkspaceRepository(db, {
+      entity: WorkspaceProbeEntity,
+      resource: 'test.probe:list',
+      idField: 'probeId',
+      creatableFields: ['name']
+    })
+    await expect(repo.create(authz('t1', 'test.probe:list'), { name: 'NoWorkspace' })).rejects.toThrow(/AUTH.FORBIDDEN/)
+    expect(await db.boundaryRepository(WorkspaceProbeEntity, {}).count()).toBe(0)
     await orm.close(true)
   })
 })

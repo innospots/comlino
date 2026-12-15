@@ -19,12 +19,14 @@ import {
   scopeContains,
   validatePredicate,
   type AuthorizationContext,
+  type DataScope,
   type FieldAccess,
   type Predicate,
   type Principal,
   type RequestContext,
   type Scope,
-  type ScopeType
+  type ScopeType,
+  type VerifiedDataScope
 } from '@comlino/base'
 import type { AccessPolicy, RouteDefinition } from '../api/index.js'
 
@@ -83,12 +85,25 @@ export interface AuthenticationRequest {
   userAgent?: string
 }
 
+/** Verified identity plus optional server-side session data scope. */
+export interface AuthenticatedIdentity {
+  principal: Principal
+  session?: {
+    id: string
+    dataScope: DataScope
+  }
+}
+
 /**
  * Authentication port. Console identity implements it; Service never imports
  * Console. Returning undefined means anonymous.
  */
 export interface AuthProvider {
   authenticate(request: AuthenticationRequest): Promise<Principal | undefined>
+  /** When implemented, also returns the session's authoritative data scope. */
+  authenticateIdentity?(request: AuthenticationRequest): Promise<AuthenticatedIdentity | undefined>
+  /** Persist a verified scope after a legacy session's cookie fallback is checked. */
+  commitScope?(sessionId: string, scope: VerifiedDataScope): Promise<{ version: number } | void>
   /** Optional session revocation check for long-lived connections. */
   revalidate?(principal: Principal): Promise<boolean>
 }
@@ -165,12 +180,30 @@ export class AccessGuard {
 
   /** Authenticate; public routes may ignore an invalid token and stay anonymous. */
   async authenticate(request: AuthenticationRequest, optional = false): Promise<Principal | undefined> {
+    return (await this.authenticateIdentity(request, optional))?.principal
+  }
+
+  /** Authenticate and carry the session's authoritative data scope when available. */
+  async authenticateIdentity(
+    request: AuthenticationRequest,
+    optional = false
+  ): Promise<AuthenticatedIdentity | undefined> {
     try {
-      return await this.authProvider.authenticate(request)
+      if (this.authProvider.authenticateIdentity) {
+        return await this.authProvider.authenticateIdentity(request)
+      }
+      const principal = await this.authProvider.authenticate(request)
+      return principal ? { principal } : undefined
     } catch (error) {
       if (optional && error instanceof AuthenticationError) return undefined
       throw error
     }
+  }
+
+  /** Persist a verified legacy-session scope; no-op when the provider has no writer. */
+  async commitScope(sessionId: string, scope: VerifiedDataScope): Promise<{ version?: number }> {
+    const result = await this.authProvider.commitScope?.(sessionId, scope)
+    return result?.version !== undefined ? { version: result.version } : {}
   }
 
   /**

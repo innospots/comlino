@@ -15,6 +15,7 @@ export function registerListTasksEndpoint(
     tags: ['project/tasks'],
     path: TASK_API_PATH,
     access: { type: 'resource', resource: TASK_RESOURCE, scope: 'project' },
+    dataScope: { require: 'project' },
     handler: async (request) => {
       const tasks = await service.list(requireTaskAuthorization(request))
       return tasks.map(toProjectTaskVo)

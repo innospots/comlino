@@ -9,6 +9,7 @@ export function registerListNavigationEndpoint(api: ApiRegistry, navigation: Nav
     method: 'GET',
     path: '/api/system/navigation',
     access: { type: 'resource', resource: 'system.navigation:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: async (request) => {
       const allowed = await iam.effectiveResourceCodes(request.context.principal, request.context.scope)
       return navigation.visible(allowed)

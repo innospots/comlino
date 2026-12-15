@@ -11,6 +11,7 @@ export function registerListOperationLogEndpoint(api: ApiRegistry, audit: AuditS
     method: 'GET',
     path: '/api/audit/operations',
     access: { type: 'resource', resource: 'audit.operation:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => {
       const query = queryOf(request)
       const selected = tenantOf(request.context)

@@ -395,6 +395,12 @@ export const applicationSchema = {
         "csrf": {
           "type": "boolean"
         },
+        "scopeHeaders": {
+          "enum": [
+            "any",
+            "service-only"
+          ]
+        },
         "cookie": {
           "type": "object",
           "properties": {

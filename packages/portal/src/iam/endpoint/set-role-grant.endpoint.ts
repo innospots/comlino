@@ -11,6 +11,7 @@ export function registerSetRoleGrantEndpoint(api: ApiRegistry, iam: IamService):
     method: 'PUT',
     path: '/api/iam/roles/:id/grants',
     access: { type: 'resource', resource: 'iam.role:grant', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     audit: { action: 'iam.roles.grants.set', resource: 'iam.role:grant', targetId: 'params.id' },
     schema: { body: GRANTS_SCHEMA },
     handler: async (request) => {

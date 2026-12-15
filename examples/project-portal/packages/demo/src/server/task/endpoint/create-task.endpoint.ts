@@ -18,6 +18,7 @@ export function registerCreateTaskEndpoint(
     successStatus: 201,
     path: TASK_API_PATH,
     access: { type: 'resource', resource: TASK_RESOURCE, scope: 'project' },
+    dataScope: { require: 'project' },
     schema: { body: CREATE_TASK_SCHEMA },
     audit: { action: 'example.project.demo.task.create', resource: TASK_RESOURCE },
     handler: async (request) =>

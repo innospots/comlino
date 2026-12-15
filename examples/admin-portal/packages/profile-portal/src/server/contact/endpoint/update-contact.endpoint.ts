@@ -17,6 +17,7 @@ export function registerUpdateContactEndpoint(
     tags: ['profile/contact'],
     path: CONTACT_API,
     access: { type: 'resource', resource: CONTACT_UPDATE, scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     schema: { body: CONTACT_UPDATE_SCHEMA },
     audit: { action: 'example.profile.contact.update', resource: CONTACT_UPDATE },
     handler: async (request) => {

@@ -15,6 +15,7 @@ export function registerReadPreferenceEndpoint(
     tags: ['profile/preference'],
     path: PREFERENCE_API,
     access: { type: 'resource', resource: PREFERENCE_READ, scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: async (request) => {
       const context = requireAuthorization(request)
       return toPreferenceVo(await services.preference.get(context, context.principal.id))

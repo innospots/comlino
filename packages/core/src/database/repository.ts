@@ -23,6 +23,34 @@ import {
 } from '@comlino/base'
 import type { AppEntityManager } from './driver.js'
 import type { DatabaseService } from './service.js'
+import { entityScopeOf, type EntityScopeLevel } from './entity-scope.js'
+
+/** Derive scope columns from entity inheritance; explicit maps may only rename columns. */
+function deriveScopeFields<T extends object>(entity: EntityClass<T>, explicit?: ScopeFieldMap, minimum?: EntityScopeLevel): ScopeFieldMap {
+  const metadata = entityScopeOf(entity)
+  if (minimum) {
+    const rank = { global: 0, tenant: 1, workspace: 2, project: 3 } as const
+    if (rank[metadata.level] < rank[minimum]) {
+      throw new Error(
+        `ENTITY_SCOPE_MISMATCH: entity ${entity.name} is ${metadata.level}-scoped and cannot use a ${minimum} repository`
+      )
+    }
+  }
+  if (metadata.level === 'global') {
+    if (explicit && Object.keys(explicit).length > 0) {
+      throw new Error(`ENTITY_SCOPE_MISMATCH: global entity ${entity.name} cannot declare scope columns`)
+    }
+    return {}
+  }
+  const rank = { global: 0, tenant: 1, workspace: 2, project: 3 } as const
+  const ceiling = minimum ? rank[minimum] : 3
+  const derived: ScopeFieldMap = {
+    ...(metadata.fields.tenantId ? { tenantId: metadata.fields.tenantId } : {}),
+    ...(ceiling >= 2 && metadata.fields.workspaceId ? { workspaceId: metadata.fields.workspaceId } : {}),
+    ...(ceiling >= 3 && metadata.fields.projectId ? { projectId: metadata.fields.projectId } : {})
+  }
+  return { ...derived, ...(explicit ?? {}) }
+}
 
 /** Maps logical scope fields to entity property names. */
 export interface ScopeFieldMap {
@@ -145,7 +173,7 @@ export class BaseRepository<T extends object> {
     this.entity = options.entity
     this.resource = options.resource
     this.idField = options.idField
-    this.scopeFields = options.scopeFields ?? {}
+    this.scopeFields = deriveScopeFields(options.entity, options.scopeFields)
     this.updatableFields = new Set(options.updatableFields ?? [])
     this.creatableFields = options.creatableFields ? new Set(options.creatableFields) : undefined
     this.allowedSorts = options.allowedSorts ? new Set(options.allowedSorts) : undefined
@@ -382,6 +410,10 @@ export class BaseRepository<T extends object> {
   }
 
   protected prepareCreate(context: AuthorizationContext, data: Record<string, unknown>): Record<string, unknown> {
+    // Reject a context that is too shallow for the entity's declared scope
+    // (e.g. creating a workspace row from tenant scope) instead of writing a
+    // row with an empty scope column.
+    scopeFilter<T>(context.scope, this.scopeFields)
     const payload: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(data)) {
       if (PROTECTED_FIELDS.has(key) || key === this.idField) continue
@@ -553,18 +585,18 @@ export class BoundaryRepository<T extends object> {
 
   private withScope(data: Record<string, unknown>): RequiredEntityData<T> {
     const payload = { ...data } as Record<string, unknown>
-    if (this.applicationField && this.scope.applicationId !== undefined && payload[this.applicationField] === undefined) {
-      payload[this.applicationField] = this.scope.applicationId
+    const assign = (field: string | undefined, value: string | undefined): void => {
+      if (!field || value === undefined) return
+      const existing = payload[field]
+      if (existing !== undefined && existing !== value) {
+        throw new ConflictError(undefined, { field, reason: 'scope mismatch' })
+      }
+      payload[field] = value
     }
-    if (this.scopeFields.tenantId && this.scope.tenantId !== undefined && payload[this.scopeFields.tenantId] === undefined) {
-      payload[this.scopeFields.tenantId] = this.scope.tenantId
-    }
-    if (this.scopeFields.workspaceId && this.scope.workspaceId !== undefined && payload[this.scopeFields.workspaceId] === undefined) {
-      payload[this.scopeFields.workspaceId] = this.scope.workspaceId
-    }
-    if (this.scopeFields.projectId && this.scope.projectId !== undefined && payload[this.scopeFields.projectId] === undefined) {
-      payload[this.scopeFields.projectId] = this.scope.projectId
-    }
+    assign(this.applicationField, this.scope.applicationId)
+    assign(this.scopeFields.tenantId, this.scope.tenantId)
+    assign(this.scopeFields.workspaceId, this.scope.workspaceId)
+    assign(this.scopeFields.projectId, this.scope.projectId)
     return payload as RequiredEntityData<T>
   }
 }
@@ -579,7 +611,7 @@ export class TenantRepository<T extends object> extends BaseRepository<T> {
   constructor(db: DatabaseService, options: Omit<RepositoryOptions<T>, 'scopeFields'> & { scopeFields?: ScopeFieldMap }) {
     super(db, {
       ...options,
-      scopeFields: { tenantId: 'tenantId', ...options.scopeFields }
+      scopeFields: deriveScopeFields(options.entity, options.scopeFields, 'tenant')
     })
   }
 }
@@ -589,7 +621,7 @@ export class WorkspaceRepository<T extends object> extends BaseRepository<T> {
   constructor(db: DatabaseService, options: Omit<RepositoryOptions<T>, 'scopeFields'> & { scopeFields?: ScopeFieldMap }) {
     super(db, {
       ...options,
-      scopeFields: { tenantId: 'tenantId', workspaceId: 'workspaceId', ...options.scopeFields }
+      scopeFields: deriveScopeFields(options.entity, options.scopeFields, 'workspace')
     })
   }
 }
@@ -599,7 +631,7 @@ export class ProjectRepository<T extends object> extends BaseRepository<T> {
   constructor(db: DatabaseService, options: Omit<RepositoryOptions<T>, 'scopeFields'> & { scopeFields?: ScopeFieldMap }) {
     super(db, {
       ...options,
-      scopeFields: { tenantId: 'tenantId', workspaceId: 'workspaceId', projectId: 'projectId', ...options.scopeFields }
+      scopeFields: deriveScopeFields(options.entity, options.scopeFields, 'project')
     })
   }
 }

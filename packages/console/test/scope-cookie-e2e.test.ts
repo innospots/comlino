@@ -172,14 +172,30 @@ describe('cookie scope over a real listener', () => {
       expect(body.data.scope).toEqual({ type: 'tenant', tenantId })
       expect(body.data.permissions.length).toBeGreaterThan(0)
 
-      // A hand-edited cookie selects a scope but never grants one.
+      // A hand-edited cookie cannot override the server-side session scope.
       const forged = await fetch(`${base}/api/auth/me`, {
         headers: {
           accept: 'application/json',
           cookie: `comlino_session=${jar.get('comlino_session')}; comlino_tenant=tnt_forged`
         }
       })
-      expect((await forged.json()).data.permissions).toEqual([])
+      const forgedBody = await forged.json()
+      expect(forgedBody.data.scope).toEqual({ type: 'tenant', tenantId })
+      expect(forgedBody.data.permissions.length).toBeGreaterThan(0)
+
+      // Scope cookies are only a mirror: the session row alone selects the tenant.
+      const sessionOnly = await fetch(`${base}/api/auth/me`, {
+        headers: {
+          accept: 'application/json',
+          cookie: `comlino_session=${jar.get('comlino_session')}`
+        }
+      })
+      const sessionOnlyBody = await sessionOnly.json()
+      expect(sessionOnlyBody.data.scope).toEqual({ type: 'tenant', tenantId })
+      // A missing/stale scope cookie is corrected from the session row.
+      expect(
+        sessionOnly.headers.getSetCookie().some((entry) => entry.startsWith(`comlino_tenant=${tenantId}`))
+      ).toBe(true)
 
       // CSRF still guards cookie-authenticated writes.
       const noCsrf = await call('/api/auth/password', {

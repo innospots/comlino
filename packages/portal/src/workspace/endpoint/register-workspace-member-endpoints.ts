@@ -10,6 +10,7 @@ export function registerWorkspaceMemberEndpoints(api: ApiRegistry, workspaces: W
     method: 'GET',
     path,
     access: { type: 'resource', resource: WORKSPACE_MEMBER_LIST, scope: 'workspace' },
+    dataScope: { require: 'workspace' },
     handler: (request) => workspaces.listMembers(authorizationOf(request), (request.params as { workspaceId: string }).workspaceId)
   })
   api.register({
@@ -17,6 +18,7 @@ export function registerWorkspaceMemberEndpoints(api: ApiRegistry, workspaces: W
     method: 'PUT',
     path: path + '/:userId',
     access: { type: 'resource', resource: WORKSPACE_MEMBER_MANAGE, scope: 'workspace' },
+    dataScope: { require: 'workspace' },
     handler: async (request) => {
       const { workspaceId, userId } = request.params as { workspaceId: string; userId: string }
       await workspaces.addMember(authorizationOf(request), workspaceId, userId)
@@ -28,6 +30,7 @@ export function registerWorkspaceMemberEndpoints(api: ApiRegistry, workspaces: W
     method: 'DELETE',
     path: path + '/:userId',
     access: { type: 'resource', resource: WORKSPACE_MEMBER_MANAGE, scope: 'workspace' },
+    dataScope: { require: 'workspace' },
     handler: async (request) => {
       const { workspaceId, userId } = request.params as { workspaceId: string; userId: string }
       await workspaces.removeMember(authorizationOf(request), workspaceId, userId)

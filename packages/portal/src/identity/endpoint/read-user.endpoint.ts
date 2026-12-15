@@ -9,6 +9,7 @@ export function registerReadUserEndpoint(api: ApiRegistry, identity: IdentitySer
     method: 'GET',
     path: '/api/iam/users/:id',
     access: { type: 'resource', resource: 'iam.user:read', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) =>
       identity.getUser((request.params as { id: string }).id, tenantOf(request.context))
   })

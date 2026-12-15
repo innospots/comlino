@@ -24,9 +24,12 @@ export interface ScopeSelection {
   projectId?: string
 }
 
+/** Browser event emitted after a successful scope switch. */
+export const SCOPE_CHANGED_EVENT = 'comlino:scope-changed'
+
 /** Outcome of a switch: the scope the server actually decided to store. */
 export type SwitchScopeResult =
-  | { ok: true; scope: Record<string, unknown> }
+  | { ok: true; scope: Record<string, unknown>; scopeVersion?: number }
   /** `status` is the HTTP status: 401 anonymous, 404 not a member / unknown id. */
   | { ok: false; status: number; message: string }
 
@@ -60,7 +63,7 @@ export async function switchScope(
     return { ok: false, status: 0, message: error instanceof Error ? error.message : 'network error' }
   }
   const body = (await response.json().catch(() => undefined)) as
-    | { success?: boolean; data?: { scope?: Record<string, unknown> }; message?: string }
+    | { success?: boolean; data?: { scope?: Record<string, unknown>; scopeVersion?: number }; message?: string }
     | undefined
   if (!response.ok || body?.success !== true) {
     return {
@@ -69,7 +72,17 @@ export async function switchScope(
       message: typeof body?.message === 'string' ? body.message : `switch failed (${response.status})`
     }
   }
-  return { ok: true, scope: body.data?.scope ?? {} }
+  const result: SwitchScopeResult = {
+    ok: true,
+    scope: body.data?.scope ?? {},
+    ...(typeof body.data?.scopeVersion === 'number' ? { scopeVersion: body.data.scopeVersion } : {})
+  }
+  // Pages that keep dataSources mounted can listen and refetch instead of
+  // rendering stale data from the previous scope.
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SCOPE_CHANGED_EVENT, { detail: result }))
+  }
+  return result
 }
 
 /** Read the value of one cookie, or `undefined` outside a browser. */

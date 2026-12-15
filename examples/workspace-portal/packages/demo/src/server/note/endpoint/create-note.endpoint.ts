@@ -18,6 +18,7 @@ export function registerCreateNoteEndpoint(
     successStatus: 201,
     path: NOTE_API_PATH,
     access: { type: 'resource', resource: NOTE_RESOURCE, scope: 'workspace' },
+    dataScope: { require: 'workspace' },
     schema: { body: CREATE_NOTE_SCHEMA },
     audit: { action: 'example.workspace.demo.note.create', resource: NOTE_RESOURCE },
     handler: async (request) =>

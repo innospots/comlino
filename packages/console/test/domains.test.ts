@@ -1,7 +1,14 @@
 import { portalRealmEntities, PortalRoleBindingEntity } from '@comlino/portal'
 import { Context } from 'cordis'
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
-import { AUTHORIZATION_CONTEXT_BRAND, type AuthorizationContext } from '@comlino/base'
+import {
+  AUTHORIZATION_CONTEXT_BRAND,
+  VERIFIED_DATA_SCOPE_BRAND,
+  dataScopeFromScope,
+  type AuthorizationContext,
+  type Scope,
+  type VerifiedDataScope
+} from '@comlino/base'
 import type { ContributionSnapshot } from '@comlino/core/runtime'
 import type { FilterQuery } from '@mikro-orm/core'
 import { createOrm, DatabaseService, type EntityClassLike } from '@comlino/core/database'
@@ -113,19 +120,26 @@ function context(tenantId = 't1', principalId = 'u1'): AuthorizationContext {
   return contextWithResource('console.home:read', tenantId, principalId)
 }
 
+function verifiedScope(scope: Scope) {
+  const data = dataScopeFromScope(scope)
+  return data.level === 'none' ? data : { ...data, [VERIFIED_DATA_SCOPE_BRAND]: true }
+}
+
 /** Branded context for a specific resource; repositories reject a mismatch. */
 function contextWithResource(
   resource: string,
   tenantId = 't1',
   principalId = 'u1'
 ): AuthorizationContext {
+  const scope = { type: 'tenant' as const, tenantId }
   return {
     applicationId: 'app',
     realm: 'portal',
     requestId: 'r',
     traceId: 't',
     principal: { id: principalId, kind: 'user' },
-    scope: { type: 'tenant', tenantId },
+    scope,
+    dataScope: verifiedScope(scope),
     locale: 'en-US',
     timezone: 'UTC',
     resource,
@@ -146,10 +160,12 @@ describe('console domain services', () => {
     await expect(workspaces.create(createContext, { code: 'w1', name: 'Duplicate' })).rejects.toThrow(/CONFLICT/)
     expect((await workspaces.list(listContext)).map((row) => row.code)).toContain('w1')
     const projects = new ProjectService(new ProjectRepository(db))
+    const projectScope = { type: 'workspace' as const, tenantId: 't1', workspaceId: workspace.id }
     const projectContext = {
       ...createContext,
       resource: 'project.project:create',
-      scope: { type: 'workspace' as const, tenantId: 't1', workspaceId: workspace.id }
+      scope: projectScope,
+      dataScope: verifiedScope(projectScope)
     } as AuthorizationContext
     const projectListContext = { ...projectContext, resource: 'project.project:list' }
     await projects.create(projectContext, { code: 'p1', name: 'Project' })

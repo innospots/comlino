@@ -15,8 +15,14 @@ import fastifyStatic from '@fastify/static'
 import { resolve } from 'node:path'
 import {
   ANONYMOUS_PRINCIPAL,
+  AuthenticationError,
   AuthorizationError,
+  dataScopeFromScope,
+  isAuthenticated,
+  scopeFromDataScope,
+  scopeKey,
   type AuthorizationContext,
+  type DataScope,
   type Principal,
   type RequestContext
 } from '@comlino/base'
@@ -25,14 +31,16 @@ import { withLogContext, type LoggingService } from '@comlino/core/logging'
 import type { I18nService } from '@comlino/core/i18n'
 import type { ReadinessService } from '@comlino/core/runtime'
 import { ApiRegistry, type RouteDefinition } from '../api/index.js'
-import { createRequestContext, headerValue, parseScopeSelector, resolveRequestId, resolveTraceId } from '../context/index.js'
+import { createRequestContext, headerValue, parseScopeSelector, resolveRequestId, resolveTraceId, scopeCookies } from '../context/index.js'
 import {
   AccessGuard,
   AnonymousAuthProvider,
   DefaultDenyAuthorizationPort,
   defaultScopePolicy,
   type AuthProvider,
+  type AuthenticatedIdentity,
   type AuthorizationPort,
+  type ScopeAccessHandler,
   type ScopePolicy
 } from '../security/index.js'
 import { assertSchema } from '../validation/index.js'
@@ -66,6 +74,8 @@ export interface HttpServerOptions {
   readiness: ReadinessService
   /** Authentication port; defaults to anonymous if omitted. */
   authProvider?: AuthProvider
+  /** Data-scope ownership handler; required by routes declaring dataScope. */
+  scopeAccessHandler?: ScopeAccessHandler
   /** Authorization port; defaults to deny if omitted. */
   authorizationPort?: AuthorizationPort
   /** Optional business audit sink. */
@@ -89,6 +99,11 @@ export interface HttpServerOptions {
   multipartFileSize?: number
   /** Same-port static assets and SPA fallback (production build output). */
   static?: { root: string; prefix?: string; spa?: boolean; index?: string }
+  /**
+   * Header scope selector policy. `any` preserves current compatible behavior;
+   * `service-only` ignores x-comlino-* scope headers for user principals.
+   */
+  scopeHeaders?: 'any' | 'service-only'
   /**
    * Additional read-only asset roots mounted at their own prefixes, e.g. packed
    * module assets at `/modules/<id>/<version>`. Registered as framework-owned
@@ -417,25 +432,48 @@ export class HttpServer {
     }
     const publicRoute = route.access.type === 'public'
     let principal: Principal = ANONYMOUS_PRINCIPAL
+    let identity: AuthenticatedIdentity | undefined
     try {
-      principal = (await this.guard.authenticate(authRequest, publicRoute)) ?? ANONYMOUS_PRINCIPAL
+      identity = await this.guard.authenticateIdentity(authRequest, publicRoute)
+      principal = identity?.principal ?? ANONYMOUS_PRINCIPAL
     } catch (error) {
       await recordAuditFailure(this.audit, this.options.logging, route, state, error, undefined)
       throw error
     }
     const query = (request.query ?? {}) as Record<string, unknown>
-    const readOnly = request.method === 'GET' || request.method === 'HEAD'
-    const scope = parseScopeSelector({
+    const allowHeaderScope =
+      this.options.scopeHeaders !== 'service-only' ||
+      principal.kind === 'service' ||
+      principal.kind === 'system'
+    const parsedScope = parseScopeSelector({
       // The selected scope normally arrives as cookies; the headers stay for
-      // programmatic callers and explicitly override the cookie value.
+      // programmatic callers and explicitly override the cookie value. URL query
+      // parameters are never consulted.
       cookieHeader: headerValue(request.headers, 'cookie'),
-      scopeHeader: headerValue(request.headers, 'x-comlino-scope'),
-      tenantHeader: headerValue(request.headers, 'x-comlino-tenant'),
-      workspaceHeader: headerValue(request.headers, 'x-comlino-workspace'),
-      projectHeader: headerValue(request.headers, 'x-comlino-project'),
-      // Query selectors are a read-only convenience; mutations must use cookies.
-      query: readOnly ? query : undefined
+      ...(allowHeaderScope
+        ? {
+            scopeHeader: headerValue(request.headers, 'x-comlino-scope'),
+            tenantHeader: headerValue(request.headers, 'x-comlino-tenant'),
+            workspaceHeader: headerValue(request.headers, 'x-comlino-workspace'),
+            projectHeader: headerValue(request.headers, 'x-comlino-project')
+          }
+        : {}),
+      emptyScope: this.options.realm === 'portal' ? 'none' : 'system'
     })
+    // Session-backed requests use the server-side session scope; cookie scope
+    // values are only a mirror. Legacy sessions (version < 0) and token callers
+    // fall back to the selector resolution above.
+    let scope = parsedScope
+    let dataScope: DataScope = dataScopeFromScope(parsedScope, 0)
+    const bearerToken = headerValue(request.headers, 'authorization') !== undefined
+    if (!bearerToken && identity?.session && identity.session.dataScope.version >= 0) {
+      // Browser session: the server-side session row is authoritative; cookie
+      // scope values are only a mirror.
+      dataScope = identity.session.dataScope
+      scope = scopeFromDataScope(dataScope)
+    } else if (identity?.session) {
+      dataScope = dataScopeFromScope(parsedScope, 0)
+    }
     const locale = this.options.i18n.resolveLocale({
       requested: [headerValue(request.headers, 'x-comlino-locale')],
       acceptLanguage: headerValue(request.headers, 'accept-language')
@@ -445,6 +483,7 @@ export class HttpServer {
       realm: this.options.realm,
       principal,
       scope,
+      dataScope,
       locale: locale.locale,
       timezone: headerValue(request.headers, 'x-comlino-timezone') ?? locale.timezone,
       requestId: state.requestId,
@@ -455,12 +494,74 @@ export class HttpServer {
     state.context = context
     let authorization: AuthorizationContext | undefined
     try {
+      if (route.dataScope && route.dataScope.require !== 'none') {
+        // Authentication precedes scope verification so anonymous callers get 401,
+        // not a misleading 403 from the ownership handler.
+        if (route.access.type !== 'public' && !isAuthenticated(principal)) throw new AuthenticationError()
+        if (!this.options.scopeAccessHandler) {
+          throw new AuthorizationError(undefined, { reason: 'scope access handler is not configured' })
+        }
+        const verified = await this.options.scopeAccessHandler.verify({
+          principal,
+          requested: {
+            ...(dataScope.tenantId !== undefined ? { tenantId: dataScope.tenantId } : {}),
+            ...(dataScope.workspaceId !== undefined ? { workspaceId: dataScope.workspaceId } : {}),
+            ...(dataScope.projectId !== undefined ? { projectId: dataScope.projectId } : {})
+          },
+          required: route.dataScope.require,
+          ...(route.dataScope.workspaceMembership !== undefined
+            ? { workspaceMembership: route.dataScope.workspaceMembership }
+            : {}),
+          ...(route.dataScope.projectMembership !== undefined
+            ? { projectMembership: route.dataScope.projectMembership }
+            : {}),
+          version: dataScope.version
+        })
+        let committedVersion = verified.version
+        // Legacy sessions created before scope storage fall back to the cookie once;
+        // persist the verified selection so later requests use the session directly.
+        if (identity?.session && identity.session.dataScope.version < 0) {
+          try {
+            const committed = await this.guard.commitScope(identity.session.id, verified)
+            if (committed.version !== undefined) committedVersion = committed.version
+          } catch {
+            // Migration write is best-effort; the request itself was already verified.
+          }
+        }
+        dataScope = committedVersion === verified.version ? verified : { ...verified, version: committedVersion }
+        scope = scopeFromDataScope(verified)
+        context = { ...context, scope, dataScope }
+        state.context = context
+      }
       authorization = await this.guard.guard(route, context)
       if (authorization) {
         context = { ...context, scope: authorization.scope }
         state.context = context
       }
       state.authorization = authorization
+      reply.header('x-comlino-scope-version', String(context.dataScope?.version ?? 0))
+      if (!bearerToken && identity?.session && identity.session.dataScope.version >= 0) {
+        const sessionScope = scopeFromDataScope(identity.session.dataScope)
+        if (scopeKey(sessionScope) !== scopeKey(parsedScope)) {
+          this.options.logging.get('http.scope').warn(
+            {
+              requestId: state.requestId,
+              userId: principal.id,
+              resolved: scopeKey(sessionScope),
+              cookie: scopeKey(parsedScope)
+            },
+            'SCOPE_STALE cookie resynced from session'
+          )
+          const cookie = this.options.config.config.security?.cookie
+          reply.header(
+            'set-cookie',
+            scopeCookies(sessionScope, {
+              secure: cookie?.secure ?? false,
+              sameSite: cookie?.sameSite ?? 'lax'
+            })
+          )
+        }
+      }
     } catch (error) {
       await recordAuditFailure(this.audit, this.options.logging, route, state, error, context)
       throw error
@@ -489,6 +590,7 @@ export class HttpServer {
     const handlerRequest = {
       context,
       authorization,
+      ...(identity?.session !== undefined ? { session: identity.session } : {}),
       query: querystring,
       body,
       params,

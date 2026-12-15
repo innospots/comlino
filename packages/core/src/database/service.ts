@@ -7,10 +7,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { Service } from 'cordis'
 import type { Context } from 'cordis'
-import type { ExecutionContext, RequestContext } from '@comlino/base'
+import type { ExecutionContext, Principal, RequestContext, VerifiedDataScope } from '@comlino/base'
+import { AuthorizationError } from '@comlino/base'
 import type { EntityClass } from '@mikro-orm/core'
 import type { Orm, AppEntityManager } from './driver.js'
 import { BoundaryRepository, type BoundaryRepositoryScope } from './repository.js'
+import { DataRepository, type DataRepositoryOptions } from './data-repository.js'
+import { entityScopeOf } from './entity-scope.js'
 
 interface UnitOfWork {
   em: AppEntityManager
@@ -34,14 +37,29 @@ export class DatabaseService extends Service {
   static provide = 'database'
   private readonly storage = new AsyncLocalStorage<UnitOfWork>()
   private readonly orm: Orm
+  private systemAccessListener?: (event: SystemAccessEvent) => void | Promise<void>
 
   constructor(ctx: Context, orm: Orm) {
     super(ctx, 'database')
     this.orm = orm
   }
 
+  /** Register an audit sink for explicit system-scope access. */
+  setSystemAccessListener(listener: ((event: SystemAccessEvent) => void | Promise<void>) | undefined): void {
+    this.systemAccessListener = listener
+  }
+
+  /**
+   * @deprecated Accessing the raw EntityManager bypasses scope enforcement.
+   * Use boundaryRepository/systemRepository/DataRepository instead.
+   */
   get raw(): Orm {
     return this.orm
+  }
+
+  /** Whether an entity class is registered in this ORM. */
+  hasEntity(entity: EntityClass<object>): boolean {
+    return this.orm.getMetadata().has(entity)
   }
 
   /** Current unit of work, or a fresh fork when outside a managed scope. */
@@ -58,6 +76,53 @@ export class DatabaseService extends Service {
    */
   boundaryRepository<T extends object>(entity: EntityClass<T>, scope: BoundaryRepositoryScope): BoundaryRepository<T> {
     return new BoundaryRepository(this, entity, scope)
+  }
+
+  /**
+   * Request-level repository for a scoped (tenant/workspace/project) entity.
+   * Conditions are derived from entity inheritance and the verified data scope.
+   */
+  repository<T extends object>(
+    entity: EntityClass<T>,
+    dataScope: VerifiedDataScope,
+    options: DataRepositoryOptions<T>
+  ): DataRepository<T> {
+    if (entityScopeOf(entity).level === 'global') {
+      throw new AuthorizationError(undefined, { reason: 'global entity requires globalRepository' })
+    }
+    return new DataRepository(this, entity, { kind: 'scoped', scope: dataScope }, options)
+  }
+
+  /** Repository for a global entity; no data-domain conditions are added. */
+  globalRepository<T extends object>(
+    entity: EntityClass<T>,
+    options: DataRepositoryOptions<T>
+  ): DataRepository<T> {
+    if (entityScopeOf(entity).level !== 'global') {
+      throw new AuthorizationError(undefined, { reason: 'scoped entity requires verified data scope' })
+    }
+    return new DataRepository(this, entity, { kind: 'global' }, options)
+  }
+
+  /**
+   * Explicit system bypass for background jobs or audited operations. The reason
+   * is required; request handlers must use {@link repository} instead.
+   */
+  async runAsSystem<T>(
+    input: { reason: string; actor: Principal },
+    fn: (system: SystemScope) => Promise<T>
+  ): Promise<T> {
+    if (!input.reason || input.reason.trim() === '') {
+      throw new Error('runAsSystem requires a non-empty reason')
+    }
+    const reason = input.reason
+    await this.systemAccessListener?.({ reason, actor: input.actor })
+    const system: SystemScope = {
+      reason,
+      repository: (entity, options) =>
+        new DataRepository(this, entity, { kind: 'system', reason }, options)
+    }
+    return this.withEntityManager(() => fn(system))
   }
 
   get inTransaction(): boolean {
@@ -162,3 +227,15 @@ export class DatabaseService extends Service {
 }
 
 export type { Orm, AppEntityManager }
+
+/** Event emitted whenever explicit system-scope access is opened. */
+export interface SystemAccessEvent {
+  reason: string
+  actor: Principal
+}
+
+/** System execution handle passed to DatabaseService.runAsSystem callbacks. */
+export interface SystemScope {
+  readonly reason: string
+  repository<T extends object>(entity: EntityClass<T>, options: DataRepositoryOptions<T>): DataRepository<T>
+}

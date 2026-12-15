@@ -9,6 +9,7 @@ export function registerReadTenantEndpoint(api: ApiRegistry, tenants: TenantServ
     method: 'GET',
     path: '/api/tenants/:id',
     access: { type: 'resource', resource: 'tenant.tenant:read', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => tenants.get(assertTenant(request.context, (request.params as { id: string }).id))
   })
 }

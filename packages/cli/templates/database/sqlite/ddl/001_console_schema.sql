@@ -31,7 +31,7 @@ create table `adm_role` (`role_id` text not null primary key, `created_at` datet
 create index `adm_role_application_id_index` on `adm_role` (`application_id`);
 create unique index `adm_role_application_id_tenant_id_code_unique` on `adm_role` (`application_id`, `tenant_id`, `code`);
 
-create table `adm_session` (`session_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `session_hash` text not null, `issued_at` datetime not null, `expires_at` datetime not null, `revoked_at` datetime null, `auth_version` integer not null default 1, `csrf_hash` text null, `ip` text null, `user_agent` text null);
+create table `adm_session` (`session_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `session_hash` text not null, `issued_at` datetime not null, `expires_at` datetime not null, `revoked_at` datetime null, `auth_version` integer not null default 1, `csrf_hash` text null, `ip` text null, `user_agent` text null, `tenant_id` text null, `workspace_id` text null, `project_id` text null, `scope_version` integer not null default 0, `scope_updated_at` datetime null);
 create index `adm_session_user_id_index` on `adm_session` (`user_id`);
 create unique index `adm_session_session_hash_unique` on `adm_session` (`session_hash`);
 
@@ -85,7 +85,7 @@ create table `ptl_role` (`role_id` text not null primary key, `created_at` datet
 create index `ptl_role_application_id_index` on `ptl_role` (`application_id`);
 create unique index `ptl_role_application_id_tenant_id_code_unique` on `ptl_role` (`application_id`, `tenant_id`, `code`);
 
-create table `ptl_session` (`session_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `session_hash` text not null, `issued_at` datetime not null, `expires_at` datetime not null, `revoked_at` datetime null, `auth_version` integer not null default 1, `csrf_hash` text null, `ip` text null, `user_agent` text null);
+create table `ptl_session` (`session_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `user_id` text not null, `session_hash` text not null, `issued_at` datetime not null, `expires_at` datetime not null, `revoked_at` datetime null, `auth_version` integer not null default 1, `csrf_hash` text null, `ip` text null, `user_agent` text null, `tenant_id` text null, `workspace_id` text null, `project_id` text null, `scope_version` integer not null default 0, `scope_updated_at` datetime null);
 create index `ptl_session_user_id_index` on `ptl_session` (`user_id`);
 create unique index `ptl_session_session_hash_unique` on `ptl_session` (`session_hash`);
 

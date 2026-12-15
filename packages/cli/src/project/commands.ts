@@ -52,6 +52,53 @@ export async function checkProject(context: CommandContext): Promise<void> {
             message: `${container}/${entry.name}: ${issue.message}`
           })
         }
+        const sourceRoot = join(extensionRoot, 'src')
+        if (existsSync(sourceRoot)) {
+          for (const file of await sourceFiles(sourceRoot)) {
+            const source = await readFile(file, 'utf8')
+            const relative = file.slice(root.length + 1)
+            if (/boundaryRepository\s*\([\s\S]*?\{\s*\}\s*\)/.test(source)) {
+              issues.push({
+                severity: 'error',
+                code: 'SCOPE001',
+                message: `${relative}: boundaryRepository with an empty scope bypasses data scope; use db.repository(entity, dataScope) or systemRepository with a reason`
+              })
+            }
+            if (/\bdb\.(?:em\(\)|raw)\b/.test(source)) {
+              issues.push({
+                severity: 'error',
+                code: 'SCOPE002',
+                message: `${relative}: direct db.em()/db.raw access bypasses the scoped repository layer`
+              })
+            }
+            if (/\brequest\.headers\.cookie\b/.test(source)) {
+              issues.push({
+                severity: 'warning',
+                code: 'SCOPE004',
+                message: `${relative}: read data scope from request.context.dataScope, not request.headers.cookie`
+              })
+            }
+            if (/\.endpoint\.ts$/.test(file) && /\brunAsSystem\s*\(/.test(source)) {
+              issues.push({
+                severity: 'error',
+                code: 'SCOPE006',
+                message: `${relative}: HTTP endpoints must not call runAsSystem(); move cross-scope work to a job or service route`
+              })
+            }
+            if (
+              /\.endpoint\.ts$/.test(file) &&
+              !/register-[^/]*\.endpoint\.ts$/.test(file) &&
+              /access:\s*\{\s*type:\s*'resource'[^}]*scope:\s*'(?:tenant|workspace|project)'/.test(source) &&
+              !/dataScope\s*:/.test(source)
+            ) {
+              issues.push({
+                severity: 'error',
+                code: 'SCOPE005',
+                message: `${relative}: scoped resource endpoint must declare dataScope: { require: 'tenant' | 'workspace' | 'project' }`
+              })
+            }
+          }
+        }
       } catch (error) {
         issues.push({ severity: 'error', code: 'EXTENSION', message: `${container}/${entry.name}: ${(error as Error).message}` })
       }
@@ -59,6 +106,18 @@ export async function checkProject(context: CommandContext): Promise<void> {
   }
   await emit(context, { valid: !issues.some((issue) => issue.severity === 'error'), issues }, issues.length ? issues.map((issue) => `${issue.severity}: ${issue.code} ${issue.message}`).join('\n') : 'No issues found')
   if (issues.some((issue) => issue.severity === 'error')) process.exitCode = 4
+}
+
+/** Recursively list TypeScript sources, skipping build output and tests. */
+async function sourceFiles(directory: string): Promise<string[]> {
+  const files: string[] = []
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.name === 'dist' || entry.name === 'node_modules' || entry.name === 'test' || entry.name === 'tests') continue
+    const full = join(directory, entry.name)
+    if (entry.isDirectory()) files.push(...(await sourceFiles(full)))
+    else if (entry.isFile() && /\.(?:ts|tsx|mts|cts)$/.test(entry.name)) files.push(full)
+  }
+  return files
 }
 
 /** Diagnose environment, keys, configs and artifact integrity. */

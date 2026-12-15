@@ -13,6 +13,7 @@ import {
   ValidationError,
   parseScope,
   validateTimezone,
+  type DataScope,
   type Principal,
   type Realm,
   type Scope
@@ -23,11 +24,9 @@ import { PROJECT_COOKIE, TENANT_COOKIE, WORKSPACE_COOKIE, parseCookieHeader } fr
 /**
  * Untrusted scope selector inputs.
  *
- * The active scope is normally carried in cookies, so a selection survives
- * navigation and never appears in the URL. Headers stay supported for
- * programmatic callers (service tokens, CI, tests) and take precedence: an
- * explicit per-request selector is a deliberate narrowing, while the cookie is the
- * session default.
+ * The active scope is carried in cookies (written by the switch endpoint) or by
+ * explicit headers for programmatic callers. URL query parameters are never used:
+ * a scope must not be selectable by editing a link.
  */
 export interface ScopeSelectorInput {
   /** `cookie` header; the selected scope cookies live here. */
@@ -37,8 +36,8 @@ export interface ScopeSelectorInput {
   tenantHeader?: string
   workspaceHeader?: string
   projectHeader?: string
-  /** Optional query fallback, only used for explicit read-only selectors. */
-  query?: Record<string, unknown>
+  /** Scope returned when no selector is present; defaults to `system` for compatibility. */
+  emptyScope?: 'system' | 'none'
 }
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_.:-]{8,128}$/
@@ -88,10 +87,12 @@ function usableCookieId(value: string | undefined): string | undefined {
  * 1. an explicit `x-comlino-scope` header (programmatic callers);
  * 2. per-id selector headers (`x-comlino-tenant`, …);
  * 3. the selected-scope cookies written by the switch endpoint;
- * 4. a read-only query fallback;
- * 5. `system`.
+ * 4. `system`.
  *
- * A malformed header/query is rejected with `SCOPE.INVALID_SCOPE`; a malformed
+ * URL query parameters are deliberately ignored: a selection lives in cookies,
+ * never in links, bookmarks, referrers or access logs.
+ *
+ * A malformed header is rejected with `SCOPE.INVALID_SCOPE`; a malformed
  * cookie is skipped (see {@link usableCookieId}).
  */
 export function parseScopeSelector(input: ScopeSelectorInput): Scope {
@@ -115,22 +116,19 @@ export function parseScopeSelector(input: ScopeSelectorInput): Scope {
   }
   const tenantId =
     input.tenantHeader ??
-    usableCookieId(fromCookie(TENANT_COOKIE)) ??
-    (typeof input.query?.tenantId === 'string' ? input.query.tenantId : undefined)
+    usableCookieId(fromCookie(TENANT_COOKIE))
   const workspaceId =
     input.workspaceHeader ??
-    usableCookieId(fromCookie(WORKSPACE_COOKIE)) ??
-    (typeof input.query?.workspaceId === 'string' ? input.query.workspaceId : undefined)
+    usableCookieId(fromCookie(WORKSPACE_COOKIE))
   const projectId =
     input.projectHeader ??
-    usableCookieId(fromCookie(PROJECT_COOKIE)) ??
-    (typeof input.query?.projectId === 'string' ? input.query.projectId : undefined)
+    usableCookieId(fromCookie(PROJECT_COOKIE))
   if (projectId && workspaceId && tenantId) return parseScope({ type: 'project', tenantId, workspaceId, projectId })
   // A project id without a workspace cannot form a scope; ignore it rather than
   // fail the request, since the tenant/workspace pair is still usable.
   if (workspaceId && tenantId) return parseScope({ type: 'workspace', tenantId, workspaceId })
   if (tenantId) return parseScope({ type: 'tenant', tenantId })
-  return { type: 'system' }
+  return input.emptyScope === 'none' ? { type: 'none' } : { type: 'system' }
 }
 
 function parseCompactScope(value: string): unknown {
@@ -168,6 +166,8 @@ export interface CreateRequestContextInput {
   realm: Realm
   principal: Principal
   scope: Scope
+  /** Current data scope; defaults to `none`. */
+  dataScope?: DataScope
   locale: string
   timezone?: string
   requestId?: string
@@ -194,6 +194,7 @@ export function createRequestContext(input: CreateRequestContextInput): RequestC
     traceId: input.traceId ?? randomUUID(),
     principal: Object.freeze({ ...input.principal }),
     scope: Object.freeze({ ...input.scope }),
+    dataScope: Object.freeze({ ...(input.dataScope ?? { level: 'none', version: 0 }) }),
     locale: input.locale,
     timezone,
     ip: input.ip,

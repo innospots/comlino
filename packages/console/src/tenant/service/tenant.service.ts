@@ -424,7 +424,7 @@ export class TenantService {
   }
 
   private async clearWorkspaceMemberships(tenantId: string, userId: string): Promise<void> {
-    if (this.options.db.raw.getMetadata().has(WorkspaceMemberEntity)) {
+    if (this.options.db.hasEntity(WorkspaceMemberEntity)) {
       await this.workspaceMembers.nativeDelete({ tenantId, userId })
     }
   }

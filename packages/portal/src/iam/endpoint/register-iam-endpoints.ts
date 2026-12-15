@@ -27,6 +27,7 @@ export function registerIamEndpoints(
     method: 'GET',
     path: '/api/iam/resources/options',
     access: { type: 'resource', resource: 'iam.resource:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: () => [...resources]
       .sort((a, b) => a.code.localeCompare(b.code))
       .map(({ code, scope }) => ({ label: code, value: code, scope }))
@@ -36,6 +37,7 @@ export function registerIamEndpoints(
     method: 'GET',
     path: '/api/iam/resources/catalog',
     access: { type: 'resource', resource: 'iam.resource:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => buildResourceCatalog({
       resources,
       declarations,

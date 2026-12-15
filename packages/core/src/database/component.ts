@@ -9,6 +9,7 @@ import type { ConfigService } from '../config/index.js'
 import type { ContributionSnapshot } from '../runtime/contributions.js'
 import type { ComlinoComponentDefinition } from '../runtime/component-definition.js'
 import { createOrm, type EntityClassLike, type Orm } from './driver.js'
+import { validateEntityScopeCatalog } from './entity-scope.js'
 import { DatabaseService } from './service.js'
 
 /** Options for the database Cordis component. */
@@ -59,8 +60,16 @@ export function databaseComponent(options: DatabaseComponentOptions): ComlinoCom
         // share a database. Dev schema creation must only add/alter.
         await orm.schema.update({ dropTables: false })
       }
-      const service = new DatabaseService(ctx, orm)
+      // Validate entity scope metadata against the final schema: scoped entities
+      // must own their scope columns; global tables carrying scope-like columns
+      // are intentional (tenant registry, IAM, audit) and only listed for review.
+      const scopeCatalog = validateEntityScopeCatalog([...orm.getMetadata().getAll().values()])
       const logger = ctx.get('logging')?.get('database')
+      const globalWithColumns = scopeCatalog.filter(
+        (entry) => entry.level === 'global' && entry.scopeColumnsPresent.length > 0
+      )
+      logger?.info({ entities: scopeCatalog.length, globalWithColumns }, 'entity scope catalog')
+      const service = new DatabaseService(ctx, orm)
       logger?.info({ driver: database?.driver, entities: entities.length }, 'database initialized')
       return async () => {
         await service.close()

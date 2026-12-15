@@ -9,6 +9,7 @@ export function registerListBindingEndpoint(api: ApiRegistry, iam: IamService): 
     method: 'GET',
     path: '/api/iam/bindings',
     access: { type: 'resource', resource: 'iam.binding:list', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => iam.listBindings(queryOf(request).roleId as string | undefined, tenantOf(request.context))
   })
 }

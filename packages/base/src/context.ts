@@ -1,6 +1,6 @@
 import type { Principal } from './identity.js'
 import type { Realm } from './identity.js'
-import type { Scope } from './scope.js'
+import type { Scope, DataScope } from './scope.js'
 
 /**
  * Per-request context. Built by the transport adapter from verified input;
@@ -13,6 +13,8 @@ export interface RequestContext {
   readonly traceId: string
   readonly principal: Principal
   readonly scope: Scope
+  /** 当前数据域；没选时为 level='none'。工厂函数始终填充。 */
+  readonly dataScope?: DataScope
   readonly locale: string
   readonly timezone: string
   readonly ip?: string

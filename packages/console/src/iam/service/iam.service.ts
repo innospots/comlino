@@ -138,30 +138,14 @@ function bindingScope(binding: PersistedBinding): Scope | undefined {
 }
 
 function mandatoryPredicate(scope: Scope): Predicate {
-  switch (scope.type) {
-    case 'system':
-    case 'platform':
-      return { op: 'and', children: [] }
-    case 'tenant':
-      return { field: 'tenantId', op: 'eq', values: [scope.tenantId] }
-    case 'workspace':
-      return {
-        op: 'and',
-        children: [
-          { field: 'tenantId', op: 'eq', values: [scope.tenantId] },
-          { field: 'workspaceId', op: 'eq', values: [scope.workspaceId] }
-        ]
-      }
-    case 'project':
-      return {
-        op: 'and',
-        children: [
-          { field: 'tenantId', op: 'eq', values: [scope.tenantId] },
-          { field: 'workspaceId', op: 'eq', values: [scope.workspaceId] },
-          { field: 'projectId', op: 'eq', values: [scope.projectId] }
-        ]
-      }
+  // Data-domain row filtering belongs to the data layer, derived from entity
+  // inheritance and the verified data scope. IAM only issues grant row rules;
+  // hard-coding tenant/workspace/project here added conditions to global tables
+  // that do not have those columns.
+  if (scope.type === 'none') {
+    throw new AuthorizationError(undefined, { reason: 'data scope required' })
   }
+  return { op: 'and', children: [] }
 }
 
 function assertResourceScope(resourceScope: ScopeType, scope: Scope): void {

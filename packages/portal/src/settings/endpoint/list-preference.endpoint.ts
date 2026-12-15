@@ -9,6 +9,7 @@ export function registerListPreferenceEndpoint(api: ApiRegistry, settings: Setti
     method: 'GET',
     path: '/api/profile/preferences',
     access: { type: 'resource', resource: 'profile.setting:read', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     handler: (request) => settings.list({ tenantId: tenantOf(request.context), userId: request.context.principal.id })
   })
 }

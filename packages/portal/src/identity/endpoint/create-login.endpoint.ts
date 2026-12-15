@@ -1,5 +1,6 @@
 import type { ApiRegistry } from '@comlino/service'
 import { scopeCookies, sessionCookies, type CookiePolicy } from '@comlino/service/context'
+import { scopeFromDataScope } from '@comlino/base'
 import type { IdentityService } from '@comlino/console'
 import { LOGIN_SCHEMA } from '../domain/request/identity.schema.js'
 
@@ -45,12 +46,11 @@ export function registerCreateLoginEndpoint(
           // - the CSRF token is deliberately readable by the page, because the
           //   client must echo it in `x-comlino-csrf` (double submit). A
           //   cross-site attacker can send the cookie but cannot read it;
-          // - the selected scope is cleared, because it belonged to whoever was
-          //   signed in before. A shared browser would otherwise hand the new
-          //   user the *previous* user's tenant/workspace/project selection.
+          // - the initial scope mirrors the session row: a single active tenant is
+          //   selected automatically; otherwise all three scope cookies are cleared.
           'set-cookie': [
             ...sessionCookies({ token: result.token, csrfToken: result.csrfToken, maxAge }, cookiePolicy),
-            ...scopeCookies({ type: 'system' }, { ...cookiePolicy, maxAge: 0 })
+            ...scopeCookies(scopeFromDataScope(result.dataScope), cookiePolicy)
           ]
         },
         body: {

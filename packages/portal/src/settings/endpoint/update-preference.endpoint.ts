@@ -10,6 +10,7 @@ export function registerUpdatePreferenceEndpoint(api: ApiRegistry, settings: Set
     method: 'PUT',
     path: '/api/profile/preferences/:key',
     access: { type: 'resource', resource: 'profile.setting:update', scope: 'tenant' },
+    dataScope: { require: 'tenant' },
     schema: { body: PREFERENCE_UPDATE_SCHEMA },
     handler: async (request) => {
       await settings.set({

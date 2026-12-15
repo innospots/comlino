@@ -11,6 +11,7 @@ export function registerCreateProjectEndpoint(api: ApiRegistry, projects: Projec
     method: 'POST',
     path: '/api/workspaces/:workspaceId/projects',
     access: { type: 'resource', resource: 'project.project:create', scope: 'workspace' },
+    dataScope: { require: 'workspace' },
     successStatus: 201,
     schema: { body: PROJECT_CREATE_SCHEMA },
     handler: async (request) => {

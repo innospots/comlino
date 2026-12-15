@@ -6,14 +6,15 @@ import { ScopeError } from './exception.js'
  * sandbox; it is validated against membership and parent relationships.
  */
 export type Scope =
+  | { type: 'none' }
   | { type: 'system' }
   | { type: 'platform' }
   | { type: 'tenant'; tenantId: string }
   | { type: 'workspace'; tenantId: string; workspaceId: string }
   | { type: 'project'; tenantId: string; workspaceId: string; projectId: string }
 
-/** 可由请求选择的作用域类别。 */
-export type ScopeType = Scope['type']
+/** 可由请求选择的作用域类别（不含内部占位 `none`）。 */
+export type ScopeType = Exclude<Scope['type'], 'none'>
 
 /** 用于运行时校验的作用域类别列表。 */
 export const SCOPE_TYPES: ReadonlyArray<ScopeType> = [
@@ -24,10 +25,86 @@ export const SCOPE_TYPES: ReadonlyArray<ScopeType> = [
   'project'
 ]
 
+/** 当前请求选到的数据域层级；none 表示还没选。 */
+export type DataScopeLevel = 'none' | 'tenant' | 'workspace' | 'project'
+
+/** 路由要求的最低数据域层级。 */
+export type DataScopeRequirement = 'tenant' | 'workspace' | 'project'
+
+/** 当前数据域（租户 / 工作空间 / 项目）。 */
+export interface DataScope {
+  level: DataScopeLevel
+  tenantId?: string
+  workspaceId?: string
+  projectId?: string
+  version: number
+}
+
+/** 防伪标记：只由框架的 ScopeAccessHandler 签发。 */
+export const VERIFIED_DATA_SCOPE_BRAND: unique symbol = Symbol('comlino.verifiedDataScope')
+
+/** 已通过归属校验的数据域。 */
+export interface VerifiedDataScope extends DataScope {
+  readonly [VERIFIED_DATA_SCOPE_BRAND]: true
+  readonly level: Exclude<DataScopeLevel, 'none'>
+}
+
+export function isVerifiedDataScope(value: unknown): value is VerifiedDataScope {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    (value as Record<PropertyKey, unknown>)[VERIFIED_DATA_SCOPE_BRAND] === true
+  )
+}
+
+/** Project an authorization scope onto a data scope. */
+export function dataScopeFromScope(scope: Scope, version = 0): DataScope {
+  switch (scope.type) {
+    case 'none':
+      return { level: 'none', version }
+    case 'system':
+    case 'platform':
+      return { level: 'none', version }
+    case 'tenant':
+      return { level: 'tenant', tenantId: scope.tenantId, version }
+    case 'workspace':
+      return { level: 'workspace', tenantId: scope.tenantId, workspaceId: scope.workspaceId, version }
+    case 'project':
+      return {
+        level: 'project',
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        projectId: scope.projectId,
+        version
+      }
+  }
+}
+
+/** Build an authorization scope from a data scope. */
+export function scopeFromDataScope(dataScope: DataScope): Scope {
+  if (dataScope.level === 'project' && dataScope.tenantId && dataScope.workspaceId && dataScope.projectId) {
+    return {
+      type: 'project',
+      tenantId: dataScope.tenantId,
+      workspaceId: dataScope.workspaceId,
+      projectId: dataScope.projectId
+    }
+  }
+  if (dataScope.level === 'workspace' && dataScope.tenantId && dataScope.workspaceId) {
+    return { type: 'workspace', tenantId: dataScope.tenantId, workspaceId: dataScope.workspaceId }
+  }
+  if (dataScope.level === 'tenant' && dataScope.tenantId) {
+    return { type: 'tenant', tenantId: dataScope.tenantId }
+  }
+  return { type: 'none' }
+}
+
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/
 
 export function scopeKey(scope: Scope): string {
   switch (scope.type) {
+    case 'none':
+      return 'none'
     case 'system':
       return 'system'
     case 'platform':
@@ -58,6 +135,9 @@ export function parseScopeKey(value: string): Scope {
     }
   }
   switch (type) {
+    case 'none':
+      expect(0)
+      return { type: 'none' }
     case 'system':
       expect(0)
       return { type: 'system' }
@@ -137,6 +217,7 @@ export function parseScope(input: unknown): Scope {
  * their explicit inheritance policy on top of this relationship check.
  */
 export function scopeContains(parent: Scope, child: Scope): boolean {
+  if (parent.type === 'none' || child.type === 'none') return false
   if (parent.type === 'system') return true
   if (parent.type === 'platform') return child.type !== 'system'
   const tenantId = tenantIdOf(parent)
@@ -157,6 +238,8 @@ export function scopeContains(parent: Scope, child: Scope): boolean {
 /** Sortable depth of a scope, useful for parent/child comparisons. */
 export function scopeDepth(scope: Scope): number {
   switch (scope.type) {
+    case 'none':
+      return 0
     case 'system':
       return 0
     case 'platform':

@@ -145,6 +145,7 @@ export class ApiRegistry {
       throw new Error(`Business API route ${definition.id} must start with /api/`)
     }
     assertAccess(definition.access, definition.id)
+    assertDataScope(definition, path)
     const seen = new Set<string>()
     for (const param of paramNames(path)) {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(param)) throw new Error(`Invalid path parameter: ${param}`)
@@ -268,6 +269,35 @@ export function assertAccess(access: AccessPolicy, routeId = 'route'): void {
   if (candidate.type === 'resource' && !SCOPE_TYPES.has(candidate.scope as ScopeType)) {
     throw new Error(`Invalid scope type on ${routeId}: ${candidate.scope}`)
   }
+}
+
+/** Validate the optional data-scope declaration against the access policy. */
+function assertDataScope(definition: RouteDefinition<any, any, any, any>, path: string): void {
+  const declaration = definition.dataScope
+  if (!declaration) return
+  if (declaration.require === 'none') {
+    if (!declaration.reason || declaration.reason.trim() === '') {
+      throw new ValidationError(
+        [{ field: 'dataScope.reason', code: 'REQUIRED', message: `Route ${definition.id} requires a reason for global data` }],
+        CommonCodes.INVALID_ARGUMENT
+      )
+    }
+    return
+  }
+  if (definition.access.type === 'public') {
+    throw new ValidationError(
+      [{ field: 'dataScope', code: 'INVALID', message: `Route ${definition.id} cannot require data scope on a public route` }],
+      CommonCodes.INVALID_ARGUMENT
+    )
+  }
+  const readOnly = definition.method === 'GET' || definition.method === 'HEAD'
+  if (!readOnly && definition.access.type !== 'resource') {
+    throw new ValidationError(
+      [{ field: 'access', code: 'INVALID', message: `Route ${definition.id} mutates scoped data and must use resource access` }],
+      CommonCodes.INVALID_ARGUMENT
+    )
+  }
+  void path
 }
 
 /** Re-exported principal type for route declarations. */

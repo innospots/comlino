@@ -343,7 +343,7 @@ describe('selected scope cookies', () => {
           cookie: `${TENANT_COOKIE}=`
         }
       })
-      expect(me.json().data.scope).toEqual({ type: 'system' })
+      expect(me.json().data.scope).toEqual({ type: 'none' })
       expect(me.json().data.permissions).toEqual([])
     } finally {
       await app.stop()

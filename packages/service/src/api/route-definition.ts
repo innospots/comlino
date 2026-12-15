@@ -1,4 +1,4 @@
-import type { AuthorizationContext, RequestContext, ScopeType } from '@comlino/base'
+import type { AuthorizationContext, DataScope, DataScopeRequirement, RequestContext, ScopeType } from '@comlino/base'
 
 /** Supported HTTP methods for declared routes. */
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
@@ -44,6 +44,8 @@ export interface RouteRequest<Q = unknown, B = unknown, P = unknown> {
   context: RequestContext
   /** Present for resource/service/internal routes after authorization. */
   authorization?: AuthorizationContext
+  /** Present when the request authenticated with a server-side session. */
+  session?: { id: string; dataScope: DataScope }
   /** Validated query object. */
   query: Q
   /** Validated JSON body. */
@@ -62,6 +64,20 @@ export interface RouteRequest<Q = unknown, B = unknown, P = unknown> {
 /** How the handler result is written to the HTTP response. */
 export type ResponseMode = 'result' | 'native' | 'stream' | 'sse'
 
+/** Data-scope declaration for a route; assessed before resource authorization. */
+export type DataScopeDeclaration =
+  | {
+      require: DataScopeRequirement
+      /** Also require workspace/project ownership checks when present. */
+      workspaceMembership?: boolean
+      projectMembership?: boolean
+    }
+  | {
+      require: 'none'
+      /** Global-only route: reason is required for review. */
+      reason: string
+    }
+
 /** A declared API route and its access/schema/audit contract. */
 export interface RouteDefinition<Q = unknown, B = unknown, P = unknown, R = unknown> {
   /** Stable API id, e.g. `crm.customer.list`. */
@@ -72,6 +88,8 @@ export interface RouteDefinition<Q = unknown, B = unknown, P = unknown, R = unkn
   tags?: ReadonlyArray<string>
   /** Mandatory authentication/authorization policy. */
   access: AccessPolicy
+  /** Optional data-scope ownership requirement, verified before resource authorization. */
+  dataScope?: DataScopeDeclaration
   /** Request/response contracts; request schemas are enforced before the handler. */
   schema?: RouteSchema
   audit?: AuditDeclaration
