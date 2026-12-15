@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@comlino/base": "workspace:*",
+    "@comlino/console": "workspace:*",
     "@comlino/core": "workspace:*",
     "@comlino/service": "workspace:*",
     "@mikro-orm/decorators": "^7.2.13",

@@ -496,6 +496,9 @@ importers:
       '@comlino/base':
         specifier: workspace:*
         version: link:../../packages/base
+      '@comlino/console':
+        specifier: workspace:*
+        version: link:../../packages/console
       '@comlino/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -588,6 +591,9 @@ importers:
       '@comlino/base':
         specifier: workspace:*
         version: link:../../../../packages/base
+      '@comlino/console':
+        specifier: workspace:*
+        version: link:../../../../packages/console
       '@comlino/core':
         specifier: workspace:*
         version: link:../../../../packages/core

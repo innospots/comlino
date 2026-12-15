@@ -1,0 +1,46 @@
+dsl: '1.0'
+page:
+  id: workspace-report
+  title: 空间报表
+access:
+  type: resource
+  resource: example.workspace.demo.report:read
+
+dataSources:
+  report:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/modules/example.workspace.demo/workspaces/${route.params.workspaceId}/report
+
+body:
+  type: Page
+  children:
+    - type: Flex
+      props:
+        direction: vertical
+        gap: middle
+      children:
+        - type: Flex
+          props:
+            gap: small
+          children:
+            - type: Button
+              props:
+                text: 返回空间详情
+                variant: ghost
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /demo/workspaces/${route.params.workspaceId}
+        - type: PageHeader
+          props:
+            title: 空间报表
+            description: 仅当前空间成员可查看；非空间成员无法访问该页面与数据接口。
+        - type: WorkspaceReportBoard
+          props:
+            workspaceId: ${route.params.workspaceId}
+            report: ${data.report}
+            loading: ${dataStatus.report.loading}

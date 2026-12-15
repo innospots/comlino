@@ -22,6 +22,16 @@ pages:
     lazy: true
   - id: workspace-users
     path: /workspaces/:workspaceId/users
-    title: 空间用户
+    title: 空间成员与角色
+    version: 1
+    lazy: true
+  - id: workspace-operations
+    path: /workspaces/:workspaceId/operations
+    title: 空间操作
+    version: 1
+    lazy: true
+  - id: workspace-report
+    path: /workspaces/:workspaceId/report
+    title: 空间报表
     version: 1
     lazy: true

@@ -25,6 +25,7 @@
     "@mikro-orm/decorators": "^7.2.13",
     "reflect-metadata": "^0.2.2",
     "@comlino/base": "workspace:*",
+    "@comlino/console": "workspace:*",
     "@comlino/core": "workspace:*",
     "@comlino/service": "workspace:*",
     "cordis": "4.0.0-rc.14"

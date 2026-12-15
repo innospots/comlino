@@ -20,3 +20,9 @@ export interface WorkspaceUserRow {
   email?: string
   status: string
 }
+
+/** Workspace member role assignment. */
+export interface MemberRoleRow {
+  userId: string
+  role: string
+}

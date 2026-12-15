@@ -1,5 +1,5 @@
 import type { ApiRegistry } from '@comlino/service'
-import { NOTE_API_PATH, NOTE_RESOURCE } from '../domain/constants/note.constants.js'
+import { NOTE_API_PATH, NOTE_MANAGE } from '../domain/constants/note.constants.js'
 import type { CreateNoteRequest } from '../domain/request/create-note.request.js'
 import { toWorkspaceNoteVo } from '../mapper/workspace-note.mapper.js'
 import type { WorkspaceNoteService } from '../service/workspace-note.service.js'
@@ -17,10 +17,10 @@ export function registerCreateNoteEndpoint(
     tags: ['workspace/notes'],
     successStatus: 201,
     path: NOTE_API_PATH,
-    access: { type: 'resource', resource: NOTE_RESOURCE, scope: 'workspace' },
-    dataScope: { require: 'workspace' },
+    access: { type: 'resource', resource: NOTE_MANAGE, scope: 'workspace' },
+    dataScope: { require: 'workspace', workspaceMembership: true },
     schema: { body: CREATE_NOTE_SCHEMA },
-    audit: { action: 'example.workspace.demo.note.create', resource: NOTE_RESOURCE },
+    audit: { action: 'example.workspace.demo.note.create', resource: NOTE_MANAGE },
     handler: async (request) =>
       toWorkspaceNoteVo(
         await service.create(

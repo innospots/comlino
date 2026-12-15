@@ -108,6 +108,17 @@ function firstActive<T extends { status: string }>(rows: T[] | undefined): T | u
  * Anonymous visitors resolve nothing; the server then serves public pages only,
  * which is the intended behavior rather than an error.
  */
+function workspaceIdFromPath(): string | undefined {
+  if (typeof window === 'undefined') return undefined
+  const match = /^\/demo\/workspaces\/([^/]+)(?:\/|$)/.exec(window.location.pathname)
+  if (!match) return undefined
+  try {
+    return decodeURIComponent(match[1] ?? '') || undefined
+  } catch {
+    return match[1]
+  }
+}
+
 export async function resolveActiveScope(): Promise<void> {
   const tenants = await fetchJson<Array<{ id: string; status: string }>>('/api/tenants')
   const tenant = firstActive(tenants)
@@ -121,10 +132,17 @@ export async function resolveActiveScope(): Promise<void> {
   currentTenant = tenant.id
 
   const workspaces = await fetchJson<Array<{ id: string; status: string }>>('/api/workspaces')
-  const workspace = firstActive(workspaces)
+  const pathWorkspaceId = workspaceIdFromPath()
+  const cookieWorkspaceId = readCookie(WORKSPACE_COOKIE)
+  const workspace =
+    (pathWorkspaceId !== undefined
+      ? (workspaces ?? []).find((row) => row.id === pathWorkspaceId) ?? { id: pathWorkspaceId, status: 'ACTIVE' }
+      : undefined) ??
+    (cookieWorkspaceId !== undefined ? (workspaces ?? []).find((row) => row.id === cookieWorkspaceId) : undefined) ??
+    firstActive(workspaces)
   if (!workspace) return
 
-  if (readCookie(WORKSPACE_COOKIE) !== workspace.id) {
+  if (cookieWorkspaceId !== workspace.id) {
     if (!(await switchScope({ tenantId: tenant.id, workspaceId: workspace.id })).ok) return
   }
   currentWorkspace = workspace.id

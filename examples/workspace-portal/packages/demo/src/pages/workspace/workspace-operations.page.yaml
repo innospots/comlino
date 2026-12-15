@@ -1,0 +1,119 @@
+dsl: '1.0'
+page:
+  id: workspace-operations
+  title: 空间操作
+access:
+  type: resource
+  resource: example.workspace.demo.note:read
+
+dataSources:
+  notes:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/modules/example.workspace.demo/workspaces/${route.params.workspaceId}/notes
+
+body:
+  type: Page
+  children:
+    - type: Flex
+      props:
+        direction: vertical
+        gap: middle
+      children:
+        - type: Flex
+          props:
+            gap: small
+          children:
+            - type: Button
+              props:
+                text: 返回空间详情
+                variant: ghost
+              events:
+                onClick:
+                  - action: navigate
+                    params:
+                      to: /demo/workspaces/${route.params.workspaceId}
+        - type: PageHeader
+          props:
+            title: 空间操作
+            description: 当前空间独立的笔记操作接口；只有具备管理权限的角色可以新增笔记。
+          children:
+            - type: Button
+              props:
+                text: 刷新
+                variant: outline
+              events:
+                onClick:
+                  - action: reload
+                    params:
+                      dataSource: notes
+        - type: Card
+          props:
+            title: 新增空间笔记
+            description: 需要 example.workspace.demo.note:manage 权限。
+          access:
+            resource: example.workspace.demo.note:manage
+            denied: hidden
+          children:
+            - type: Form
+              props:
+                name: noteCreate
+                layout: inline
+              events:
+                onSubmit:
+                  - id: createNote
+                    action: request
+                    params:
+                      method: POST
+                      url: /api/modules/example.workspace.demo/workspaces/${route.params.workspaceId}/notes
+                      body:
+                        title: ${event.title}
+                        content: ${event.content}
+                  - action: if
+                    params:
+                      condition: ${actions.createNote != null && actions.createNote.id != null}
+                      then:
+                        - action: message
+                          params:
+                            messageType: success
+                            text: 笔记已创建。
+                        - action: reload
+                          params:
+                            dataSource: notes
+                      else:
+                        - action: message
+                          params:
+                            messageType: error
+                            text: 创建失败，请检查权限或输入。
+              children:
+                - type: Field
+                  props:
+                    label: 标题
+                  children:
+                    - type: Input
+                      props:
+                        name: title
+                        placeholder: 笔记标题
+                - type: Field
+                  props:
+                    label: 内容
+                  children:
+                    - type: Input
+                      props:
+                        name: content
+                        placeholder: 笔记内容
+                - type: Field
+                  props:
+                    label: ' '
+                  children:
+                    - type: Button
+                      props:
+                        text: 新增笔记
+                        variant: primary
+                        submit: true
+                        htmlType: submit
+        - type: WorkspaceNoteBoard
+          props:
+            notes: ${data.notes}

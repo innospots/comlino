@@ -1,4 +1,7 @@
 {
   "workspace.note.titleRequired": "笔记标题不能为空",
-  "workspace.note.contentRequired": "笔记内容不能为空"
+  "workspace.note.contentRequired": "笔记内容不能为空",
+  "example.workspace.demo.note.read": "查看空间笔记",
+  "example.workspace.demo.note.manage": "管理空间笔记",
+  "example.workspace.demo.report.read": "查看空间报表"
 }

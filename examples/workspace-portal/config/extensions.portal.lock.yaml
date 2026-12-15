@@ -1,9 +1,9 @@
 schemaVersion: "1.0"
-revision: rev-3bd340
+revision: rev-d4bfce7e
 extensions:
   - id: example.workspace.demo
     version: 0.1.0
-    digest: sha256:3118b3a43f3da8a8c1517cbb071ad321e5a6d904e8c05bdf84d6b298859998d6
+    digest: sha256:2dc99bcb539b09f74a554783155c71f12c88384bf0902b1dd4a79c2daaf2b926
     source:
       type: tgz
       uri: packages/demo/dist/example.workspace.demo-0.1.0.tgz

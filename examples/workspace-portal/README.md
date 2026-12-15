@@ -50,20 +50,33 @@ examples/workspace-portal/
 个人偏好 / 主题 / 退出登录）。菜单仍由 app 的 `sitemap.yaml` 拥有，模块只提供
 页面与路由。
 
-`packages/demo` 提供三个工作空间页面，全部直接调用 Portal 的 workspace API：
+`packages/demo` 提供工作空间管理页面，全部直接调用 Portal 的 workspace API 与示例扩展接口：
 
 | 页面 | 路由 | 接口 |
 |---|---|---|
-| 空间列表 | `/demo/workspaces` | `GET/POST /api/workspaces` |
-| 空间详情 | `/demo/workspaces/:workspaceId` | `GET /api/workspaces`、`GET /api/workspaces/:id/members` |
-| 空间用户 | `/demo/workspaces/:workspaceId/users` | `GET /api/iam/users`、`GET/PUT/DELETE /api/workspaces/:id/members` |
+| 空间列表/管理 | `/demo/workspaces` | `GET/POST /api/workspaces`、`POST /api/auth/scope`、`PUT /api/workspaces/:id/members/:userId` |
+| 空间详情 | `/demo/workspaces/:workspaceId` | `GET /api/workspaces`、`GET /api/workspaces/:id/members`、`GET /api/auth/me` |
+| 空间成员与角色 | `/demo/workspaces/:workspaceId/users` | `GET /api/iam/users`、`PUT/DELETE /api/workspaces/:id/members/:userId`、`GET/PUT/DELETE /api/modules/example.workspace.demo/workspaces/:id/member-roles` |
+| 空间操作 | `/demo/workspaces/:workspaceId/operations` | `GET/POST /api/modules/example.workspace.demo/workspaces/:id/notes` |
+| 空间报表 | `/demo/workspaces/:workspaceId/report` | `GET /api/modules/example.workspace.demo/workspaces/:id/report` |
 
-列表页包含创建空间表单；卡片可进入详情或成员页。详情页显示空间信息和成员数量，
-成员页支持添加租户成员、移除成员。
+空间管理页创建空间后会自动把创建人加入空间并记录为“空间管理员”。成员与角色页支持
+添加租户成员、移除成员、设置角色：
 
-Workspace 管理接口是 tenant scope，而模块笔记是 workspace scope。示例保留
-`comlino_workspace` cookie 供模块数据使用，并在 workspace 管理请求上通过
-`x-comlino-tenant` / `x-comlino-workspace` selector 显式覆盖，不来回改 cookie。
+- `workspace-admin`：空间管理员，可管理成员、管理空间笔记、查看报表；
+- `workspace-member`：空间成员，可新增空间笔记、查看报表，但不能管理成员；
+- `workspace-viewer`：只读成员，只能查看成员列表、笔记与报表。
+
+角色权限由 IAM 的 workspace 作用域绑定控制；页面根据当前权限显示/隐藏或启用操作按钮，
+接口和数据层仍独立校验。租户内仅被加入空间的用户拥有空间角色与基本空间列表权限。
+
+空间报表与空间操作接口同时要求 `workspaceMembership: true`：只有当前空间的成员可以
+访问；非空间成员即使切换到该空间，也看不到报表页面入口（菜单/页面资源被过滤），直接
+调用接口返回 404。
+
+Workspace 管理接口是 tenant scope，而模块笔记/报表是 workspace scope。示例保留
+`comlino_workspace` cookie 供模块数据使用，并在访问 `/demo/workspaces/:workspaceId/...`
+时由前端 shell 先调用 `POST /api/auth/scope` 把当前 workspace 同步为该路径空间。
 
 ## 全栈模块
 
@@ -184,10 +197,14 @@ COMLINO_PROFILE=dev node --env-file-if-exists=../../.env dist/server/main.js
 ## 测试与检查
 
 ```bash
-pnpm test        # demo service tests + app startup test
+pnpm test        # demo service tests + app startup + 角色/报表 API 端到端测试
 pnpm typecheck   # demo server + app web/server/test
 pnpm check       # 架构检查
 ```
+
+`apps/portal/test/workspace-roles.e2e.test.ts` 覆盖：创建两个空间、成员添加、角色设置、
+不同角色（只读/成员/管理员）的接口权限与页面按钮过滤、空间操作笔记、空间报表隔离以及
+非空间成员无法访问报表页面/接口。
 
 ## 启动初始化
 

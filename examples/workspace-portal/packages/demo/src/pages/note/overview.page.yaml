@@ -4,7 +4,7 @@ page:
   title: 工作空间笔记
 access:
   type: resource
-  resource: example.workspace.demo.note:manage
+  resource: example.workspace.demo.note:read
 
 dataSources:
   notes:

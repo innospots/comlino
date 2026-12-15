@@ -1,8 +1,21 @@
 import { noteMessages, WorkspaceNoteBoard } from './note/index.js'
-import { WorkspaceCardList, WorkspaceDetail, WorkspaceUsers } from './workspace/index.js'
+import {
+  WorkspaceAdminBoard,
+  WorkspaceCardList,
+  WorkspaceDetail,
+  WorkspaceReportBoard,
+  WorkspaceUsers
+} from './workspace/index.js'
 
 export const extensions = {
-  components: { WorkspaceNoteBoard, WorkspaceCardList, WorkspaceDetail, WorkspaceUsers },
+  components: {
+    WorkspaceAdminBoard,
+    WorkspaceCardList,
+    WorkspaceDetail,
+    WorkspaceReportBoard,
+    WorkspaceUsers,
+    WorkspaceNoteBoard
+  },
   actions: {},
   messages: noteMessages
 }

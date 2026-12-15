@@ -19,6 +19,8 @@ export interface PortalExampleOptions {
   loadExtensions?: boolean
   /** Serve the built Pactor SPA from this process. */
   serveClient?: boolean
+  /** Use an in-memory database (tests). */
+  memory?: boolean
   /** Vite middleware on the same listener for dev. */
   middleware?: PortalPresetOptions['middleware']
 }
@@ -83,6 +85,7 @@ export async function createWorkspacePortalApp(
     core: {
       database: {
         createSchema: options.createSchema ?? config.application.profile === 'dev',
+        ...(options.memory !== undefined ? { memory: options.memory } : {}),
         entities: preset.entities
       },
       security: {

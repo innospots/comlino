@@ -1,4 +1,7 @@
 {
   "workspace.note.titleRequired": "Note title is required",
-  "workspace.note.contentRequired": "Note content is required"
+  "workspace.note.contentRequired": "Note content is required",
+  "example.workspace.demo.note.read": "View workspace notes",
+  "example.workspace.demo.note.manage": "Manage workspace notes",
+  "example.workspace.demo.report.read": "View workspace report"
 }

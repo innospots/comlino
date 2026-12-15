@@ -1,24 +1,10 @@
 dsl: '1.0'
 page:
   id: workspace-users
-  title: 空间用户
+  title: 空间成员与角色
 access:
   type: resource
   resource: workspace.member:list
-
-dataSources:
-  members:
-    type: http
-    autoLoad: true
-    request:
-      method: GET
-      url: /api/workspaces/${route.params.workspaceId}/members
-  users:
-    type: http
-    autoLoad: true
-    request:
-      method: GET
-      url: /api/iam/users
 
 body:
   type: Page
@@ -43,11 +29,8 @@ body:
                       to: /demo/workspaces/${route.params.workspaceId}
         - type: PageHeader
           props:
-            title: 空间用户
-            description: 管理当前工作空间的成员；只有租户成员可以被加入。
+            title: 空间成员与角色
+            description: 添加租户成员到当前空间，并设置其在空间内的角色。
         - type: WorkspaceUsers
           props:
             workspaceId: ${route.params.workspaceId}
-            members: ${data.members}
-            users: ${data.users}
-            loading: ${dataStatus.members.loading || dataStatus.users.loading}

@@ -19,6 +19,12 @@ dataSources:
     request:
       method: GET
       url: /api/workspaces/${route.params.workspaceId}/members
+  me:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/auth/me
 
 body:
   type: Page
@@ -44,11 +50,12 @@ body:
         - type: PageHeader
           props:
             title: 空间详情
-            description: 查看空间基础信息与成员规模。
+            description: 查看空间基础信息，并进入成员、操作或报表页面。
         - type: WorkspaceDetail
           props:
             workspaceId: ${route.params.workspaceId}
             workspaces: ${data.workspaces}
             members: ${data.members}
+            permissions: ${data.me.permissions}
             loading: ${dataStatus.workspaces.loading}
             membersLoading: ${dataStatus.members.loading}
