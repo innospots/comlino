@@ -1,21 +1,14 @@
 {
   "extends": "../../../../tsconfig.base.json",
   "compilerOptions": {
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "noEmit": true,
-    "types": [
-      "node",
-      "vitest"
-    ],
     "composite": false,
-    "incremental": false,
-    "declaration": false,
-    "declarationMap": false,
-    "paths": {}
+    "paths": {},
+    "types": ["vite/client"]
   },
-  "include": [
-    "src/**/*.ts",
-    "test/**/*.ts"
-  ]
+  "include": ["src/web/**/*.ts", "src/web/**/*.tsx", "src/web/**/*.d.ts", "vite.config.ts"]
 }

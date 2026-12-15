@@ -1,0 +1,13 @@
+dsl: '1.0'
+page:
+  id: example-multi-tenant-register
+  title: 注册
+  name: register
+  description: 多租户 Portal 注册页
+access:
+  type: public
+
+body:
+  type: MultiTenantAuth
+  props:
+    mode: register

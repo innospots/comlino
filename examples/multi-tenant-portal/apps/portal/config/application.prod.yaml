@@ -32,6 +32,7 @@ web:
   resourceRoot: ./src/server/yaml
   publicRoot: ./public
   hmr: false
+  clientRoot: ./dist/web
   modules: ["@comlino/ui-portal", "@comlino/ui-shared"]
 logging:
   level: info

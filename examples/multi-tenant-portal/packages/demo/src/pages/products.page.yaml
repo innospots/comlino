@@ -1,0 +1,12 @@
+dsl: '1.0'
+page:
+  id: products
+  title: 企业产品
+access:
+  type: resource
+  resource: example.multi-tenant.demo.product:list
+
+body:
+  type: Page
+  children:
+    - type: TenantProductBoard

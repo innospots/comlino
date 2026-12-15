@@ -1,0 +1,3 @@
+dsl: '1.0'
+body:
+  type: PageOutlet

@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
-import { createPortalPreset } from '@comlino/portal'
+import { createPortalPreset, type PortalPresetOptions } from '@comlino/portal'
 import { loadDeployment } from '@comlino/extensions'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 
@@ -12,6 +14,12 @@ export interface PortalExampleOptions {
   createSchema?: boolean
   /** Load enabled extensions; tests may disable this before setup. */
   loadExtensions?: boolean
+  /** Serve the built Pactor SPA from this process. */
+  serveClient?: boolean
+  /** Use an in-memory database (tests). */
+  memory?: boolean
+  /** Vite middleware on the same listener for dev. */
+  middleware?: PortalPresetOptions['middleware']
 }
 
 /**
@@ -42,10 +50,23 @@ export async function createMultiTenantPortalApp(
           throw new Error(`Extension deployment failed: ${error.message}`)
         })
 
+  const clientRoot = config.web?.clientRoot
+  if (options.serveClient === true) {
+    if (clientRoot === undefined) throw new Error('serveClient requires web.clientRoot')
+    if (!existsSync(join(clientRoot, 'index.html'))) {
+      throw new Error(`Client bundle missing at ${clientRoot}; run "pnpm build" first`)
+    }
+  }
+
   const preset = createPortalPreset({
     applicationId: config.application.id,
     listen: options.listen ?? true,
-    profile: 'saas'
+    profile: 'saas',
+    ...(deployment !== undefined ? { moduleDigests: deployment.moduleDigests } : {}),
+    ...(options.serveClient === true && clientRoot !== undefined
+      ? { static: { root: clientRoot, spa: true, index: 'index.html' } }
+      : {}),
+    ...(options.middleware !== undefined ? { middleware: options.middleware } : {})
   })
 
   const components: ComlinoComponentDefinition[] = [
@@ -63,6 +84,7 @@ export async function createMultiTenantPortalApp(
     core: {
       database: {
         createSchema: options.createSchema ?? config.application.profile === 'dev',
+        ...(options.memory !== undefined ? { memory: options.memory } : {}),
         entities: preset.entities
       },
       security: {

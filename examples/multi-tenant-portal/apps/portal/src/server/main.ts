@@ -2,7 +2,7 @@ import { bootstrapPortal } from '@comlino/portal'
 import { appRoot, createMultiTenantPortalApp } from './app.js'
 
 async function main(): Promise<void> {
-  const app = await createMultiTenantPortalApp()
+  const app = await createMultiTenantPortalApp({ serveClient: true })
   await app.start()
 
   // Optional config/bootstrap/{roles,users}.yaml. Multi-tenant roles require a

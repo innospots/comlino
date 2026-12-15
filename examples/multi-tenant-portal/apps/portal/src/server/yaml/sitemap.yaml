@@ -2,6 +2,12 @@ pages:
   - id: example-multi-tenant-home
     path: /
     title: Multi-tenant Portal
+  - id: example-multi-tenant-login
+    path: /login
+    title: 登录
+  - id: example-multi-tenant-register
+    path: /register
+    title: 注册
 
 menus:
   - id: home
@@ -11,13 +17,50 @@ menus:
     icon: workspace
     order: 1
 
-  # Module page supplied by example.multi-tenant.demo (packages/demo).
+  - id: login
+    type: page
+    pageId: example-multi-tenant-login
+    path: /login
+    title: 登录
+    layout: login
+    hidden: true
+
+  - id: register
+    type: page
+    pageId: example-multi-tenant-register
+    path: /register
+    title: 注册
+    layout: login
+    hidden: true
+
+  # Fullstack demo pages supplied by example.multi-tenant.demo (packages/demo).
+  - id: products
+    type: page
+    pageId: 'example.multi-tenant.demo:products'
+    title: 企业产品
+    icon: package
+    order: 2
+    resource: example.multi-tenant.demo.product:list
+
+  - id: select-tenant
+    type: page
+    pageId: 'example.multi-tenant.demo:select-tenant'
+    title: 切换企业
+    icon: building
+    order: 3
+
+  - id: accept-invitation
+    type: page
+    pageId: 'example.multi-tenant.demo:accept-invitation'
+    title: 接受企业邀请
+    hidden: true
+
   - id: demo
     type: page
     pageId: 'example.multi-tenant.demo:overview'
     title: 演示页面
     icon: sparkles
-    order: 2
+    order: 4
 
   - id: account
     type: group
@@ -25,9 +68,9 @@ menus:
     icon: user-round
     order: 99
     children:
-      - { id: account-profile, type: page, pageId: comlino.identity.account, title: 个人资料, icon: user-round }
-      - { id: account-sessions, type: page, pageId: comlino.identity.sessions, title: 登录会话, icon: history }
-      - { id: account-preferences, type: page, pageId: comlino.identity.preferences, title: 个人偏好, icon: settings }
+      - { id: account-profile, type: page, pageId: comlino.identity.account, path: /account, title: 个人资料, icon: user-round }
+      - { id: account-sessions, type: page, pageId: comlino.identity.sessions, path: /account/sessions, title: 登录会话, icon: history }
+      - { id: account-preferences, type: page, pageId: comlino.identity.preferences, path: /account/preferences, title: 个人偏好, icon: settings }
 
   - { id: error-404, type: page, pageId: comlino.error.404, title: 页面不存在, hidden: true }
   - { id: error-forbidden, type: page, pageId: comlino.error.forbidden, title: 无权访问, hidden: true }

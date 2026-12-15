@@ -1,11 +1,11 @@
 schemaVersion: '1.0'
 id: example.multi-tenant.demo
-name: Multi-tenant Portal Demo Page
+name: Multi-tenant Portal Demo
 version: 0.1.0
-description: Demo portal page packaged as an installable extension
+description: Multi-tenant portal with tenant product domain, tenant selection and product pages
 publisher: example
 license: MIT
-category: ui
+category: fullstack
 targets:
   - portal
 compatibility:
@@ -19,12 +19,22 @@ compatibility:
 dependencies:
   extensions: {}
   optionalExtensions: {}
+backend:
+  contributions: ./dist/server/contributions.js
+  components:
+    portal: ./dist/server/component.js
 frontend:
   modules:
     - id: example.multi-tenant.demo
       package: '@comlino/example-multi-tenant-demo'
       targets:
         - portal
+persistence:
+  namespace: demo_multi_tenant
+  migrations: ./migrations
+configuration:
+  schema: ./config/schema.json
+  defaults: ./config/defaults.yaml
 lifecycle:
   activation: restart
   preserveData: true

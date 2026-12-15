@@ -3,18 +3,30 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "multi-tenant-portal example: realm shell plus an installable demo page package",
+  "description": "multi-tenant-portal example: shell plus a fullstack multi-tenant extension",
   "scripts": {
     "dev": "pnpm --filter @comlino/example-multi-tenant-app dev",
-    "test": "pnpm --filter @comlino/example-multi-tenant-app test",
-    "typecheck": "pnpm --filter @comlino/example-multi-tenant-app typecheck",
+    "setup": "pnpm build",
+    "build": "pnpm pack:packages && pnpm install:extensions && pnpm build:apps",
     "build:packages": "pnpm --filter @comlino/example-multi-tenant-demo run build",
     "pack:packages": "pnpm --filter @comlino/example-multi-tenant-demo run pack",
     "install:extensions": "comlino --root . extension install packages/demo/dist/example.multi-tenant.demo-0.1.0.tgz --target portal && comlino --root . extension plan --target portal --out .plan.json && comlino --root . extension apply .plan.json && rm -f .plan.json",
-    "setup": "pnpm pack:packages && pnpm install:extensions",
+    "build:apps": "pnpm --filter @comlino/example-multi-tenant-app build",
+    "start": "pnpm --filter @comlino/example-multi-tenant-app start",
+    "test": "pnpm --filter @comlino/example-multi-tenant-demo test && pnpm --filter @comlino/example-multi-tenant-app test",
+    "typecheck": "pnpm --filter @comlino/example-multi-tenant-demo typecheck && pnpm --filter @comlino/example-multi-tenant-app typecheck",
     "check": "pnpm --filter @comlino/example-multi-tenant-app check"
   },
   "devDependencies": {
     "@comlino/cli": "workspace:*"
+  },
+  "dependencies": {
+    "@mikro-orm/core": "^7.2.13",
+    "@mikro-orm/decorators": "^7.2.13",
+    "reflect-metadata": "^0.2.2",
+    "@comlino/base": "workspace:*",
+    "@comlino/core": "workspace:*",
+    "@comlino/service": "workspace:*",
+    "cordis": "4.0.0-rc.14"
   }
 }

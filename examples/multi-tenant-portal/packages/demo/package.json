@@ -3,21 +3,48 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Demo multi-tenant-portal page package installed as a Comlino extension",
+  "description": "Multi-tenant demo: tenant product domain backend, tenant selection and product pages",
   "files": [
+    "dist",
     "dist-module",
     "extension.yaml",
-    "README.md"
+    "config",
+    "migrations",
+    "README.md",
+    "public",
+    "resources"
   ],
   "exports": {
-    "./manifest": "./dist-module/manifest.json"
+    "./manifest": "./dist-module/manifest.json",
+    "./client": "./dist-module/client/index.js",
+    "./styles.css": "./dist-module/client/index.css"
   },
   "scripts": {
-    "build": "pactor module build",
-    "pack": "pnpm build && comlino extension pack . --format tgz"
+    "build": "pnpm clean && pnpm build:server && pnpm build:client",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:client": "pactor module build",
+    "pack": "pnpm build && comlino extension pack . --format tgz",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist dist-module *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@comlino/base": "workspace:*",
+    "@comlino/core": "workspace:*",
+    "@comlino/service": "workspace:*",
+    "@mikro-orm/decorators": "^7.2.13",
+    "cordis": "4.0.0-rc.14"
   },
   "devDependencies": {
     "@comlino/cli": "workspace:*",
-    "@pactor-app/cli": "^1.76.0"
+    "@pactor-app/cli": "^1.76.0",
+    "@pactor-app/ui": "^1.76.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
   }
 }

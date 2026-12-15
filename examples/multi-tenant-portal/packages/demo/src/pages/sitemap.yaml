@@ -10,3 +10,18 @@ pages:
     title: 演示页面
     version: 1
     lazy: true
+  - id: products
+    path: /products
+    title: 企业产品
+    version: 1
+    lazy: true
+  - id: select-tenant
+    path: /select-tenant
+    title: 选择企业
+    version: 1
+    lazy: true
+  - id: accept-invitation
+    path: /accept-invitation
+    title: 接受企业邀请
+    version: 1
+    lazy: true

@@ -1,0 +1,15 @@
+dsl: '1.0'
+body:
+  type: MultiTenantNavigation
+  props:
+    className: comlino-shell-root
+    brandTitle: 多租户 Portal
+    items: ${data.session.menus}
+    user: ${data.session.user}
+  events:
+    onNavigate:
+      - action: navigate
+        params:
+          to: ${event}
+  children:
+    - type: PageOutlet

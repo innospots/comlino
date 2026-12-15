@@ -1,0 +1,13 @@
+dsl: '1.0'
+page:
+  id: example-multi-tenant-login
+  title: 登录
+  name: login
+  description: 多租户 Portal 登录页
+access:
+  type: public
+
+body:
+  type: MultiTenantAuth
+  props:
+    mode: login

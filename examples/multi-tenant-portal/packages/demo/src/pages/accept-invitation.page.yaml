@@ -1,0 +1,10 @@
+dsl: '1.0'
+page:
+  id: accept-invitation
+  title: 接受企业邀请
+# 缺省 access = 需要登录；被邀请人接受令牌并加入企业。
+
+body:
+  type: Page
+  children:
+    - type: InvitationAcceptBoard

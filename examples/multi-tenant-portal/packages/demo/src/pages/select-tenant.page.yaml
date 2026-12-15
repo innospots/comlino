@@ -1,0 +1,10 @@
+dsl: '1.0'
+page:
+  id: select-tenant
+  title: 选择企业
+# 缺省 access = 需要登录；选择企业本身是自助操作，不绑定资源码。
+
+body:
+  type: Page
+  children:
+    - type: TenantSelectorBoard

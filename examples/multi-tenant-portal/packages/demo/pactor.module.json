@@ -4,6 +4,7 @@
   "basePath": "/demo",
   "yamlRoot": "src/pages",
   "sitemap": "sitemap.yaml",
+  "clientEntry": "src/client/index.tsx",
   "actions": [],
   "publicDir": "public",
   "target": "innospots-web-shell@2",
