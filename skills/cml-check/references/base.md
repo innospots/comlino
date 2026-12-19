@@ -39,9 +39,9 @@ database, filesystem, network or a service, it belongs in `core` or above.
 | `query.ts` | Pagination, sort whitelist, ID parsing | `PageQuery`, `PageQueryOptions`, `normalizePageQuery()`, `pageToOffset()`, `parseId()` |
 | `i18n.ts` | Locale/timezone primitives | `resolveLocale()`, `parseAcceptLanguage()`, `validateTimezone()`, `interpolate()` |
 | `identity.ts` | Identity domain and principal types | `Realm`, `Principal`, `Subject`, `anonymousPrincipal()`, `systemPrincipal()`, `servicePrincipal()` |
-| `scope.ts` | Access position and containment | `Scope`, `parseScope()`, `scopeContains()`, `scopeKey()`, `tenantIdOf()`, `sameTenant()` |
+| `scope.ts` | Access position, DataScope and branded verified data scope | `Scope`, `DataScope`, `DataScopeLevel`, `DataScopeRequirement`, `VerifiedDataScope`, `isVerifiedDataScope()`, `parseScope()`, `scopeContains()`, `scopeKey()`, `tenantIdOf()`, `sameTenant()` |
 | `ownership.ts` | Owned-resource vocabulary | `Ownership`, `OwnerType`, `isOwner()`, `ownershipKey()` |
-| `context.ts` | Request/execution/authorization context | `RequestContext`, `ExecutionContext`, `AuthorizationContext`, `FieldAccess`, `Predicate`, `isAuthorizationContext()` |
+| `context.ts` | Request/execution/authorization context | `RequestContext` (includes optional `dataScope`), `ExecutionContext`, `AuthorizationContext`, `FieldAccess`, `Predicate`, `isAuthorizationContext()` |
 | `predicate.ts` | Safe row predicate AST and field-policy intersection | `validatePredicate()`, `mergePredicates()`, `evaluatePredicate()`, `predicateFields()`, `intersectFieldPolicies()` |
 | `events.ts` | Domain/audit/outbox contracts | `DomainEvent`, `AuditEvent`, `OutboxEntry`, `EventHandler` |
 | `types.ts` | Small shared types/tree helper | `Mapper`, `Codec`, `TreeNode`, `buildTree()` |
@@ -70,9 +70,15 @@ export const CustomerCodes = defineCodes('CRM', {
 - `system` and `platform` are deployment-wide control positions.
 - `tenant` is the mandatory data boundary for tenant data.
 - `workspace` and `project` are optional nesting inside a tenant.
+- `Scope` includes `{ type: 'none' }` for unselected Portal requests; `none` contains
+  nothing and never authorizes data. `ScopeType` excludes `none`.
 - `scopeContains(parent, child)` is a containment check, not a role check.
 - `parseScope()` validates shape; it must not be treated as authorization proof.
-  Authorization services must still verify membership, bindings and parent relationships.
+- `DataScope` describes the selected domain (`none`/`tenant`/`workspace`/`project` +
+  `version`). `VerifiedDataScope` has a private brand and is only issued by
+  `ScopeAccessHandler`; business code must use `isVerifiedDataScope()` and never construct
+  or promote a plain object into a verified scope. Authorization services must still
+  verify membership, bindings and parent relationships.
 
 ### Pagination
 
@@ -144,7 +150,8 @@ pnpm typecheck
 - [ ] New status codes use `defineCodes()`; no ad-hoc code strings.
 - [ ] Error messages are safe and details are field-scoped.
 - [ ] Pagination rejects unknown sorts and handles a stable tie-breaker.
-- [ ] Scope containment behavior is documented when `system`/`platform` is involved.
+- [ ] Scope containment behavior is documented when `system`/`platform`/`none` is
+      involved; `VerifiedDataScope` is never forged or treated as a plain shape.
 - [ ] Predicate input is bounded and cannot become raw SQL.
 - [ ] Public exports are added intentionally; no accidental internal types leak.
 

@@ -25,7 +25,12 @@ second runtime kernel.
   tsconfig, contribution/component, migrations, config and a runnable test skeleton.
 - `generate domain` generates matching entity/repository/contract/index skeletons for
   tenant/workspace/project/system scopes, including the correct ID field and base
-  repository.
+  repository; generated project DDL templates match the current framework schema
+  (including session data-scope columns and upgrade migration paths).
+- `check` validates config/DSL/extension contracts and architecture, including SCOPE001
+  (empty-boundary repository), SCOPE002 (raw `db.em()`/`db.raw`), SCOPE004 (reading data
+  scope from cookies), SCOPE005 (scoped resource endpoint missing `dataScope`) and
+  SCOPE006 (HTTP endpoint calling `runAsSystem()`).
 - `db migrate` creates a one-time framework baseline record, then runs extension migrations;
   it closes ORM resources on failure. `db generate` emits a schema-diff draft and `db seed`
   executes application seed SQL.
@@ -56,6 +61,7 @@ invalid input, and extension lifecycle; live DB commands require an environment.
 - [ ] Generated files are internally consistent and use valid version references.
 - [ ] Workspace root detection works from nested apps.
 - [ ] CLI has no circular bin/commands dependency.
+- [ ] `check` rejects scope bypass patterns and scoped routes missing `dataScope`.
 - [ ] Production extension paths require signed/immutable artifacts.
 - [ ] DB and child-process resources are closed.
 - [ ] README commands, defaults and current boundaries match code.

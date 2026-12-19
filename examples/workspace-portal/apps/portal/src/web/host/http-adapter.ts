@@ -13,11 +13,11 @@
  *    must echo the `comlino_csrf` cookie in `x-comlino-csrf` or the server
  *    refuses it. The token is read per call because it rotates on login.
  *
- * The realm-level selected tenant/workspace normally lives in cookies written
- * by `POST /api/auth/scope`, so the browser carries it on every request. The one
- * exception is workspace administration: those APIs are tenant-scoped and must
- * explicitly clear the workspace selection, so `scopeHeaders` adds per-request
- * selector headers without mutating the shared cookies.
+ * The realm-level selected tenant/workspace normally lives in the server-side
+ * session and is mirrored in cookies written by `POST /api/auth/scope`. The one
+ * exception is workspace administration: those APIs are tenant-scoped, so in
+ * compatible `scopeHeaders: any` mode `scopeHeaders` adds per-request selector
+ * headers without mutating the shared session selection.
  */
 import type { PactorHttpHooks } from '@pactor-app/app'
 import { withCsrfHeader } from '@comlino/ui-modules'

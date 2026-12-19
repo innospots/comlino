@@ -446,9 +446,9 @@ export class HttpServer {
       principal.kind === 'service' ||
       principal.kind === 'system'
     const parsedScope = parseScopeSelector({
-      // The selected scope normally arrives as cookies; the headers stay for
-      // programmatic callers and explicitly override the cookie value. URL query
-      // parameters are never consulted.
+      // Session-backed requests resolve dataScope from the session row later;
+      // selector parsing covers token/legacy flows. Cookies remain a mirror and
+      // URL query parameters are never consulted.
       cookieHeader: headerValue(request.headers, 'cookie'),
       ...(allowHeaderScope
         ? {

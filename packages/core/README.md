@@ -6,7 +6,7 @@ Cordis 运行时与技术能力核心。一个 Core 实例负责：
 
 - 应用启动、贡献收集/冻结、组件装配、readiness、drain 和逆序释放；
 - 配置加载与校验、Pino 日志/ALS 上下文、i18n 消息目录；
-- 数据库/ORM、实体基类、Scoped Repository、迁移；
+- 数据库/ORM、实体基类、`DataRepository`/Scoped Repository、数据域元数据与校验、迁移；
 - 加密、密码哈希、Token、Secret、脱敏与字段策略；
 - 缓存、对象存储、调度器、并发执行器、进程内事件/Outbox 端口。
 
@@ -20,10 +20,10 @@ Core 不包含业务领域；Console/Admin/Portal 通过 Cordis 服务和贡献�
 | `@comlino/core/config` | YAML + profile overlay + 环境变量覆盖、Schema 校验、`${ENV}` 插值、Secret ref |
 | `@comlino/core/logging` | Pino、scoped Logger、ALS 请求上下文、强制脱敏、内存 sink |
 | `@comlino/core/i18n` | 消息目录、locale 回退、状态码消息完整性检查 |
-| `@comlino/core/database` | MikroORM 初始化、`DatabaseService`、实体、Repository、迁移 |
+| `@comlino/core/database` | MikroORM 初始化、`DatabaseService`（`repository`/`globalRepository`/`runAsSystem`）、实体、`DataRepository`、Scoped Repository、实体数据域元数据、迁移 |
 | `@comlino/core/id` | 3 位业务前缀 + 12 位 Base36 Snowflake 主键生成、解析与实体前缀校验 |
-| `@comlino/core/entity` | `BaseEntity`、`AuditableEntity`、`TenantEntity`、`WorkspaceEntity` 等 |
-| `@comlino/core/repository` | `BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`BoundaryRepository` |
+| `@comlino/core/entity` | `BaseEntity`、`AuditableEntity`、`TenantEntity`、`WorkspaceEntity`、`ProjectEntity` 等 |
+| `@comlino/core/repository` | 兼容的 Scoped Repository：`BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`BoundaryRepository`（`DataRepository` 从 `@comlino/core/database` 导出） |
 | `@comlino/core/scope` | 复用 Base 的 Scope 解析、key、父子包含与租户边界工具 |
 | `@comlino/core/security` | AES-256-GCM、Argon2id、Token、Secret、脱敏、字段策略 |
 | `@comlino/core/cache` | 命名空间/TTL/版本失效内存缓存 |
@@ -80,12 +80,14 @@ Core 不包含业务领域；Console/Admin/Portal 通过 Cordis 服务和贡献�
 |---|---|---|
 | `database/entity.ts` | Mapped Superclass 实体基类；抽象类不建表；scope 字段索引 | `BaseEntity`、`AuditableEntity`、`ApplicationScopedEntity`、`OwnedEntity`、`TenantEntity`、`WorkspaceEntity`、`ProjectEntity`、`SoftDeletableEntity`、`VersionedEntity`、`ENTITY_BASES` |
 | `database/driver.ts` | SQLite/MySQL/PostgreSQL ORM 初始化与方言工具 | `createOrm()`、`Orm`、`AppEntityManager`、`EntityClassLike`、`OrmOptions`、`dialectOf()`、`quoteIdentifier()` |
-| `database/service.ts` | 进程级 ORM、请求级 EM、REQUIRED 事务、rollback-only | `DatabaseService`、`TransactionControl` |
-| `database/repository.ts` | Scope 强制、行谓词、字段白名单、乐观锁、软删除 | `BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`BoundaryRepository`、`ScopeFieldMap`、`RepositoryOptions`、`BoundaryRepositoryScope`、`predicateToFilter()`、`scopeFilter()` |
+| `database/service.ts` | 进程级 ORM、请求级 EM、REQUIRED 事务、rollback-only、数据域仓库入口与系统访问审计入口 | `DatabaseService`（`repository`/`globalRepository`/`runAsSystem`）、`TransactionControl`、`SystemAccessEvent`、`SystemScope` |
+| `database/data-repository.ts` | 请求级/全局数据域仓库：按实体继承自动过滤、作用域字段服务端填充、字段白名单、乐观锁、软删除 | `DataRepository`、`DataRepositoryOptions`、`DataRepositoryAccess`、`DataFindOptions` |
+| `database/entity-scope.ts` | 从实体继承推导数据域元数据并在启动期校验目录 | `entityScopeOf()`、`EntityScopeLevel`、`EntityScopeMetadata`、`validateEntityScopeCatalog()`、`EntityScopeCatalogEntry` |
+| `database/repository.ts` | Scope 强制、行谓词、字段白名单、乐观锁、软删除；兼容旧 `AuthorizationContext` 调用方 | `BaseRepository`、`TenantRepository`、`WorkspaceRepository`、`ProjectRepository`、`OperationsRepository`、`BoundaryRepository`、`ScopeFieldMap`、`RepositoryOptions`、`BoundaryRepositoryScope`、`predicateToFilter()`、`scopeFilter()` |
 | `database/migration.ts` | 方言迁移目录、checksum、迁移锁、DIRTY 状态 | `MigrationCatalog`、`MigrationRunner`、`MigrationError`、`MigrationSource`、`MigrationFile`、`MigrationRecord`、`MigrationRunOptions`、`MigrationRunResult`、`splitSqlStatements()`、`SqlDialect` |
 | `database/component.ts` | 创建 ORM 并注册 `ctx.database`；schema 初始化完成后才暴露服务 | `databaseComponent()`、`DatabaseComponentOptions` |
 | `database/length.ts` | 数据库字段长度规范：2 的幂、常量与启动校验 | `FIELD_LENGTH`、`FieldLength`、`isPowerOfTwo()`、`assertPowerOfTwoLengths()` |
-| `database/index.ts` | Database 公共入口 | 上述 database/entity/repository/migration/component/length 导出 |
+| `database/index.ts` | Database 公共入口 | 上述 database/entity/data-repository/entity-scope/repository/migration/component/length 导出 |
 | `scope/index.ts` | Core 的 Scope 公共入口，re-export Base 的纯 Scope 工具 | `Scope`、`ScopeType`、`parseScope()`、`scopeContains()`、`scopeKey()`、`tenantIdOf()`、`workspaceIdOf()`、`projectIdOf()`、`sameTenant()`、`scopeDepth()`、`describeScope()`、`SCOPE_TYPES` |
 
 ### security
@@ -191,8 +193,49 @@ parseEntityId(id) // { prefix: 'cus', body: '...', timestamp, datacenterId, work
 
 ## 数据库
 
-系统/启动服务通过 `database.boundaryRepository(entity, scope)` 获取 `BoundaryRepository`；业务服务不得直接使用 EntityManager。请求级用户数据继续使用基于 `AuthorizationContext` 的 `BaseRepository`/领域 Repository。
-字段长度规范
+### 数据域规则与仓库
+
+数据域只由实体继承关系决定，不会再由路由或 IAM 临时生成条件：
+
+| 实体基类 | 数据域 | 自动过滤/填充字段 |
+|---|---|---|
+| `TenantEntity` | tenant | `tenantId` |
+| `WorkspaceEntity` | workspace | `tenantId` + `workspaceId` |
+| `ProjectEntity` | project | `tenantId` + `workspaceId` + `projectId` |
+| 其他（`BaseEntity`/`AuditableEntity`/`ApplicationScopedEntity`/`OwnedEntity`） | global | 无数据域；`ApplicationScopedEntity` 有 `applicationId` 时自动过滤应用 |
+
+请求级数据域访问使用 `DatabaseService.repository(entity, verifiedDataScope, options)`：
+只接受 `ScopeAccessHandler` 签发的带 brand `VerifiedDataScope`；数据域比实体要求浅或
+未验证都会拒绝，不会返回全表。全局表使用 `database.globalRepository(entity, options)`
+并自行写显式过滤。`DataRepository` 每次查询/写入都强制数据域，作用域字段由仓库服务端
+填充且禁止请求覆盖；尚未存在的能力不会硬塞字段，旧表可用 `scopeFields` 映射改列名但
+不能改数据域级别（启动期校验，冲突/缺失字段直接失败）。
+
+已有 `BaseRepository` / `TenantRepository` / `WorkspaceRepository` / `ProjectRepository`
+仍可用于 `AuthorizationContext` 调用方，构造时会从实体继承推导 scope 字段（不是
+`scopeFields` 手写级别）。系统/启动/全局服务使用 `database.boundaryRepository(entity, scope)`
+的 `BoundaryRepository` 并显式声明边界；不要让请求 handler 用空作用域的
+`boundaryRepository(entity, {})` 查租户数据。`db.em()`/`db.raw` 仅是兼容/内部表面（已
+标记 deprecated），业务请求不得使用；Repository 实现内部可用 `withEntityManager`，但
+必须保持数据域与行谓词强制。
+
+跨租户后台任务/运营操作显式使用 `runAsSystem`：
+
+```ts
+await db.runAsSystem(
+  { reason: '每日账单汇总', actor: systemPrincipal('billing-job') },
+  async (system) => {
+    const repo = system.repository(OrderEntity, { idField: 'orderId' })
+    // 查询跨租户数据；每次打开系统访问都会写 SCOPE_SYSTEM_ACCESS 审计
+  }
+)
+```
+
+- `reason` 必须非空；
+- `runAsSystem` 记录 `SCOPE_SYSTEM_ACCESS` 审计，`comlino check` 会禁止 HTTP endpoint 调用；
+- 全局实体只能用 `globalRepository()`，scoped 实体只能用 `repository()`，不要互相混用。
+
+### 字段长度规范
 
 所有字符串列长度使用 **2 的幂**，统一定义在 `FIELD_LENGTH`：
 

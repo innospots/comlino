@@ -3,9 +3,10 @@
  *
  * Comlino authorizes per tenant, so the client must decide which tenant it acts in
  * before requesting pages. That selection is persisted by the server in the
- * `comlino_tenant` cookie (`POST /api/auth/scope`), which then travels with the
- * sitemap request, the page request and every module API call automatically —
- * there is no header to keep in sync and nothing to put in the URL.
+ * session data scope via `POST /api/auth/scope`, with `comlino_tenant` rewritten
+ * as a mirror cookie; the server resolves the same session scope for the sitemap
+ * request, page request and every module API call. There is no header to keep in
+ * sync and nothing to put in the URL.
  *
  * The personal profile auto-provisions exactly one tenant at registration, so
  * "the only tenant the user belongs to" is unambiguous here. A multi-tenant portal

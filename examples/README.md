@@ -82,8 +82,9 @@ pnpm typecheck
 - **Personal**: `tenantMode: personal`; registration creates a personal tenant/profile;
   tenant creation endpoint is disabled.
 - **Multi-tenant**: `tenantMode: multi`; users create tenants and select one with
-  `POST /api/auth/scope`, which stores it in the `comlino_tenant` cookie; workspace
-  and project selections narrow it further the same way.
+  `POST /api/auth/scope`, which persists the selection on the server-side session and
+  mirrors it to the `comlino_tenant` cookie; workspace and project selections narrow it
+  further the same way. URL query scope parameters are ignored.
 - **Workspace**: fixed single tenant with workspace capability; no project routes/tables.
 - **Project**: fixed single tenant with workspace **and** project capability; project
   routes require an active workspace.

@@ -22,6 +22,9 @@ For actual CLI output, supported flags and template gaps, read
 - Discover workspace root before nested app package.json.
 - Generated app must have coherent appId/profile/dependencies/runtime/config/YAML/tests.
 - Use valid published dependency versions in generated projects, not workspace-only refs.
+- Generated app schema templates include the framework session data-scope columns
+  (`tenant_id`/`workspace_id`/`project_id`/`scope_version`); existing databases use
+  `schemas/database/<dialect>/upgrade/session_scope.sql`.
 - Generated extensions preserve dotted IDs and include a manifest and package/tsconfig;
   backend variants also include source, migrations, config, a placeholder test and
   `resource-catalog.yaml`. The catalog uses `catalogId` (not `pluginId`), localized

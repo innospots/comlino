@@ -33,9 +33,9 @@ business code. If a core feature needs a business concept, expose a port/contrac
 | `@comlino/core/config` | config loader/schema/service |
 | `@comlino/core/logging` | Pino logger, ALS context, redaction |
 | `@comlino/core/i18n` | message catalogs and default messages |
-| `@comlino/core/database` | ORM, entities, repositories, migrations, database component |
+| `@comlino/core/database` | ORM, entities, data/scoped/boundary repositories (`DataRepository`), entity scope metadata, migrations, database component |
 | `@comlino/core/entity` | entity base classes |
-| `@comlino/core/repository` | scoped repositories |
+| `@comlino/core/repository` | compatibility scoped repositories (`BaseRepository`, `BoundaryRepository`, tenant/workspace/project variants) |
 | `@comlino/core/id` | Snowflake/Base36 IDs and prefix validation |
 | `@comlino/core/scope` | re-exported Scope helpers |
 | `@comlino/core/security` | crypto, passwords, tokens, secrets, masking |
@@ -108,10 +108,28 @@ base YAML -> profile overlay -> ${ENV} interpolation -> env overrides
 One process owns one MikroORM instance. Request/task work gets a forked EntityManager.
 
 - `DatabaseService` owns `withEntityManager()` and REQUIRED transactions.
-- System/startup services use `database.boundaryRepository(entity, scope)` and `BoundaryRepository`;
-  business services never receive the EntityManager.
 - Nested transactions join the outer transaction; mark rollback-only explicitly when needed.
-- Repositories AND the mandatory scope filter, row predicate and caller filter.
+- Request-level data-domain access uses `db.repository(entity, verifiedDataScope, options)`.
+  The scope must be a branded `VerifiedDataScope` issued by `ScopeAccessHandler`; global
+  entities use `db.globalRepository(entity, options)` and receive no tenant conditions.
+- Scope conditions and scope-field names derive from entity inheritance:
+  `TenantEntity` → `tenantId`; `WorkspaceEntity` → `tenantId + workspaceId`;
+  `ProjectEntity` all three; other bases are global. `ApplicationScopedEntity` adds
+  `applicationId` only when present. Explicit field mappings may rename columns, not
+  change the level; mismatches fail startup (`entityScopeOf()` / startup catalog validation).
+- `db.repository()` filters every query and write by the verified data scope; caller filters
+  are ANDed. Scope fields are server-assigned on create and protected from overwrite;
+  global entities with scope-like columns (tenant directory, IAM bindings, audit) keep
+  global semantics and filter explicitly.
+- System/startup services and cross-tenant jobs use explicit boundary/global repositories
+  with declared actor/scope; request handlers must not open system access. Explicit
+  bypass goes through `db.runAsSystem({ reason, actor }, fn)`, requires a non-empty reason
+  and emits a `SCOPE_SYSTEM_ACCESS` audit event.
+- Legacy `BaseRepository`/`TenantRepository`/`WorkspaceRepository`/`ProjectRepository`
+  remain for AuthorizationContext callers and derive scope fields from inheritance;
+  request-level Console domain repositories use `DataRepository`. Services/endpoints must
+  not access raw `db.em()`/`db.raw`; repository implementations may use `withEntityManager`
+  internally while enforcing scope, row predicate and caller filters.
 - A repository update uses an explicit `updatableFields` whitelist and protected fields.
 - `expectedVersion` requires a version field; do not silently ignore it.
 - Soft-deleted rows are excluded unless `includeDeleted` is explicitly used.
@@ -200,11 +218,14 @@ export class CustomerEntity extends TenantEntity {
 
 ### Add an entity/repository
 
-1. Choose the narrowest entity base.
-2. Declare the business primary key and `static idPrefix()`.
-3. Use power-of-two lengths.
-4. Create a scoped repository with resource, fields, soft delete/version as needed.
-5. Test cross-tenant isolation, predicate filtering, optimistic locking and soft delete.
+1. Choose the narrowest entity base; its inheritance determines the data-scope level.
+2. Declare the business primary key and `static idPrefix()`; use power-of-two lengths.
+3. For request-level data use `db.repository()` with a `VerifiedDataScope` (or
+   `db.globalRepository()` for global tables) and declare the scope/resource in the
+   endpoint. Never pass a hand-built scope object as verified.
+4. Configure create/update field whitelists, soft delete/version and allowed sorts.
+5. Test cross-tenant/non-member isolation, scope-field protection, predicate filtering,
+   optimistic locking and soft delete.
 
 ### Add a migration
 
@@ -218,8 +239,12 @@ export class CustomerEntity extends TenantEntity {
 - [ ] No business-domain imports or logic.
 - [ ] Components declare truthful `provides`/`inject` and clean up effects.
 - [ ] Config is validated and production guards are not bypassed.
-- [ ] Every tenant-scoped query has a mandatory scope boundary.
-- [ ] Field whitelists/protected fields are enforced on update/create.
+- [ ] Scoped queries use entity-inheritance-driven data scope; no `db.em()`/`db.raw`
+      in business code and no empty-boundary query for tenant data.
+- [ ] Explicit system access carries a reason/actor and emits audit; global entities use
+      `globalRepository` and explicit filters.
+- [ ] Field whitelists/protected fields are enforced on update/create; scope fields are
+      server-assigned.
 - [ ] Entity IDs/lengths follow the Snowflake and power-of-two rules.
 - [ ] Migrations are not run at startup and history is immutable.
 - [ ] Secrets/keys/tokens fail closed; no plaintext leaks.
@@ -245,8 +270,11 @@ COMLINO_TEST_MYSQL_URL=... COMLINO_TEST_POSTGRES_URL=... pnpm test
 ## Common mistakes
 
 - Registering a service that is not declared in `provides`.
-- Reading tenant data with a repository whose `scopeFields` omit `tenantId`.
+- Dropping the tenant filter from a global table by mistake, or passing a hand-built scope
+  object to `db.repository()`.
+- Reading/writing tenant data through `boundaryRepository(entity, {})` or raw ORM access.
 - Using `System`/`Platform` scope as if it were a tenant boundary.
+- Adding a scope column mismatch instead of fixing the entity base or explicit field map.
 - Adding a migration and also calling `schema.update()` in production.
 - Storing secrets in cache/logs/plain config.
 - Adding a timer without binding it to component disposal.

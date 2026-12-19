@@ -59,7 +59,12 @@ Reference: [service](../cml-check/references/service.md),
   - `authenticated` — login only, no resource/tenant authorization;
   - `resource` — login + resource/scope;
   - `service`/`internal` — service/system identity.
-- Order: auth -> scope -> authorization -> schema -> handler -> field policy/Result -> audit.
+- Order: auth -> data-scope resolution/ownership verification -> authorization -> schema
+  -> handler -> field policy/Result -> audit.
+- Scoped data routes declare `dataScope: { require: 'tenant' | 'workspace' | 'project' }`
+  (optional `workspaceMembership`/`projectMembership`); global-only routes declare
+  `{ require: 'none', reason }`. Public routes cannot require data scope; mutating
+  scoped routes must use `resource` access.
 - Validate body/query/params/headers; services still enforce domain rules.
 - Return safe DTOs, stable errors and correct native/stream/SSE/CSV headers.
 - Tenant/resource target IDs must be rechecked; `authenticated` alone is not tenant access.
@@ -72,12 +77,24 @@ Reference: [console](../cml-check/references/console.md),
 
 - Tenant is the boundary; no parallel grant-group model.
 - Admin/Portal identities, roles, sessions and auth keys are separate.
-- Default deny; explicit DENY wins; scope/binding validity is rechecked.
+- Browser data scope is session-backed: session rows store
+  `tenantId`/`workspaceId`/`projectId`/`scopeVersion`; cookies are only UI mirrors and URL
+  query scope parameters are ignored. Switching validates ownership first, then updates
+  session and cookies together; failure changes neither. Portal without a selection
+  resolves `none` (fail closed); non-Portal realms default `system`.
+- `ScopeAccessHandler` verifies tenant/workspace/project membership, state and parent
+  chain (optional workspace/project membership) and issues branded `VerifiedDataScope`.
+  `AuthProvider.authenticateIdentity()` carries session scope; legacy sessions commit a
+  verified selection after fallback.
+- `security.scopeHeaders: 'service-only'` ignores `x-comlino-*` scope headers for user
+  principals; default `any` is compatibility-only.
+- Default deny; explicit DENY wins; scope/binding validity is rechecked. IAM does not
+  generate tenant row predicates; entity data scope is enforced by repositories.
 - Portal role/grant/binding/user operations filter by tenant.
 - Owner transfer updates IAM bindings transactionally; removal/disable invalidates cache.
 - Credentials unique by `(applicationId, type, identifier)`.
 - Session tokens store digests; no API-key domain is part of the current stage.
-- Test cross-tenant read + mutation, system-role protection and revocation.
+- Test cross-tenant read + mutation, session/cookie isolation, system-role protection and revocation.
 
 ## 5. Domain and data
 
@@ -86,13 +103,27 @@ Reference: [base](../cml-check/references/base.md),
 [console](../cml-check/references/console.md).
 
 - Entity -> repository -> service -> API/DTO; keep transport/ORM out of base.
-- Every tenant query applies tenant/application filters and repository row predicates.
+- Entity inheritance determines data scope: `TenantEntity`, `WorkspaceEntity`,
+  `ProjectEntity`; other bases are global. `ApplicationScopedEntity` adds application
+  filtering only when the column exists.
+- Request-level domain data uses `db.repository(entity, verifiedDataScope, options)` with
+  a branded `VerifiedDataScope` from `ScopeAccessHandler`; global tables use
+  `db.globalRepository(entity, options)` plus explicit filters. Caller filters are ANDed
+  and cannot widen scope; scope insert/update fields are server-assigned and rejected from
+  request bodies.
+- Legacy `BaseRepository`/`TenantRepository`/`WorkspaceRepository`/`ProjectRepository`
+  derive scope fields from inheritance for AuthorizationContext callers. System/startup
+  services use explicit boundary/global repositories; cross-tenant jobs use
+  `db.runAsSystem({ reason, actor }, fn)` with a required reason and `SCOPE_SYSTEM_ACCESS`
+  audit. Services/endpoints must not use raw `db.em()`/`db.raw` or empty-boundary queries
+  for tenant data; repositories may use `withEntityManager` internally.
 - Protected/audit fields come from trusted context; create/update use whitelists.
 - Multi-step writes are transactional; soft delete/optimistic lock/rollback explicit.
 - Power-of-two field lengths, entity id field/prefix, tenant/workspace/project bases.
 - Managed migrations are separate, immutable, dialect-aware; regenerate DDL after
-  entity changes and provide existing-DB migration.
-- Request-level business data goes through AuthorizationContext repositories; system/startup services use `database.boundaryRepository()`. Services/endpoints must not use raw EntityManager; repository implementations may use `withEntityManager` internally but must enforce scope and row predicates.
+  entity changes and provide existing-DB migration. Session entities carry data-scope
+  columns; existing databases need `upgrade/session_scope.sql`, legacy sessions use
+  `scope_version = -1` fallback once then commit.
 
 ## 6. Extensions
 
@@ -155,8 +186,11 @@ pnpm lint:arch
 
 ## Cross-cutting checklist
 
-- [ ] Scope, access and tenant boundary are explicit.
+- [ ] Scope, access, dataScope declaration and tenant boundary are explicit.
 - [ ] Unauthorized requests execute no handler and leave no side effects.
+- [ ] Session-backed data scope, cookie mirror and `none` fail-closed behavior are covered.
+- [ ] Scoped queries use entity-derived `DataRepository` scope; global tables filter
+      explicitly; no raw EntityManager/empty-boundary query.
 - [ ] Data changes are transactional and migration-aware.
 - [ ] Secrets/errors/audit are safe.
 - [ ] Extension/page (via cml-page) and API contracts agree.

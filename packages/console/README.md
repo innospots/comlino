@@ -83,7 +83,11 @@ workspace:t1:w1
 project:t1:w1:p1
 ```
 
-IAM 会把 RoleBinding 的 scope 和请求 scope 做匹配，并生成行级过滤条件。
+IAM 会把 RoleBinding 的 scope 和请求 scope 做匹配并签发授权上下文；数据域行过滤由
+`DataRepository` 按实体继承关系和已验证的 `VerifiedDataScope` 生成，IAM 不再生成
+tenant/workspace/project 行谓词，只保留 grant 自带字段/行规则。浏览器数据域以服务端
+会话为准：`ptl_session` / `adm_session` 保存 `tenant_id`/`workspace_id`/`project_id`/
+`scope_version`，scope cookie 只是镜像。
 
 ---
 
@@ -107,7 +111,7 @@ packages/console/src/
 
 | 模块 | 服务 / `ctx` key | 主要能力 |
 |---|---|---|
-| `identity` | `IdentityService` / `ctx.identity` | 注册、登录、登出、Session、密码、AuthProvider |
+| `identity` | `IdentityService` / `ctx.identity` | 注册、登录、登出、Session/数据域持久化、密码、AuthProvider、共享 `ScopeAccessHandler` |
 | `iam` | `IamService` / `ctx.iam` | 角色、Grant、Binding、`AuthorizationPort` |
 | `navigation` | `NavigationService` / `ctx.navigation` | 菜单同步、覆盖、按资源过滤 |
 | `dictionary` | `DictionaryService` / `ctx.dictionaries` | 字典定义、租户覆盖、多语言 |
@@ -141,14 +145,16 @@ Repository/ORM     实体、租户过滤、事务
 - Endpoint 不承载业务规则；
 - 实体不直接暴露给 HTTP；
 - 所有路由通过 `ApiRegistry` 声明 access；
-- 跨租户查询必须带 tenant/scope 条件；
+- 实体继承决定数据域（tenant/workspace/project/global）；请求级 workspace/project 仓库通过
+  `DataRepository` + `VerifiedDataScope` 强制过滤，身份/IAM/设置/审计等全局表使用显式
+  边界条件，不自动追加租户条件；跨租户系统访问必须显式 `runAsSystem(reason)` 并审计。
 - 敏感字段返回 DTO，不直接序列化实体。
 
 ### 4.2 Admin 和 Portal 如何隔离
 
 两端使用不同 realm：
 
-- 用户、密码、Session 使用不同表；
+- 用户、密码、Session 使用不同表；Session 保存 `tenant_id`/`workspace_id`/`project_id`/`scope_version`，存量数据库需执行三方言 `upgrade/session_scope.sql`；
 - 角色和 RoleBinding 使用不同表；
 - 权限 Grant 和设置等共享表带有 `applicationId` / `realm` 条件；
 - Tenant 数据按 tenant scope 隔离；
@@ -321,10 +327,11 @@ await iam.createBinding({
 2. 校验状态和密码；
 3. 生成 Session token 和 CSRF token；
 4. 数据库只保存 token digest；
-5. 返回明文 token 一次；
-6. 写登录审计。
+5. 写入 session 数据域字段：仅有一个 ACTIVE 租户成员关系时默认选中 `tenantId`，否则 `scope_version = 0` 且数据域为 `none`；
+6. 返回明文 token、`dataScope` 一次并下发镜像作用域 cookie；
+7. 写登录审计。
 
-密码修改会撤销该用户所有 Session，要求重新登录。
+`POST /api/auth/scope` 先通过共享 `ScopeAccessHandler` 校验归属，再持久化 session 数据域并递增 `scopeVersion`，同时返回新的镜像 cookie；失败时 session/cookie 均不变。旧 session（`scope_version < 0`）首次归属校验通过后写回 session。密码修改会撤销该用户所有 Session，要求重新登录。
 
 ### 6.2 创建租户和 owner
 
@@ -360,7 +367,7 @@ owner RoleBinding，并激活新 owner membership 的绑定。自定义 initiali
 4. 找有效 RoleBinding（subject/scope/有效期/状态）；
 5. 找 role 的 ALLOW Grant；显式 DENY 优先；
 6. 合并 Grant 的字段限制；
-7. 生成带 rowPredicate 和 fields 的 `AuthorizationContext`。
+7. 生成带授权 scope 和 fields 的 `AuthorizationContext`（不再生成数据域 tenant/workspace/project 行谓词）。
 
 默认拒绝：没有资源、没有 Grant、Binding 过期、membership 无效、scope 不匹配都会失败。
 
@@ -547,10 +554,10 @@ createConsoleComponents({
 ## 9. 安全设计
 
 - 密码只存 Argon2id 哈希；
-- Session 只存 digest，明文只返回一次；
-- IAM 默认拒绝，显式 DENY 优先；
-- RoleBinding 有 scope、有效期和状态；
-- 所有租户查询带 tenant/scope 条件；URL 中的 target tenant 必须与当前 scope 一致；
+- Session 只存 digest，明文只返回一次；浏览器数据域以 session 为准（scope cookie 仅镜像），URL 查询参数不参与作用域解析；
+- IAM 默认拒绝，显式 DENY 优先；数据域行过滤由 `DataRepository` 按实体继承与 `VerifiedDataScope` 强制，不再由 IAM 生成租户谓词；
+- 所有 scoped 路由声明 `dataScope`，归属校验失败返回 404/403 且无副作用；
+- RoleBinding 有 scope、有效期和状态；URL 中的 target tenant 必须与当前 scope 一致；
 - IAM 角色/Grant/Binding 的读写都按 Portal tenant 过滤；
 - 设置按 application/realm/scope 唯一，security floor 不能被低优先级覆盖；
 - 密码 Credential 的唯一键包含 applicationId；

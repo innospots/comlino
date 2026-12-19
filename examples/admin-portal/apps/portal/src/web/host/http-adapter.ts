@@ -9,9 +9,11 @@
  * the default hook would throw on every successful call. This adapter encodes
  * Comlino's contract instead.
  *
- * The active tenant is **not** attached here: it lives in the `comlino_tenant`
- * cookie written by `POST /api/auth/scope`, so the browser carries it on every
- * request — sitemap, page and module API alike — without any client bookkeeping.
+ * The active tenant is **not** attached here: the server-side session carries the
+ * authoritative data scope and `comlino_tenant` is only a mirror cookie written
+ * by `POST /api/auth/scope`, so the browser carries the selection on every
+ * request — sitemap, page and module API alike — without client bookkeeping.
+ * URL query parameters never select scope.
  *
  * Unsafe requests still echo the `comlino_csrf` cookie in `x-comlino-csrf`,
  * because the session itself is a cookie.

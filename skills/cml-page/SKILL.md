@@ -43,7 +43,12 @@ can only add a constraint, never relax it. Menus never authorize.
   401 = not signed in, 403 = signed in without the grant, 404 = unknown page.
 - Packed module pages are namespaced `<manifest.id>:<pageId>` with routes under
   `manifest.basePath`; assets mount at `/modules/<id>/<version>/`.
-- Page dataSource APIs independently enforce auth/resource/tenant rules.
+- Page dataSource APIs independently enforce auth/resource/tenant rules. Browser data
+  scope is session-backed (cookies are mirrors, URL query parameters are ignored) and
+  scoped APIs declare `dataScope` so `ScopeAccessHandler` verifies ownership before the
+  handler. Client code may call `switchScope()` for explicit selection changes and listen
+  for `SCOPE_CHANGED_EVENT` to refresh mounted dataSources; never derive or persist
+  authority from cookies.
 - App shell YAML owns home/login/layouts and menus; business pages live in package Pactor
   Modules (`packages/<domain>-portal|admin`), not in `apps`.
 - The Pactor host builds navigable routes from the application menu tree. Supply a

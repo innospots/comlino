@@ -22,6 +22,8 @@ Portal tenant/user/audit tables for controlled operations.
   aliases remain compatibility-only.
 - Admin mutations have audit declarations; critical mutations fail closed on audit failure.
 - Admin operations read Portal data through shared entities/services, never Portal HTTP.
+- Admin operational routes use system scope and explicit global/boundary repositories
+  for cross-tenant reads; they do not rely on Portal per-tenant data scope.
 - Production DB accounts need only the required Portal read/control grants.
 - `seedAdminSuperRole` is controlled bootstrap only, idempotent, and never a default
   admin/admin password.

@@ -1,14 +1,14 @@
 /**
  * Workspace/tenant scope resolution for the Pactor runtime.
  *
- * The active selection lives in cookies written by `POST /api/auth/scope`, so
- * nothing has to be attached to individual requests: once the cookies are set,
- * the sitemap fetch, the page fetch and every module API call are already in the
- * right scope. The shell only decides *which* tenant/workspace this realm wants
- * and asks the server to persist it.
+ * The server-side session owns the authoritative data scope; cookie values
+ * written by `POST /api/auth/scope` are a display/legacy mirror. The shell only
+ * decides *which* tenant/workspace this realm wants and asks the server to
+ * persist it. Page/menu/API requests resolve the same session data scope.
  *
- * Cookies are client-controlled, so this only selects a scope: the server
- * re-validates membership on every request and answers 403 for anything else.
+ * Cookies and selectors are untrusted client input, so they only select a scope:
+ * `ScopeAccessHandler` re-validates membership/parent chains before persistence
+ * or data access, and URL query parameters never select scope.
  */
 import {
   TENANT_COOKIE,

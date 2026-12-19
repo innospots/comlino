@@ -1,6 +1,6 @@
 {
   "name": "@comlino/admin",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Comlino Admin operations domain and preset",
   "license": "MIT",
   "type": "module",

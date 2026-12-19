@@ -23,6 +23,12 @@ coverage checklist, not a substitute for reading the code.
 - API access is explicit (`public` / `authenticated` / `resource` / `service` / `internal`);
 - `authenticated` does not create `AuthorizationContext` or prove tenant membership;
 - resource routes check the branded context, resource and scope;
+- scoped data routes declare `dataScope`; `ScopeAccessHandler` verifies ownership and
+  issues a branded `VerifiedDataScope` before IAM/authorization; global routes declare
+  `{ require: 'none', reason }`; public routes cannot require data scope;
+- browser data scope is session-backed (session scope authoritative, cookies mirrored,
+  URL query ignored); Portal no-selection resolves `none`; stale cookies resync;
+  `security.scopeHeaders: 'service-only'` behavior is respected;
 - Pactor page access is `public`, `resource`, or omitted (private/authenticated);
 - explicit page `authenticated` is not implemented;
 - `pageResources` union/tightening semantics are tested; menus never authorize;
@@ -65,9 +71,16 @@ coverage checklist, not a substitute for reading the code.
 
 ### Database
 
-- tenant scope filter on every tenant query;
-- row predicate and caller filter ANDed, never ORed around;
-- create/update field whitelists and protected fields;
+- entity inheritance drives data scope; `DataRepository` filters/creates with a branded
+  `VerifiedDataScope`, global tables use `globalRepository()` plus explicit filters;
+- caller filters AND entity scope, never OR around it;
+- create/update field whitelists and protected fields; scope fields are server-assigned
+  and rejected in request bodies;
+- raw `db.em()`/`db.raw` and empty-boundary tenant queries absent; explicit system access
+  uses `runAsSystem({ reason, actor })` with audit;
+- entity base/idPrefix/power-of-two lengths;
+- session entity scope columns and upgrade migration (`session_scope.sql`) present when
+  session schema changes;
 - optimistic locking and soft delete;
 - entity base/idPrefix/power-of-two lengths;
 - no silent class-name dedupe;

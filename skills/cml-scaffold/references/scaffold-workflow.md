@@ -44,7 +44,10 @@ these examples. Generate in a fresh directory; existing destinations are rejecte
   are not a working business feature or evidence of authorization, persistence,
   production packaging or client build correctness.
 - Domain generation writes an entity, repository, business status codes and re-export
-  index under `src/server/<feature>/`. It does **not** generate a complete service,
+  index under `src/server/<feature>/`. The repository skeleton uses the compatibility
+  scoped repository classes; for request-level features switch to
+  `db.repository(Entity, VerifiedDataScope, options)` (or `globalRepository`) and declare
+  `dataScope` on realm endpoints. It does **not** generate a complete service,
   realm endpoints, Pactor module, migrations or meaningful tests. Align generated
   resource codes and ID prefix with the actual contribution and domain before use.
 - The current generator writes standalone extensions under `modules/*`; when the project

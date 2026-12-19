@@ -52,6 +52,9 @@ data come through ports.
   declare routes; their `menus` are ignored. `group` entries are removed when all
   children are filtered out.
 - Missing IAM port degrades to empty permissions, never to bypass.
+- Runtime and page requests resolve the session-backed data scope; scope cookies are
+  mirrors and URL query parameters are ignored. Scoped APIs independently run
+  `ScopeAccessHandler`/repository enforcement before serving data.
 
 ## Runtime routes
 
@@ -110,6 +113,7 @@ payloads. Page ids are namespaced `<manifest.id>:<pageId>` for packed modules; F
 - [ ] Configured installed module errors and id mismatches fail startup.
 - [ ] Static/YAML resources are never served through the public static root.
 - [ ] Runtime routes use native responses and correct access policies.
+- [ ] Page/runtime authorization relies on session-backed scope, not cookies/menus.
 - [ ] Tests cover missing/symlink roots, invalid sitemap/resources, fragments and
       page authorization.
 

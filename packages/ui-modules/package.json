@@ -1,6 +1,6 @@
 {
   "name": "@comlino/ui-modules",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Comlino frontend module integration: Vite virtual module for packed Pactor modules, extension merging and a default admin layout",
   "license": "MIT",
   "type": "module",

@@ -16,9 +16,9 @@
 | `query.ts` | 分页参数、排序字段白名单、稳定 id tie-breaker、offset 计算和 ID 校验 | `PageQuery`、`PageQueryInput`、`PageQueryOptions`、`SortSpec`、`SortDirection`、`DEFAULT_PAGE_SIZE`、`MAX_PAGE_SIZE`、`normalizePageQuery()`、`pageToOffset()`、`parseId()` |
 | `i18n.ts` | 国际化基础类型、locale 选择优先级、`Accept-Language` 解析、时区校验和消息插值 | `I18nMessage`、`I18nText`、`LocaleContext`、`LocaleResolution`、`validateTimezone()`、`resolveLocale()`、`parseAcceptLanguage()`、`interpolate()` |
 | `identity.ts` | 身份域、Principal 类型与匿名/系统/服务身份构造；身份不等于角色 | `Realm`、`PrincipalKind`、`Principal`、`SubjectType`、`Subject`、`ANONYMOUS_PRINCIPAL`、`anonymousPrincipal()`、`systemPrincipal()`、`servicePrincipal()`、`isAuthenticated()` |
-| `scope.ts` | 访问位置/数据范围模型；Scope 不是角色；提供解析、稳定 key、父子包含和租户边界判断 | `Scope`、`ScopeType`、`SCOPE_TYPES`、`scopeKey()`、`tenantIdOf()`、`workspaceIdOf()`、`projectIdOf()`、`parseScope()`、`scopeContains()`、`scopeDepth()`、`sameTenant()`、`describeScope()` |
+| `scope.ts` | 访问位置/数据范围模型；Scope 不是角色，也不是权限；包含 `none` 占位、`DataScope` 与只能由框架签发的 `VerifiedDataScope`；提供解析、稳定 key、父子包含和租户边界判断 | `Scope`、`ScopeType`、`SCOPE_TYPES`、`DataScope`、`DataScopeLevel`、`DataScopeRequirement`、`VerifiedDataScope`、`VERIFIED_DATA_SCOPE_BRAND`、`isVerifiedDataScope()`、`dataScopeFromScope()`、`scopeFromDataScope()`、`scopeKey()`、`tenantIdOf()`、`workspaceIdOf()`、`projectIdOf()`、`parseScope()`、`scopeContains()`、`scopeDepth()`、`sameTenant()`、`describeScope()` |
 | `ownership.ts` | 资源归属类型与 SELF 数据范围基础判断 | `OwnerType`、`Ownership`、`SelfOwnershipPolicy`、`isOwner()`、`ownershipKey()` |
-| `context.ts` | 请求/后台执行上下文与授权上下文契约；运行时 brand 防止普通对象伪造授权 | `RequestContext`、`ExecutionContext`、`FieldAccess`、`Predicate`、`AuthorizationContext`、`AUTHORIZATION_CONTEXT_BRAND`、`isAuthorizationContext()` |
+| `context.ts` | 请求/后台执行上下文与授权上下文契约；`RequestContext` 携带可选的 session `DataScope`；运行时 brand 防止普通对象伪造授权 | `RequestContext`、`ExecutionContext`、`FieldAccess`、`Predicate`、`AuthorizationContext`、`AUTHORIZATION_CONTEXT_BRAND`、`isAuthorizationContext()` |
 | `predicate.ts` | 结构化行谓词 AST：校验、合并、内存求值、字段提取、字段策略交集；禁止任意 SQL | `PredicateValue`、`PredicateOptions`、`validatePredicate()`、`mergePredicates()`、`evaluatePredicate()`、`predicateFields()`、`intersectFieldPolicies()` |
 | `events.ts` | 进程内领域事件、Outbox 条目、事件处理函数和审计事件契约 | `DomainEvent<T>`、`OutboxEntry`、`EventHandler<T>`、`EventSubscription`、`AuditEvent` |
 | `types.ts` | 通用小型类型与树构建工具；树工具会拒绝重复节点和环 | `MaybePromise<T>`、`Nullable<T>`、`Mapper<Entity, Dto>`、`Codec<T>`、`IdRequest`、`TreeNode<T>`、`SelectOption<V>`、`buildTree()` |
@@ -67,15 +67,25 @@ throw new ValidationError([
 
 ### Scope 与 Predicate
 
+Scope 包含 `{ type: 'none' }`（尚未选择数据域）、`system`、`platform`、`tenant`、
+`workspace`、`project`；`none` 不包含任何数据域，`scopeContains()` 对 `none` 返回
+`false`。`DataScope` 描述当前数据域层级和版本；`VerifiedDataScope` 带私有 brand，
+只能由 `ScopeAccessHandler` 签发，业务代码不得自行构造或把普通对象当作已验证作用域。
+
 ```ts
 import {
   parseScope,
+  scopeContains,
   validatePredicate,
-  mergePredicates,
-  evaluatePredicate
+  evaluatePredicate,
+  type Scope
 } from '@comlino/base'
 
 const scope = parseScope({ type: 'workspace', tenantId: 't1', workspaceId: 'w1' })
+scopeContains(scope, { type: 'project', tenantId: 't1', workspaceId: 'w1', projectId: 'p1' }) // true
+const none: Scope = { type: 'none' }
+scopeContains(none, none) // false
+
 const policy = validatePredicate({
   op: 'and',
   children: [
@@ -111,3 +121,5 @@ i18n 回退和树环检测。
 - 不放置需要连接数据库、读写文件或启动任务的实现。
 - 新增公共状态码必须使用 `defineCodes()`，发布后 code 不随翻译变化。
 - 未知敏感类型在字段策略中默认 fail closed。
+- `VerifiedDataScope` 必须经 `ScopeAccessHandler` 签发；`isVerifiedDataScope()` 只做
+  brand 检查，不是授权或行过滤本身。

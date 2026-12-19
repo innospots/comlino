@@ -231,7 +231,7 @@ fixture 用户默认 disabled；本地演示请在 bootstrap/users.yaml 替换�
 - 应用自己**不再**声明 `pages/login.page.yaml`：同一个 id / path 只能声明一次，
   重复声明会让加载器启动时报 `Duplicate sitemap entry`。
 - 登录接口：`POST /api/auth/login`，返回 token/csrfToken 并设置 `comlino_session`。
-- Admin 请求不带 `x-comlino-tenant`；按 system scope 解析。
+- Admin 请求不依赖 Portal 的租户数据域；运营接口使用 system scope 授权，跨租户查询走显式全局/边界仓库，数据域路由声明 `dataScope`。
 - Admin 不共享 Portal 的用户、Token、Session 或 Auth Key。
 - 首次管理员由 `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` 创建。
 

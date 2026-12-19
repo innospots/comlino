@@ -1,6 +1,6 @@
 # 鉴权实现：链路、模型与各层校验
 
-> 实现基线：2026-12-09
+> 实现基线：2026-12-15（v0.3.0）
 > 对应代码：`packages/base`、`packages/service`、`packages/console`、`packages/web`、`packages/admin`、`packages/portal`
 > 设计前提见 [09 授权与 Scope](comlino-design-v1/docs/09-authorization-scope.md)
 
@@ -65,7 +65,7 @@ erDiagram
 ```mermaid
 flowchart LR
   subgraph Client["客户端（不可信）"]
-    SEL["Cookie: comlino_tenant / comlino_workspace / comlino_project<br/>（程序化调用可用 x-comlino-scope / x-comlino-tenant 覆盖）"]
+    SEL["服务端 Session 数据域（权威）<br/>Cookie: comlino_tenant / workspace / project（仅镜像）<br/>URL query 忽略；header 仅服务身份或 any 兼容"]
   end
 
   subgraph Server["服务端（可信）"]
@@ -107,36 +107,44 @@ flowchart LR
 | admin / standalone | `system`、`platform`、任意带 `tenantId` 的 scope | 运营接口只接受 system scope |
 | portal | 仅带 `tenantId` 的 scope（`tenant` / `workspace` / `project`） | **不含 `platform`** |
 
-portal 拒绝 `platform` 是必需的：`mandatoryPredicate` 对 platform 返回空谓词（无租户边界），
-而 `assertResourceScope` 又接受 platform 满足 `tenant` 要求。若允许，portal 令牌就能在
-**完全没有租户过滤**的情况下通过资源授权。`packages/service/test/http.test.ts` 有对应
-回归测试。
+portal 拒绝 `platform` 是必需的：若允许，portal 令牌就能在**完全没有租户过滤**的情况下
+通过资源授权。`packages/service/test/http.test.ts` 有对应回归测试。Portal 请求未选择
+数据域时解析为 `none`（fail closed），非 Portal realm 的无选择器默认仍为 `system`。
 
 自定义 scope policy 与默认 realm policy 取交集。Project scope 的包含关系同时校验租户、父工作空间和项目。
+路由还可在 `access` 之外声明 `dataScope`（`tenant` / `workspace` / `project` / 带原因的
+`none`）；非 none 声明会在资源授权前经 `ScopeAccessHandler` 校验归属并签发带 brand 的
+`VerifiedDataScope`。公开路由不能声明数据域，非 GET/HEAD 的 scoped 路由必须是 `resource`。
 
-### 2.2 scope 选择怎么传到服务端：cookie
+### 2.2 数据域怎么传到服务端：session 为权威、cookie 为镜像
 
-浏览器里 scope 选择放在 cookie，不放 URL、也不要求客户端逐请求注入 header：
+浏览器里 `POST /api/auth/scope` 是唯一写入点，它先经 `ScopeAccessHandler` 校验归属，
+再同时更新服务端 session 与返回的作用域 cookie：
 
 ```text
-comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1
+ptl_session / adm_session: tenant_id, workspace_id, project_id, scope_version, scope_updated_at
+Cookie: comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1   # 仅显示/兼容镜像
 ```
 
-- **为什么不是 URL**：选择会随链接、书签、referer 泄露给别人；"带着同事的 tenant id
-  打开页面"是个真实事故。
-- **为什么不是 header**：header 需要客户端记住选择并逐请求附加，漏一处就会静默掉回
-  `system` scope，表现为"菜单和按钮突然全没了"；而 cookie 对 `fetch`、整页跳转、
-  `<img>` 一律自动生效。
-- **唯一写入点**：`POST /api/auth/scope`（`identity.auth.scope`，`authenticated`）。
-  它先校验 membership，再校验 workspace 属于该 tenant、project 属于该 workspace，
-  然后才写 cookie；请求里缺省的层级会被清除，所以从 project 切回 tenant 不会残留旧
-  workspace。校验失败返回 404 而不是 403 —— 租户是否存在不属于调用方的信息。
-- **cookie 不是授权**：它只表达"我想在哪个边界里操作"。每个请求仍走完 2 节的三条约束，
-  手改 cookie 指向别人的租户只会在 `activeRoleIds()` 得到空角色集 → 403/404。
-- **优先级**：`x-comlino-scope` → 分字段 header → cookie → 只读 query → `system`。
-  header 保留给 CI/服务间/测试这类程序化调用，可显式覆盖浏览器选择。
+- **为什么不是 URL**：查询参数 `?tenantId=` / `?workspaceId=` / `?projectId=` 永远不参与
+  作用域解析，避免随链接、书签、referer 或日志泄漏/篡改。
+- **为什么不是 header 作为浏览器路径**：浏览器数据域以 session 表为准；header 仅保留给
+  服务/系统身份或 `security.scopeHeaders: 'any'` 兼容模式。配置
+  `security.scopeHeaders: 'service-only'` 时用户身份忽略 `x-comlino-*` 作用域 header。
+- **session 与 cookie 不一致**：按 session 解析，记录 `SCOPE_STALE` 日志并通过
+  `Set-Cookie` 回写镜像；手改 cookie 不能改变数据域。
+- **切换是原子动作**：`ScopeAccessHandler` 校验 membership → workspace 属于该 tenant →
+  project 属于该 workspace（缺省层级清除），失败返回 404 且不更新 session/cookie；
+  成功后 session 字段与 `scope_version` 更新，返回新 cookie 与 `scopeVersion`。
+- **旧 session 兜底**：`scope_version < 0` 的存量 session 首次按 cookie 兜底校验，
+  通过后把验证结果写回 session，后续请求仍以 session 为准。
+- **cookie 不是授权**：手改 cookie 指向别人的租户不会改变 session；资源授权仍由 IAM
+  按有效角色绑定重新校验。
 - **多个 cookie 必须是多个 `set-cookie` 头**。RFC 6265 不允许逗号折叠，浏览器只会保留
   其中一条（曾导致登录后 session/CSRF cookie 只剩一个）。
+- **数据域行过滤**：IAM 不再生成 tenant/workspace/project 行谓词；`DataRepository`
+  按实体继承级别与 `VerifiedDataScope` 强制过滤并填充归属字段，global 表使用
+  `globalRepository()` 与显式过滤。
 
 ---
 
@@ -159,20 +167,23 @@ sequenceDiagram
     H-->>C: 403（无/错 x-comlino-csrf）
   end
   H->>G: authenticate()
-  G-->>H: principal（失败即 401）
-  H->>H: parseScopeSelector({ headers, cookie })
+  G-->>H: principal（+ 可选 session dataScope；失败即 401）
+  H->>H: session dataScope 为权威；cookie 解析为镜像；忽略 query
+  opt 路由声明非 none dataScope
+    H->>H: ScopeAccessHandler.verify() 归属校验并签发 VerifiedDataScope
+  end
   Note over G,S: scope clamp 只作用于 resource 路由<br/>authenticated 路由不收敛（租户自发现需要）
   G->>S: allows(principal, scope)?
   S-->>G: 否 → 403 SCOPE.ACCESS_DENIED
   G->>I: authorize(resource, requiredScope)
   I->>I: activeRoleIds(principal, scope)
   Note over I: 先校验 membership ACTIVE<br/>且 tenant.status=ACTIVE
-  I->>I: grants(roleIds, resource) → ALLOW/DENY
+  I->>I: grants(roleIds, resource) → ALLOW/DENY（不生成数据域行谓词）
   I-->>G: AuthorizationContext（branded）
   G-->>H: 校验 scope 不放大 + brand
   H->>H: 校验请求 schema
-  H->>R: handler（带 rowPredicate）
-  R-->>H: 数据（已按谓词过滤）
+  H->>R: handler（DataRepository 按实体继承 + VerifiedDataScope 过滤）
+  R-->>H: 数据（已按数据域过滤）
   H-->>C: Result 信封 + cache-control: no-store
 ```
 
@@ -180,7 +191,12 @@ sequenceDiagram
 
 - **CSRF 只保护 cookie 认证**。带 `authorization` 的请求豁免，因为跨站页面
   无法附加它们。
-- **401 与 403 分流**：未登录 401（客户端可跳登录），已登录无授权 403。
+- **两处解析**：普通请求先由 session/cookie/header 解析选择器，再由
+  `ScopeAccessHandler` 在 `dataScope` 路由上校验归属并签发 `VerifiedDataScope`；
+  cookie 解析不通过不报错（跳过 malformed cookie），header 解析失败返回
+  `SCOPE.INVALID_SCOPE`。
+- **401 与 403 分流**：未登录 401（客户端可跳登录），已登录无授权 403，非成员或不属于
+  当前链路的数据域目标返回 404，停用目标返回 403。
 - **未声明的路由不挂载**：`ApiRegistry` 在 listen 前 freeze，`onRoute` 拒绝未声明路由，
   所以不存在"忘了加鉴权"的接口。
 - **native 响应默认 `no-store`**：`/api/sitemap`、`/api/pages/:id` 是**个性化**响应，
@@ -213,15 +229,20 @@ sequenceDiagram
   B->>A: POST {username, password}
   A->>ID: login()
   ID->>ID: 校验密码（Argon2id）
-  ID->>DB: 写 session（hash、expiresAt、csrfHash）
-  ID-->>A: { token, csrfToken, expiresAt, scope }
-  A-->>B: Set-Cookie 两会话与 CSRF
+  ID->>DB: 写 session（hash、expiresAt、csrfHash、数据域字段、scopeVersion）
+  ID-->>A: { token, csrfToken, expiresAt, scope, dataScope }
+  A-->>B: Set-Cookie 两会话与 CSRF（+ 偏移后的作用域镜像 cookie）
   Note over B: comlino_session 为 HttpOnly（脚本不可读）<br/>comlino_csrf 可被页面读取
 ```
 
-- **session 令牌**只存摘要，明文只返回一次。
+- **session 令牌**只存摘要，明文只返回一次；session 同时保存当前数据域
+  `tenant_id`/`workspace_id`/`project_id` 与 `scope_version`。仅有一个 ACTIVE 租户成员
+  关系时登录默认选中该租户，否则 `dataScope.level = 'none'`。
 - **scope 上限由 realm 决定**：`admin → system`，`portal → platform`。响应里返回给客户端
   只是告知，服务端每次请求都重新校验。
+- **client 端镜像**：登录响应返回 `dataScope`，`POST /api/auth/scope` 返回 `dataScope`、
+  `scopeVersion` 与新的镜像 cookie；普通请求响应带 `x-comlino-scope-version`。cookie 与
+  session 不一致时按 session 解析并回写 cookie（`SCOPE_STALE`）。
 - **CSRF 采用双提交**：会话 cookie 是 `HttpOnly`（脚本读不到），CSRF cookie 故意可读；
   跨站页面能"带上"cookie，但读不到 token，因此伪造不出 `x-comlino-csrf`。
 - **登出幂等且公开**：`POST /api/auth/logout` 是 `public`，因为过期会话也必须能清掉
@@ -412,9 +433,10 @@ Admin 示例账号：`admin / Admin12345`（`sys_admin`，administrator）、
 | 已登录直接输入未授权页面 URL | 页级授权 | 403 |
 | 隐藏按钮 → 直接调接口 | 接口 `access: resource` | 403 |
 | Portal 令牌申请 `x-comlino-scope: system` | `ScopePolicy` | 403 SCOPE.ACCESS_DENIED |
-| 令牌属于租户 A，选租户 B | `activeRoleIds` → `findActiveMembership(A,B)` 失败，角色集为空 → 无 ALLOW grant | 403 |
-| 选中已停用租户 | `findActiveMembership` 抛 `TENANT_DISABLED` | 403 |
-| 跨租户读他人数据 | 资源授权通过后，`mandatoryPredicate` + Repository 强制 tenant 边界 | 404 |
+| 令牌属于租户 A，访问租户 B 数据 | `ScopeAccessHandler` 校验 membership/父链失败 | 404 |
+| 手改 `comlino_tenant` cookie 指向 B | session 数据域为 A；cookie 仅镜像并回写 | 仍只返回 A，记录 `SCOPE_STALE` |
+| URL 带 `?tenantId=B` | 查询参数永不参与数据域解析 | 忽略 B |
+| 跨租户读他人数据 | `ScopeAccessHandler`/`DataRepository` 按实体继承与 `VerifiedDataScope` 强制隔离 | 404 |
 | 运营给自己加未持有资源 | `assertCanDelegate` | 403 |
 | 匿名访问 admin 账号注册 | `allowRegister: false` | 401 |
 | 跨站伪造写请求 | `verifyCsrf` | 403 |
@@ -429,6 +451,8 @@ Admin 示例账号：`admin / Admin12345`（`sys_admin`，administrator）、
 |---|---|
 | Scope / 类型 | `packages/base/src/scope.ts`、`packages/base/src/identity.ts` |
 | 认证/授权端口 + AccessGuard + ScopePolicy | `packages/service/src/security/index.ts` |
+| 数据域归属校验 + DataRepository | `packages/service/src/security/scope-access-handler.ts`、`packages/core/src/database/{data-repository,entity-scope}.ts` |
+| Session 数据域字段与切换 | `packages/console/src/identity/service/identity.service.ts`、`packages/portal/src/identity/handler/switch-scope.handler.ts` |
 | 路由声明与 access | `packages/service/src/api/api-registry.ts`（含 `accessOf`） |
 | HTTP 装配、CSRF 接入、native/result 响应 | `packages/service/src/http/component.ts`、`packages/service/src/http/http-server.ts`、`packages/service/src/http/response.ts` |
 | IAM 引擎 | `packages/console/src/iam/service/iam.service.ts`、`packages/console/src/iam/domain/entity/` |

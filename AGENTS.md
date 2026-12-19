@@ -111,16 +111,24 @@ apps/<realm>/                # 仅 realm shell
   不含 ORM 装饰器、HTTP 状态或页面字段；Service 返回 Model，不返回 Entity/VO。
 - **Request/VO/Mapper**：领域请求与 HTTP JSON Schema 分文件；VO 只放传输安全字段，
   不暴露实体、密码/密钥、内部租户/主体数据；Model → VO 在端点边界用纯函数映射。
-- **Repository**：请求级业务按 tenant/workspace/project 数据边界继承对应 Repository，
-  每条查询同时强制 scope 与行谓词，调用方过滤条件只能 AND，不能绕过；系统/启动服务使用
-  `DatabaseService.boundaryRepository()` 的 `BoundaryRepository`。Service/Endpoint 不得直接获取
-  EntityManager；Repository 实现内部可使用 `withEntityManager`，但必须强制 scope/行谓词。
+- **Repository**：数据域由实体继承关系决定（`TenantEntity` → tenant、`WorkspaceEntity` →
+  workspace、`ProjectEntity` → project、其余 → global）；请求级业务使用
+  `DatabaseService.repository(entity, VerifiedDataScope, options)` 或
+  `globalRepository(entity, options)`，其中 `VerifiedDataScope` 只能由
+  `ScopeAccessHandler` 签发并经 `isVerifiedDataScope()` 校验。范围字段由服务端自动填充，
+  调用方过滤条件只能 AND，不能绕过；系统/启动服务使用显式边界的
+  `BoundaryRepository` 或 `runAsSystem({ reason, actor })`（必须非空原因并写
+  `SCOPE_SYSTEM_ACCESS` 审计）。Service/Endpoint 不得直接获取 EntityManager、使用
+  `db.em()`/`db.raw` 或在租户数据上使用空作用域 `boundaryRepository`；Repository 实现内部可使用
+  `withEntityManager`，但必须强制数据域和行谓词。
 - **Service**：拥有领域规则、规范化、默认值、事务与编排；接收
   `AuthorizationContext`，不读 HTTP 请求、不注册路由。
 - **Endpoint**：一个文件只注册一个路由，统一走 `ApiRegistry`，禁止裸 Fastify；必须
   显式声明 `id/method/path/access/schema`，新业务路由补 `summary/tags`，需要时补
-  `successStatus`；Handler 顺序为认证 → scope → 授权 → schema → handler → 字段策略
-  → 审计。
+  `successStatus`；访问租户/空间/项目数据的路由声明 `dataScope: { require: 'tenant' |
+  'workspace' | 'project' }`（可加 `workspaceMembership` / `projectMembership`），
+  刻意全局的路由声明 `{ require: 'none', reason }`。Handler 顺序为认证 → 数据域解析/
+  归属校验（`ScopeAccessHandler`）→ 资源授权 → schema → handler → 字段策略 → 审计。
 - **Access**：每个业务 API 必须显式声明 `public / authenticated / resource / service /
   internal`；`authenticated` 只代表已登录，不代表租户或数据权限；页面缺少 `access`
   即私有，显式页面 `authenticated` 未实现；菜单永远不等于授权。
@@ -313,8 +321,8 @@ pnpm --filter <app> build
   ```text
   requestId/traceId
     -> CORS/CSRF
-    -> authentication
-    -> Scope selector
+    -> authentication（Principal + 可选 session dataScope）
+    -> 数据域解析 / ScopeAccessHandler 归属校验
     -> resource authorization
     -> params/query/body/header schema validation
     -> handler
@@ -324,11 +332,23 @@ pnpm --filter <app> build
 
 - 每个业务路由必须显式声明 access；缺失或非法声明在启动/注册期失败。禁止
   `skipAuth`、`skipPermission` 之类的旁路开关。
-- Scope header/query 都不可信；IAM 必须重新校验成员关系、父级关系和目标对象归属。
-- 未提供 Scope selector 时框架按 `system` 处理；业务代码不得把该默认值当成租户授权，
-  租户数据必须要求显式的 tenant/workspace/project scope。
-- 认证失败、Scope 非法、授权失败都必须发生在 schema 校验和 handler 之前，且不产生
-  数据、会话或审计之外的副作用。
+- 浏览器数据域以服务端 session 表为准，`comlino_tenant` / `comlino_workspace` /
+  `comlino_project` cookie 只是显示镜像；session 与 cookie 不一致按 session 解析、
+  记录 `SCOPE_STALE` 并回写 cookie。URL 查询参数（`?tenantId=` 等）永不参与数据域解析；
+  旧 session（`scope_version < 0`）首次按 cookie 回退校验后写回 session。
+- `ScopeAccessHandler` 校验租户/成员状态、workspace/project 父子链及可选成员关系，
+  并签发带 brand 的 `VerifiedDataScope`（`ScopeAccessHandler` 未配置时声明了非 none
+  `dataScope` 的路由拒绝请求）；匿名受保护请求 401、非成员/不属于链路或停用目标返回
+  404/403，拒绝事件写审计；归属校验先于资源授权和 handler，失败不产生业务副作用。
+- Scope header/query 都不可信；`security.scopeHeaders` 默认 `any` 兼容，设为
+  `service-only` 时用户身份忽略 `x-comlino-*` 作用域 header（仅 service/system 可用）。
+- 未提供数据域选择时：Portal realm 解析为 `none`（fail closed）；非 Portal realm 保留
+  `system` 默认，但业务代码不得把 `system`/`none` 当成租户授权。租户数据必须要求
+  tenant/workspace/project `dataScope` 并通过归属校验。
+- 认证失败、Scope 非法、数据域归属校验失败、授权失败都必须发生在 schema 校验和 handler
+  之前，且不产生数据、会话或审计之外的副作用。
+- 响应头返回 `x-comlino-scope-version`；`POST /api/auth/scope` 先经 `ScopeAccessHandler`
+  校验，再原子更新 session 数据域与返回 cookie，失败时两者均不变。
 
 ### 6.2 Endpoint access 矩阵
 
@@ -340,10 +360,14 @@ pnpm --filter <app> build
 | `service` | 服务主体 + 资源码 | 用于服务间调用 |
 | `internal` | 服务主体 + 网络策略 + 资源码 | 仅内部网络可达 |
 
-- 涉及租户、workspace、project 数据的路由必须使用 `resource`；`authenticated` 不能
-  证明租户成员身份，也不能替代资源授权。
-- `resource` 路由必须重新检查 URL/body 中的 target ID 是否属于已授权 scope；跨租户
+- 涉及租户、workspace、project 数据的路由必须使用 `resource` 并声明对应 `dataScope`；
+  `authenticated` 不能证明租户成员身份，也不能替代资源授权。公开路由不得声明非 none
+  的 `dataScope`，非 GET/HEAD 的 scoped 路由必须是 `resource`。
+- `resource` 路由必须重新检查 URL/body 中的 target ID 是否属于已授权数据域；跨租户
   读取或写入返回 404/403，且不得先查询再判断。
+- 数据域行过滤不再由 IAM 生成：IAM 只负责资源/绑定/字段策略与 grant 自带规则；实体继承
+  决定 tenant/workspace/project/global，`DataRepository` 按 `VerifiedDataScope` 强制过滤
+  并自动填充归属字段，全局表用 `globalRepository` 加显式过滤。
 - 授权结果、字段策略和 Result 包装在返回 DTO 前完成；禁止直接序列化实体。
 - Service/Internal 路由不能暴露给浏览器；Admin 跨租户运营接口使用 system scope 与
   Admin 资源目录（内置 `admin.*`，历史 `operations.*` 仅作 Admin 兼容），并写审计。
@@ -490,10 +514,16 @@ new WebHostService({
   AES-256-GCM envelope；比较使用常量时间。
 - 密钥、Token、密文、SQL、堆栈、文件路径不得进入日志、错误、URL、审计详情或导出。
 - 审计按 `eventId` 幂等；HTTP/操作/登录审计与技术日志分离；关键操作审计失败时 fail closed。
-- 请求级业务只通过基于 `AuthorizationContext` 的 Scoped Repository（`BaseRepository` 及领域
-  Repository）访问数据；系统/启动服务只通过 `BoundaryRepository`。Service/Endpoint 禁止直接
-  获取 EntityManager；Repository 实现内部可使用 `withEntityManager`，但必须强制 scope 与行谓词。
-  禁止直接序列化实体。
+- 请求级业务通过实体继承关系选择 `DataRepository`/`globalRepository`，使用
+  `ScopeAccessHandler` 签发的 `VerifiedDataScope`；系统/启动服务使用显式边界的
+  `BoundaryRepository` 或 `runAsSystem({ reason, actor })`。Service/Endpoint 禁止直接
+  获取 EntityManager、使用 `db.em()`/`db.raw` 或在租户数据上用空作用域
+  `boundaryRepository`；Repository 实现内部可使用 `withEntityManager`，但必须强制数据域
+  与行谓词。禁止直接序列化实体。
+- Session 表存当前数据域（`tenant_id`/`workspace_id`/`project_id`/`scope_version`）；
+  `scope_version < 0` 标记旧 session 过渡兜底；新增 session 字段必须提供三方言
+  `upgrade/session_scope.sql` 等价迁移并同步 CLI DDL 模板。`comlino check` 的 SCOPE001/
+  002/004/005/006 检查必须通过。
 
 ## 8. 验证门禁
 

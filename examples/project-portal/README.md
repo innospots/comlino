@@ -95,8 +95,8 @@ pnpm install:extensions
 2. 打开 `http://127.0.0.1:8105`，首次使用在 `/login` 页注册新账号
    （例如 `projdemo` / `<strong-password>`）。
 3. 使用 API 创建 workspace 和 project；shell 会依次解析 ACTIVE
-   tenant → workspace → project，每一步调用 `POST /api/auth/scope` 让服务端把选择
-   写进 cookie。之后模块请求不需要任何 scope header。
+   tenant → workspace → project，每一步调用 `POST /api/auth/scope` 更新服务端
+   session 数据域并返回 cookie 镜像。之后模块请求不需要任何 scope header。
 
 ```bash
 # 0) 登录，把两个 cookie 存进 curl 的 cookie jar
@@ -134,12 +134,14 @@ curl -s -b cookies.txt -c cookies.txt \
   -d '{"tenantId":"<tenant>","workspaceId":"<workspace>","projectId":"<project>"}' \
   http://127.0.0.1:8105/api/auth/scope
 
-# 4) 模块 API（scope 全部来自 cookie）
+# 4) 模块 API（数据域来自服务端 session，cookie 为镜像）
 curl -s -b cookies.txt http://127.0.0.1:8105/api/modules/example.project.demo/tasks
 ```
 
-选择放在 cookie 而不是 header 或 URL：刷新与链接都自动沿用同一 scope，链接和 referer
-不会带上别人的选择。脚本化调用仍可用 `x-comlino-tenant` 等 header 覆盖（优先级更高）。
+数据域保存在服务端 session，cookie（`comlino_tenant`/`comlino_workspace`/`comlino_project`）
+只是显示镜像：刷新与链接自动沿用同一 session 数据域，URL query 参数被忽略，手改 cookie
+不会改变数据域。脚本化调用仍可用 `x-comlino-tenant` 等 header（默认
+`security.scopeHeaders: any`；设为 `service-only` 时仅 service/system 身份生效）。
 
 左侧菜单「项目任务」打开模块页面。页面中的图片地址形如
 `/modules/example.project.demo/0.1.0/logo.svg`，由模块资源 mount 提供。
@@ -195,12 +197,13 @@ POST /api/workspaces/:id/projects
 GET  /api/workspaces/:id/projects
 POST /api/auth/scope {tenantId, workspaceId, projectId}
                                    -> Set-Cookie: comlino_project
-GET  /api/modules/example.project.demo/tasks   -> 由 cookie 定位 scope
+GET  /api/modules/example.project.demo/tasks   -> 由服务端 session 数据域定位 scope
 ```
 
-`POST /api/auth/scope` 每一步都重新校验：membership → workspace 属于该 tenant →
-project 属于该 workspace。cookie 只表达选择，不构成授权；改 cookie 指向别人的租户
-只会在授权阶段得到 403/404。
+`POST /api/auth/scope` 每一步都经 `ScopeAccessHandler` 校验：membership → workspace
+属于该 tenant → project 属于该 workspace，成功后写入 session 数据域并返回 cookie 镜像。
+cookie/header 只表达选择，不构成授权；改 cookie 指向别人的租户不会改变 session 数据域。
+Portal 未选择数据域时为 `none`（fail closed），需要数据域的模块路由声明了 `dataScope`。
 
 project capability 需要 workspace；创建时服务端校验 workspace 属于当前 Tenant 且
 ACTIVE。

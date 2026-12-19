@@ -7,7 +7,7 @@
 - declared API registry;
 - Fastify HTTP adapter;
 - authentication/authorization ports;
-- request context and Scope selector parsing;
+- request context, session-backed data-scope resolution and scope selector parsing;
 - JSON Schema validation;
 - safe exception/Result mapping;
 - OpenAPI generation;
@@ -32,8 +32,8 @@ The implemented order is:
 ```text
 requestId/traceId
   -> CORS/CSRF
-  -> authentication
-  -> Scope selector
+  -> authentication (Principal + optional session dataScope)
+  -> scope resolution / data-scope ownership verification
   -> resource authorization
   -> params/query/body/header schema validation
   -> handler
@@ -42,7 +42,10 @@ requestId/traceId
 ```
 
 A schema-valid request is not authorized. A bearer-only request skips the cookie CSRF
-verifier. CSRF failure must use the standard forbidden Result envelope.
+verifier. CSRF failure must use the standard forbidden Result envelope. Routes declaring
+`dataScope` require an authenticated principal and a configured `ScopeAccessHandler`;
+verification fails before resource authorization or schema validation and never runs the
+handler.
 
 ## API registry
 
@@ -70,19 +73,35 @@ verifier. CSRF failure must use the standard forbidden Result envelope.
 
 ## Ports
 
-`AuthProvider` converts verified transport credentials to a `Principal`; public routes
-may remain anonymous. `AuthorizationPort` returns a branded `AuthorizationContext`;
-Service checks the brand, resource equality and scope containment. The default ports are
-anonymous authentication + deny authorization.
+`AuthProvider` converts verified transport credentials to a `Principal`; it may also
+implement `authenticateIdentity()` to return the server-side session data scope and
+`commitScope()` to persist a verified selection for a legacy session. `AuthorizationPort`
+returns a branded `AuthorizationContext`; Service checks the brand, resource equality and
+scope containment. `ScopeAccessHandler` owns membership/parent-chain verification for
+routes declaring `dataScope` and issues the branded `VerifiedDataScope`. The default
+ports are anonymous authentication + deny authorization.
 
 ## Context
 
 - Incoming request/trace ids are reused only when they match the strict pattern.
-- Scope is selected from an explicit header or read-only query fallback.
-- Scope headers are untrusted; IAM revalidates membership and parent relationships.
-- Malformed compact/JSON selectors are rejected.
+- Scope selectors resolve from explicit `x-comlino-scope` / per-id headers, then scope
+  cookies; URL query parameters are always ignored.
+- For cookie-authenticated browser sessions, the server-side session `dataScope` is
+  authoritative and cookies are only a UI mirror; a mismatch logs `SCOPE_STALE` and
+  rewrites the cookies. Legacy sessions (`scope_version < 0`) fall back to the selector
+  once and commit the verified scope.
+- Scope headers are untrusted; IAM/`ScopeAccessHandler` revalidates membership and parent
+  relationships. `security.scopeHeaders: 'service-only'` ignores `x-comlino-*` scope
+  headers for user principals; the default `any` keeps compatibility.
+- Malformed compact/JSON selector headers are rejected with `SCOPE.INVALID_SCOPE`;
+  malformed cookies are skipped.
+- A Portal request with no selected scope resolves to `none` (fail closed). Non-Portal
+  realms keep `system` as the empty-selector default.
+- `RouteDefinition.dataScope` declares `tenant` / `workspace` / `project`, optional
+  workspace/project membership checks, or `none` with a reason. Public routes cannot
+  require a data scope; non-GET/HEAD scoped routes must use `resource` access.
+- Each response carries `x-comlino-scope-version`.
 - Timezone must be a valid IANA value; invalid input is a 400 validation error.
-- No Scope selector defaults to `system`, which is a deployment-wide control position.
 
 ## Validation
 
@@ -113,10 +132,13 @@ anonymous authentication + deny authorization.
 ## Review checklist
 
 - [ ] No Console/business-domain imports.
-- [ ] Every route declared before freeze; access policy validated.
-- [ ] CSRF/CORS/authentication/scope/authorization order preserved.
+- [ ] Every route declared before freeze; access policy and `dataScope` declarations validated.
+- [ ] CSRF/CORS/authentication/scope verification/authorization order preserved.
+- [ ] Session data scope is authoritative; URL query scope parameters are ignored.
+- [ ] `ScopeAccessHandler` configured for `dataScope` routes; anonymous callers get 401,
+  non-members/foreign ids get 404, and rejected requests change no session/cookie state.
 - [ ] Schema validation after authorization; no handler execution on failure.
-- [ ] `AuthorizationContext` brand/resource/scope checked.
+- [ ] `AuthorizationContext` brand/resource/scope and `VerifiedDataScope` brand checked.
 - [ ] Response field policy and secret-shape omission are applied.
 - [ ] Errors never expose internals; request ids are present.
 - [ ] CSP/CORS/static/SPA options are explicit and safe.

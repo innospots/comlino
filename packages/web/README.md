@@ -395,12 +395,13 @@ const menus = await host.sitemap(requestContext)
 
 ```http
 GET /api/sitemap
-Cookie: comlino_tenant=t1; comlino_session=<token>
+Cookie: comlino_session=<token>; comlino_tenant=t1
 ```
 
-浏览器里 scope 来自 cookie（由 `POST /api/auth/scope` 写入），不需要附加 scope
-请求头；程序化调用可用 `Authorization: Bearer <token>` 加 `x-comlino-tenant: t1`
-覆盖。
+浏览器数据域以服务端 session 为准，cookie 只是显示镜像；URL 查询参数不参与作用域解析，
+也不需要附加 scope 请求头。程序化调用可用 `Authorization: Bearer <token>` 加
+`x-comlino-tenant: t1`（默认 `security.scopeHeaders: any`；设为 `service-only` 时仅
+service/system 身份可用作用域 header）。
 
 ```json
 {

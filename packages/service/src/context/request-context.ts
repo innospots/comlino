@@ -24,9 +24,11 @@ import { PROJECT_COOKIE, TENANT_COOKIE, WORKSPACE_COOKIE, parseCookieHeader } fr
 /**
  * Untrusted scope selector inputs.
  *
- * The active scope is carried in cookies (written by the switch endpoint) or by
- * explicit headers for programmatic callers. URL query parameters are never used:
- * a scope must not be selectable by editing a link.
+ * The active scope selector is carried in cookies (written by the switch
+ * endpoint) or by explicit headers for token/programmatic callers. For
+ * cookie-authenticated sessions the server-side session dataScope replaces this
+ * selector after authentication. URL query parameters are never used: a scope
+ * must not be selectable by editing a link.
  */
 export interface ScopeSelectorInput {
   /** `cookie` header; the selected scope cookies live here. */

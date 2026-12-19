@@ -26,9 +26,12 @@ surface used by the consumer.
    response contracts before exposing anything. Add feature directories only as
    needed: `domain/{entity,model,types,constant,status}`, `repository`, `service`,
    and a feature-owned `component.ts` when it owns independent wiring.
-2. Choose the entity base for its actual scope. Repositories apply application and
-   tenant/workspace/project predicates; services receive trusted authorization context
-   and enforce business rules. Services return domain models, not ORM entities or HTTP
+2. Choose the entity base for its actual data-scope level (tenant/workspace/project or
+   global). Scope columns and query filters derive from inheritance: request-level domain
+   data uses `DataRepository` with a branded `VerifiedDataScope`, global tables use
+   `globalRepository` with explicit filters, and scope fields are server-assigned. On the
+   API, declare `dataScope` on scoped routes. Services receive trusted authorization
+   context and enforce business rules; they return domain models, not ORM entities or HTTP
    responses. Keep transport mapping and request validation in the owning realm.
 3. Define stable consumer-facing types and operations. Export deliberate contracts
    through package `index.ts` or explicit subpath exports with both ESM runtime and
@@ -81,10 +84,12 @@ feature's service lifecycle and endpoint registration.
 ## Expose a realm API and UI
 
 Register each operation in the realm's feature endpoint through `ApiRegistry`:
-declare method/path, resource access and scope, schemas, status and OpenAPI metadata.
-Map request to the shared service and domain model to that realm's VO. Do not export
-credentials, raw entities or tenant identifiers as authority; enforce target IDs and
-tenant predicates server-side. See `profile-portal/src/server/contact/endpoint/`.
+declare method/path, resource access and scope, `dataScope` for tenant/workspace/project
+data (or `{ require: 'none', reason }` for deliberate global routes), schemas, status and
+OpenAPI metadata. Map request to the shared service and domain model to that realm's VO.
+Do not export credentials, raw entities or tenant identifiers as authority; enforce target
+IDs, membership and entity data scope server-side. See
+`profile-portal/src/server/contact/endpoint/`.
 Admin and Portal may share the service while selecting different resources, scope,
 request/VO and even entity sets through their composition; never assume identical
 contracts merely because the service is shared.
@@ -112,6 +117,6 @@ Verify the package from a consumer, not only in its source workspace: compile pu
 imports and inspect the packed export paths and dependencies. Start the real provider
 and consumer together, assert dependency ordering, service availability, target
 filtering and cleanup; test failed/missing providers. Exercise authorized and denied
-API calls, cross-tenant targets, field/VO projection, and page/menu/component loading
-in the appropriate realm. Test schema migrations and frontend build separately from
+API calls, cross-tenant/session-cookie targets, field/VO projection, and
+page/menu/component loading in the appropriate realm. Test schema migrations and frontend build separately from
 extension installation and deployment.

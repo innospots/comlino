@@ -66,6 +66,9 @@ For extension integration also consider:
 pnpm vitest run tests/plugin-integration.test.ts
 ```
 
+Architecture checks (including SCOPE001/002/004/005/006 data-scope checks) are in
+`comlino check` via `pnpm lint:arch`.
+
 For live DB changes:
 
 ```bash
@@ -163,7 +166,9 @@ Always check:
 - references and tests are updated when a public behavior changes;
 - base remains pure and runtime-free;
 - core is technical-only and has no business-domain imports;
-- tenant-scoped repositories AND scope, row predicate and caller filter;
+- scoped routes declare `dataScope`; browser data scope is session-backed and URL query
+  scope is ignored; `DataRepository`/legacy scoped repositories enforce entity-derived
+  scope + caller filters, while global tables use explicit filters;
 - security operations fail closed and never expose plaintext secrets;
 - migrations are separate, immutable and dialect-aware;
 - extension lock dependencies are exact versions and apply recomputes the lock;

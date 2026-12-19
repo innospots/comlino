@@ -182,9 +182,22 @@ domains:
 | `internal` | service/network policy + resource | bearer |
 
 - Never add `skipAuth`/`skipPermission`.
-- `authenticated` does not prove tenant/workspace/project membership.
+- `authenticated` does not prove tenant/workspace/project membership. Use `resource`
+  plus a `dataScope` declaration when tenant boundaries matter.
 - `resource` routes must recheck tenant/scope target IDs.
-- Invalid/missing access declarations fail startup.
+- Routes touching tenant/workspace/project data declare
+  `dataScope: { require: 'tenant' | 'workspace' | 'project' }` (optionally
+  `workspaceMembership` / `projectMembership`). Global-only routes declare
+  `dataScope: { require: 'none', reason }`. Public routes cannot require a data scope;
+  non-GET/HEAD scoped routes must use `resource` access.
+- A registered `ScopeAccessHandler` verifies ownership and issues the branded
+  `VerifiedDataScope` before resource authorization; anonymous protected calls get 401,
+  non-members/foreign IDs get 404, disabled targets 403.
+- Browser data scope is session-backed; scope cookies are mirrors and URL query scope
+  parameters are always ignored. `security.scopeHeaders: 'service-only'` restricts
+  `x-comlino-*` scope headers to service/system principals.
+- Invalid/missing access declarations fail startup; `comlino check` reports scoped
+  resource endpoints missing `dataScope` (SCOPE005).
 
 ### Page/menu access
 
@@ -261,6 +274,7 @@ Each business route should declare:
   summary: 'Read the current contact',
   tags: ['profile/contact'],
   access: { type: 'resource', resource: CONTACT_READ, scope: 'tenant' },
+  dataScope: { require: 'tenant' },
   schema: { body: CONTACT_UPDATE_SCHEMA }, // only schemas the route actually uses
   successStatus: 200,
   handler
@@ -294,9 +308,10 @@ Rules:
       `repository`, `service`.
 - [ ] Realm feature has `domain/{request,vo}`, `endpoint`, `mapper`.
 - [ ] Each endpoint registers one route through `ApiRegistry`.
-- [ ] Access scope matches the data scope.
+- [ ] Access scope matches the data scope; scoped data routes declare `dataScope`.
 - [ ] Service returns domain model; endpoint maps to VO.
-- [ ] Repository uses the correct tenant/workspace/project base.
+- [ ] Repository uses the correct tenant/workspace/project base and `DataRepository`
+      with a verified data scope (global tables use `globalRepository`).
 - [ ] Migrations cover sqlite/mysql/postgresql when entities change.
 
 ### Resources and access

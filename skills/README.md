@@ -46,7 +46,11 @@ scope-specific guardrails but must not create conflicting rules.
 ## Rules
 
 - Source and tests are authoritative; report source/docs conflicts instead of guessing.
-- Every tenant query carries an explicit tenant/scope filter.
+- Browser data scope is session-backed; scope cookies are mirrors and URL query scope
+  parameters are ignored. Scoped routes declare `dataScope` and pass `ScopeAccessHandler`.
+- Every tenant/workspace/project query uses entity-inheritance `DataRepository` with a
+  branded `VerifiedDataScope`; global tables filter explicitly; explicit system access
+  requires audited `runAsSystem(reason)`.
 - `authenticated` means login only; resource permission requires `resource`.
 - Missing Pactor page `access` means authenticated/private; explicit page
   `authenticated` is not implemented.

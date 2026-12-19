@@ -20,8 +20,10 @@ path needs a negative test.
 ### Base/core
 
 - malformed Scope/predicate/sort/pagination;
-- forged `AuthorizationContext`; resource/scope mismatch;
-- cross-tenant query, missing membership and row-predicate bypass;
+- forged `AuthorizationContext` and forged/non-branded `VerifiedDataScope`;
+- entity-inheritance data scope (`none`/tenant/workspace/project too shallow), scope-field
+  overwrite rejection, global vs scoped repository separation, caller filters ANDed;
+- explicit `runAsSystem` missing reason rejection and `SCOPE_SYSTEM_ACCESS` audit;
 - rollback, optimistic lock conflict, soft delete, unique/conflict;
 - invalid key/token/ciphertext/AAD/rotation; secret leakage;
 - component cycle/missing inject/duplicate provider/cleanup failure;
@@ -30,9 +32,15 @@ path needs a negative test.
 
 ### Service
 
-- missing/invalid authentication and malformed scope selector;
+- missing/invalid authentication and malformed scope selector; malformed cookies skipped;
+- URL query scope parameters ignored for every method; session data scope authoritative
+  over edited cookies and stale cookies resynced;
+- Portal no-selection resolves `none`; `security.scopeHeaders: 'service-only'` ignores
+  scope headers for users;
 - `public` vs `authenticated` vs `resource` vs `service/internal`;
-- 401/403 without executing the handler;
+- `dataScope` declaration validation (public/scoped and mutating non-resource rejection);
+- `ScopeAccessHandler` ownership chain, optional workspace/project membership, 401/404/403
+  without executing the handler, legacy-session verified commit;
 - body/query/params/header schema failures;
 - CSRF/CORS/CSP/static traversal;
 - Result field policy, unknown errors, request IDs;
@@ -40,9 +48,12 @@ path needs a negative test.
 
 ### Console
 
-- cross-tenant reads **and mutations** by ID;
+- cross-tenant reads **and mutations** by ID; non-member switch rejected with no
+  session/cookie mutation;
 - role/grant/binding tenant filtering; system-role protection;
 - owner transfer and membership removal authorization;
+- session data-scope persistence (`tenantId`/`workspaceId`/`projectId`/`scopeVersion`),
+  `SCOPE_SELECTED` / `SCOPE_DENIED` audit, `none` scope rejection;
 - settings realm/scope/security floor; dictionary/navigation removal and overrides;
 - credential/setting unique keys;
 - audit idempotency and route audit persistence.
@@ -104,6 +115,9 @@ If the URLs are absent, explicitly report `database-dialects` as skipped/unverif
 - Record the exact commands run and pass/skip counts.
 - A test that only mocks the security boundary does not prove the boundary.
 - Assert no side effect after rejection where relevant (row unchanged, no session, no audit).
+- Scope isolation tests must cover session-authoritative cookies, `none` fail-closed,
+  entity inheritance filtering and explicit `runAsSystem` audit; do not mock away the
+  ScopeAccessHandler/DataRepository boundary.
 - Prefer focused regression tests over broad snapshots.
 - Do not weaken an existing assertion to make a change pass.
 - Do not claim a live-database or browser flow was verified without evidence.

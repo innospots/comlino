@@ -33,7 +33,7 @@ base <- core <- service <- console <- admin / portal
 | capabilities | `capabilities.ts` |
 | contributions | `contracts.ts`, `preset.ts` |
 | Cordis components | `component.ts` |
-| identity | `identity/domain/entity/`, `identity/service/identity.service.ts` |
+| identity | `identity/domain/entity/`, `identity/service/identity.service.ts` (`ScopeAccessHandler` owner) |
 | IAM | `iam/domain/entity/`, `iam/service/iam.service.ts` |
 | tenant | `tenant/domain/entity/`, `tenant/service/{tenant,tenant.initializer,tenant-profile}.service.ts` |
 | workspace/project | `<domain>/{domain/entity,repository,service}/` |
@@ -47,7 +47,16 @@ base <- core <- service <- console <- admin / portal
 - Tenant is the business isolation boundary. Do not add a new `grantGroup` layer.
 - Admin and Portal use different identity/role tables and realms, while sharing the
   `applicationId` and the same database schema.
-- Tenant-scoped queries carry `applicationId` and/or an explicit tenant/scope filter.
+- Browser sessions persist the authoritative `tenantId`/`workspaceId`/`projectId` and
+  `scopeVersion`; cookies mirror the selection for UI and legacy callers. URL query scope
+  parameters are ignored. Session scope changes increment `scopeVersion` and audit
+  `SCOPE_SELECTED`; denied ownership checks audit `SCOPE_DENIED`.
+- Console request-level tenant/workspace/project data uses `DataRepository` with a
+  branded `VerifiedDataScope`; identity/IAM/settings/audit and other global tables use
+  explicit boundary filters and never receive tenant conditions.
+- Login chooses the sole ACTIVE tenant membership when exactly one exists; otherwise
+  session data scope is `none`. Switching validates membership/parent chain first and
+  writes session + returned cookies together; failure leaves both unchanged.
 - URL target tenant must equal the authorized request tenant before a tenant mutation.
 - Password credentials are unique by `(applicationId, type, identifier)`, not globally.
 - Settings rows are unique by `(applicationId, realm, scopeKey, key)` and queries always
@@ -66,6 +75,8 @@ base <- core <- service <- console <- admin / portal
 - Owner role/membership binding is created transactionally with the tenant. Owner transfer
   revokes the old binding and activates the new one in the same transaction.
 - Authorization cache must be invalidated after role/grant/binding/resource changes.
+- IAM no longer generates data-domain row predicates; it rejects scope `none` and keeps
+  grant field/row rules. Entity data-domain filtering belongs to repositories.
 
 ### Tenant and optional modules
 
@@ -84,7 +95,8 @@ base <- core <- service <- console <- admin / portal
   must return one effective dictionary per namespace/code, with tenant overriding app.
 ## HTTP rules
 
-- Every route has an explicit `access` policy and uses the Service auth/scope/IAM order.
+- Every route has an explicit `access` policy; scoped data routes declare `dataScope`
+  and pass `ScopeAccessHandler` ownership verification before IAM/authorization.
 - Validate bodies for mutation routes with JSON Schema where practical; services still
   validate domain rules and never trust `scope`, IDs or arrays from the client.
 - Return safe DTOs; never serialize credential hashes, session digests or secrets.
@@ -119,8 +131,11 @@ databases require a migration; generated `001_console_schema.sql` is for fresh i
 
 ## Review checklist
 
-- [ ] Every tenant/application query has an explicit filter.
+- [ ] Every tenant/application query has the correct data boundary (entity-derived
+      `DataRepository` scope for scoped data, explicit filter for global tables).
 - [ ] Portal role/grant/binding and target IDs cannot cross tenant.
+- [ ] Session-backed data scope, switch-scope persistence, stale-cookie resync and
+      `none` fail-closed behavior are covered.
 - [ ] Mutation schemas and service validation reject malformed/missing input.
 - [ ] Tenant owner transfer keeps IAM bindings consistent.
 - [ ] Settings resolve per realm; security floor cannot be overridden.

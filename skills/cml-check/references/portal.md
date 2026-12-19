@@ -16,6 +16,13 @@ admin must never be imported by portal
 Tenant remains the isolation boundary. Admin and Portal are separate processes,
 identity realms and auth keys sharing a physical schema.
 
+- Browser data scope is session-backed (`tenantId`/`workspaceId`/`projectId` +
+  `scopeVersion`); cookies mirror it and URL query scope parameters are ignored.
+  Switching selection uses `ScopeAccessHandler` ownership checks, then updates session
+  and mirror cookies together; Portal no-selection resolves `none` (fail closed).
+- Scoped Portal routes declare `dataScope` (`tenant`/`workspace`/`project`); login
+  `dataScope` and scope version are surfaced to the client.
+
 ## Profiles and capabilities
 
 | Profile | Tenant mode | Optional modules |
@@ -73,4 +80,6 @@ pnpm test
 - [ ] Tenant creation is disabled outside multi mode.
 - [ ] Portal never imports Admin.
 - [ ] Auth keys, sessions and tokens are isolated from Admin.
+- [ ] Session-backed data scope, switch-scope ownership checks and `none` fail-closed
+      behavior are covered.
 - [ ] README and profile tests match actual behavior.

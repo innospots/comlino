@@ -74,9 +74,10 @@ examples/workspace-portal/
 访问；非空间成员即使切换到该空间，也看不到报表页面入口（菜单/页面资源被过滤），直接
 调用接口返回 404。
 
-Workspace 管理接口是 tenant scope，而模块笔记/报表是 workspace scope。示例保留
-`comlino_workspace` cookie 供模块数据使用，并在访问 `/demo/workspaces/:workspaceId/...`
-时由前端 shell 先调用 `POST /api/auth/scope` 把当前 workspace 同步为该路径空间。
+Workspace 管理接口是 tenant scope，而模块笔记/报表是 workspace scope（端点声明
+`dataScope: { require: 'workspace', workspaceMembership: true }`）。前端 shell 会在
+访问 `/demo/workspaces/:workspaceId/...` 时先调用 `POST /api/auth/scope`，把服务端
+session 数据域更新为该 workspace 并同步 `comlino_workspace` cookie 镜像。
 
 ## 全栈模块
 
@@ -131,8 +132,8 @@ pnpm install:extensions
 2. 打开 `http://127.0.0.1:8104`，首次使用在 `/login` 页注册新账号
    （例如 `wsdemo` / `<strong-password>`）。
 3. 使用 API 创建一个 workspace；shell 会在启动时选出第一个 ACTIVE
-   tenant/workspace，调用 `POST /api/auth/scope` 让服务端写进 cookie。之后
-   模块请求不需要任何 scope header。
+   tenant/workspace，调用 `POST /api/auth/scope` 更新服务端 session 数据域并同步
+   cookie 镜像。之后模块请求不需要任何 scope header。
 
 ```bash
 # 0) 登录，把两个 cookie 存进 curl 的 cookie jar
@@ -143,13 +144,13 @@ curl -s -c cookies.txt -H 'content-type: application/json' \
 # 每个写请求都要回显 CSRF token（cookie 认证的双提交）
 CSRF=$(awk '$6=="comlino_csrf"{print $7}' cookies.txt)
 
-# 1) 让服务端记住租户选择（写 comlino_tenant）
+# 1) 让服务端记住租户选择（写入 session，并返回 comlino_tenant cookie 镜像）
 curl -s -b cookies.txt -c cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"tenantId":"<tenant>"}' \
   http://127.0.0.1:8104/api/auth/scope
 
-# 2) 创建 workspace（tenant 来自 cookie，无需再传 header）
+# 2) 创建 workspace（数据域来自服务端 session，cookie 为镜像）
 curl -s -b cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"code":"demo","name":"Demo"}' \
@@ -164,9 +165,10 @@ curl -s -b cookies.txt -c cookies.txt \
 curl -s -b cookies.txt http://127.0.0.1:8104/api/modules/example.workspace.demo/notes
 ```
 
-选择放在 cookie 而不是 header 或 URL：刷新、前进后退和链接都自动沿用同一 scope，
-而链接与 referer 不会带上别人的选择。脚本化调用仍可用
-`x-comlino-tenant` / `x-comlino-workspace` 覆盖（优先级高于 cookie）。
+数据域保存在服务端 session，cookie 只是显示镜像：刷新、前进后退和链接都沿用同一
+session 数据域，URL query 参数被忽略；脚本化调用仍可用
+`x-comlino-tenant` / `x-comlino-workspace` header（默认 `security.scopeHeaders: any`；
+`service-only` 时仅 service/system 身份生效）。
 
 Rail 导轨中的「工作空间」悬停展开后点击进入空间列表，即可创建空间并进入详情/
 成员页；「工作空间笔记」打开模块笔记页面。页面中的图片地址形如
@@ -218,15 +220,16 @@ Tenant 内创建/绑定。
 POST /api/auth/register            -> 首个用户自动创建/加入固定 Tenant
 POST /api/auth/login               -> Set-Cookie: comlino_session, comlino_csrf
 GET  /api/tenants                  -> 调用方可见的 tenant
-POST /api/auth/scope {tenantId}    -> Set-Cookie: comlino_tenant
-POST /api/workspaces               -> 由 comlino_tenant cookie 定位 tenant
+POST /api/auth/scope {tenantId}    -> 更新 session 并返回 Set-Cookie: comlino_tenant 镜像
+POST /api/workspaces               -> 由服务端 session 数据域定位 tenant
 GET  /api/workspaces
 POST /api/auth/scope {tenantId, workspaceId}
                                    -> Set-Cookie: comlino_workspace
-GET  /api/modules/example.workspace.demo/notes   -> 由 cookie 定位 scope
+GET  /api/modules/example.workspace.demo/notes   -> 由服务端 session 数据域定位 scope
 ```
 
-`POST /api/auth/scope` 每次都重新校验 membership 与父子关系；写入的 cookie 只表达
-"想在哪操作"，不构成授权。
+`POST /api/auth/scope` 每次都经 `ScopeAccessHandler` 重新校验 membership 与父子关系，
+成功后更新 session 数据域并返回 cookie 镜像；失败的切换不改变 session 或 cookie。cookie
+只表达显示选择，不构成授权；手改 cookie 不会改变 session 数据域。
 
 `/api/workspaces/:id/projects` 未注册（project capability 关闭）。

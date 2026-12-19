@@ -12,9 +12,10 @@
  *    must echo the `comlino_csrf` cookie in `x-comlino-csrf` or the server
  *    refuses it. The token is read per call because it rotates on login.
  *
- * The selected tenant/workspace/project is **not** attached here: it lives in
- * cookies written by `POST /api/auth/scope`, so the browser carries it on every
- * request without the adapter doing anything.
+ * The selected tenant/workspace/project is **not** attached here: the server-side
+ * session carries the authoritative data scope and `POST /api/auth/scope` mirrors
+ * it into cookies, so the browser carries the selection on every request without
+ * the adapter doing anything. URL query parameters are ignored by the server.
  */
 import type { PactorHttpHooks } from '@pactor-app/app'
 import { withCsrfHeader } from '@comlino/ui-modules'

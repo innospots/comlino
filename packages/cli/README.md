@@ -261,6 +261,12 @@ src/server/<name>/
 `src/server/<feature>/`，与 `generate extension` 的目录一致。`generate domain` 不写语言包；
 状态码的 `messageKey` 要自己补进 `resources/i18n/`。
 
+数据域注意：实体的数据域由继承基类决定（`TenantEntity` → tenant、`WorkspaceEntity` →
+workspace、`ProjectEntity` → project、`application`/system → global）。当前生成的
+repository 骨架使用兼容的 `TenantRepository`/`WorkspaceRepository`/`ProjectRepository`/
+`BaseRepository`；实现请求级功能时应改用 `db.repository(Entity, VerifiedDataScope, options)`
+或全局 `db.globalRepository(Entity, options)`，并在 realm endpoint 上声明对应 `dataScope`。
+
 ### 5.3 国际化
 
 文案分三层。键空间和加载方式不同，不要合成一份文件。
@@ -330,7 +336,11 @@ comlino check
 - Web YAML 页面/sitemap；
 - `modules/`、`packages/` 下的扩展；
 - manifest、package、pactor module、resource catalog 的 schema 与跨文件一致性；
-- 配置/DSL/结构错误。
+- 配置/DSL/结构错误；
+- 数据域架构检查：SCOPE001（空作用域 `boundaryRepository`）、SCOPE002（裸
+  `db.em()`/`db.raw`）、SCOPE004（从 `request.headers.cookie` 读数据域警告）、
+  SCOPE005（scoped resource 端点缺少 `dataScope`）、SCOPE006（HTTP 端点调用
+  `runAsSystem()`）。
 
 发现错误时设置退出码 4。
 

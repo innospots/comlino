@@ -6,25 +6,25 @@
 
 - **声明式 API Registry**：所有业务路由必须先注册；重复 id、重复 method+path、
   非 `/api/` 业务路径、缺少 access、非法 resource/scope 都会失败。
-- **Fastify HTTP 适配**：请求上下文、requestId/traceId、认证、Scope 解析、资源授权、
-  JSON Schema 校验、`Result` 包装、异常映射、访问日志、Audit Port、CORS、multipart、
-  静态资源/SPA fallback。
-- **认证/授权端口**：`AuthProvider`、`AuthorizationPort`、`AccessGuard`；
-  Service 不 import Console，由 Console IAM 实现端口。
+- **Fastify HTTP 适配**：请求上下文、requestId/traceId、认证、session 数据域解析、
+  `ScopeAccessHandler` 归属校验、资源授权、JSON Schema 校验、`Result` 包装、异常映射、
+  访问日志、Audit Port、CORS、multipart、静态资源/SPA fallback。
+- **认证/授权端口**：`AuthProvider`、`AuthorizationPort`、`ScopeAccessHandler`、`AccessGuard`；
+  Service 不 import Console，由 Console IAM/Identity 实现端口。
 - **校验**：Ajv 2020 + formats，错误映射为字段级 `details`。
 - **OpenAPI 3.1**：从 RouteDefinition 生成，不依赖 Fastify 内部 schema。
 - **流/文件**：SSE `SseChannel`、CSV 导入导出、Range/下载辅助。
-- **Context**：Scope selector、request/trace id、locale/timezone 解析。
+- **Context**：Scope selector、session 数据域解析、request/trace id、locale/timezone 解析。
 
 ## 公共子路径
 
 | 子路径 | 用途 |
 |---|---|
 | `@comlino/service` | 全部 Service 公共导出 |
-| `@comlino/service/api` | RouteDefinition、ApiRegistry、AccessPolicy、RouteRequest |
+| `@comlino/service/api` | RouteDefinition（含 `dataScope`）、ApiRegistry、AccessPolicy、RouteRequest |
 | `@comlino/service/http` | Fastify HttpServer 与 HttpServerOptions |
-| `@comlino/service/context` | requestId/traceId、Scope selector、RequestContext |
-| `@comlino/service/security` | AuthProvider、AuthorizationPort、AccessGuard、授权上下文签发 |
+| `@comlino/service/context` | requestId/traceId、Scope selector、DataScope 解析、RequestContext |
+| `@comlino/service/security` | AuthProvider、AuthorizationPort、ScopeAccessHandler、AccessGuard、授权上下文签发 |
 | `@comlino/service/validation` | Ajv JSON Schema 校验与字段错误 |
 | `@comlino/service/exception` | ComlinoError 到安全 HTTP Result 的映射 |
 | `@comlino/service/observability` | AuditPort、访问日志字段、审计目标解析 |
@@ -38,7 +38,7 @@
 
 | 文件 | 用途 | 主要导出 |
 |---|---|---|
-| `api/index.ts` | 声明式 API 注册表；访问策略/路径/重复检查；启动前 freeze | `ApiRegistry`、`RouteDefinition`、`RouteRequest`、`AccessPolicy`、`AuditDeclaration`、`RouteSchema`、`ResponseMode`、`HttpMethod`、`RouteMatch`、`normalizePath()`、`matchPath()`、`assertAccess()` |
+| `api/index.ts` | 声明式 API 注册表；访问策略/`dataScope`/路径/重复检查；启动前 freeze | `ApiRegistry`、`RouteDefinition`、`RouteRequest`、`AccessPolicy`、`DataScopeDeclaration`、`AuditDeclaration`、`RouteSchema`、`ResponseMode`、`HttpMethod`、`RouteMatch`、`normalizePath()`、`matchPath()`、`assertAccess()` |
 
 ### component
 
@@ -50,13 +50,13 @@
 
 | 文件 | 用途 | 主要导出 |
 |---|---|---|
-| `context/index.ts` | requestId/traceId、Scope selector、locale/timezone 请求上下文 | `ScopeSelectorInput`、`CreateRequestContextInput`、`resolveRequestId()`、`resolveTraceId()`、`parseScopeSelector()`、`headerValue()`、`createRequestContext()` |
+| `context/index.ts` | requestId/traceId、Scope selector、DataScope 解析、locale/timezone 请求上下文 | `ScopeSelectorInput`、`CreateRequestContextInput`、`resolveRequestId()`、`resolveTraceId()`、`parseScopeSelector()`、`headerValue()`、`createRequestContext()` |
 
 ### security
 
 | 文件 | 用途 | 主要导出 |
 |---|---|---|
-| `security/index.ts` | 认证/授权端口；认证→Scope→资源授权顺序；默认拒绝 | `AuthProvider`、`AuthenticationRequest`、`AnonymousAuthProvider`、`AuthorizationPort`、`AuthorizationRequest`、`DefaultDenyAuthorizationPort`、`AuthorizationContextInput`、`issueAuthorizationContext()`、`AccessGuard`、`ANONYMOUS_PRINCIPAL`、`isAuthenticated()` |
+| `security/index.ts` | 认证/授权端口；数据域归属校验与授权上下文签发；默认拒绝 | `AuthProvider`、`AuthenticatedIdentity`、`AuthenticationRequest`、`AnonymousAuthProvider`、`AuthorizationPort`、`AuthorizationRequest`、`DefaultDenyAuthorizationPort`、`ScopeAccessHandler`、`ScopeOwnershipPort`、`ScopeVerifyInput`、`ScopeDeniedEvent`、`AuthorizationContextInput`、`issueAuthorizationContext()`、`AccessGuard`、`ANONYMOUS_PRINCIPAL`、`isAuthenticated()` |
 
 ### validation
 
@@ -129,6 +129,7 @@ ctx.get('api').register({
   summary: '客户列表',
   tags: ['crm'],
   access: { type: 'resource', resource: 'crm.customer:list', scope: 'tenant' },
+  dataScope: { require: 'tenant' }, // 数据域归属在资源授权前校验
   schema: {
     querystring: {
       type: 'object',
@@ -210,14 +211,17 @@ const app = new ComlinoApplication({
 ## 鉴权顺序
 
 ```text
-requestId/ALS -> CORS -> CSRF（Cookie + 非安全方法） -> 认证 -> Scope selector
-  -> AccessGuard -> Schema 校验 -> handler -> 字段策略/DTO -> Result
-  -> Audit/Access Log
+requestId/ALS -> CORS -> CSRF（Cookie + 非安全方法） -> 认证（Principal + session dataScope）
+  -> 数据域解析/ScopeAccessHandler 归属校验 -> 资源授权 -> Schema 校验 -> handler
+  -> 字段策略/DTO -> Result -> Audit/Access Log
 ```
 
 `public` 允许匿名；`authenticated` 要求有效 Principal；`resource` 需要
 AuthorizationPort 返回匹配 resource 且 scope 不宽于请求 scope 的 brand context；
-`service/internal` 要求 service/system principal。认证/授权失败不会执行 handler。
+`service/internal` 要求 service/system principal。声明非 `none` `dataScope` 的路由在
+资源授权前调用 `ScopeAccessHandler.verify()` 校验 membership/父级链并签发
+`VerifiedDataScope`；未配置 handler、匿名访问（401）、非成员/不属于当前链路（404）或
+停用目标（403）都会在 handler 前失败。认证/授权失败不会执行 handler。
 
 ## 调用链路
 
@@ -238,9 +242,12 @@ sequenceDiagram
 
   C->>F: HTTP request
   F->>H: onRequest (requestId/traceId)
-  H->>A: authenticate(headers, realm)
-  A-->>H: Principal / undefined
-  H->>H: parse scope selector + RequestContext
+  H->>A: authenticateIdentity(headers, realm)
+  A-->>H: Principal + optional session dataScope
+  H->>H: resolve dataScope (session authoritative; ignore URL query)
+  opt dataScope route
+    H->>H: ScopeAccessHandler.verify()
+  end
   H->>G: guard(route, context)
   G->>P: authorize(resource, requiredScope)
   P-->>G: AuthorizationContext
@@ -248,7 +255,7 @@ sequenceDiagram
   H->>V: params/query/body/headers schema
   V-->>H: validated data or 400
   H->>D: handler(context, authorization, data)
-  D->>R: scoped query/write
+  D->>R: DataRepository query/write (entity-derived scope)
   R-->>D: entity/DTO
   D-->>H: result
   H->>H: field policy + Result envelope
@@ -333,12 +340,13 @@ sequenceDiagram
 | HTTP / hooks / CORS / CSRF | Fastify 适配、hooks、访问策略、结果包装 | `core` 提供配置、i18n、日志、readiness |
 | requestId / traceId / ALS | 生成、校验、写入请求状态 | `core/logging` 提供 `withLogContext()` |
 | 认证 | 调用 `AuthProvider`，保证认证在授权前 | `console/identity` 实现 Session 和 Cookie |
-| Scope 解析 | 解析 selector，构造 `RequestContext` | `console/iam` 重新校验 membership 和父子关系 |
+| 选择器/上下文解析 | 解析 session 数据域、镜像 cookie/header（忽略 query），构造 `RequestContext` | `console/identity` 提供 session 数据域与 legacy 兜底写回 |
+| 数据域归属校验 | 调用 `ScopeAccessHandler` 校验租户/成员/父子链并签发 `VerifiedDataScope` | `console/identity` 提供租户/成员/空间/项目查询端口 |
 | 授权 | 调用 `AuthorizationPort`，校验 resource/scope | `console/iam` 查询 RoleBinding、Grant 和字段策略 |
 | 资源目录 | 声明 `access.resource` | 启动时冻结的 ContributionSnapshot 资源集合 |
 | Schema 校验 | Ajv 校验 params/query/body/headers | 各域模块提供 JSON Schema |
 | handler | 只在认证、授权、校验通过后调用 | `console` / `admin` / `portal` / 扩展实现业务 |
-| 数据范围 | 传递 `AuthorizationContext` | `core` 的 `BaseRepository` 应用 scope + rowPredicate |
+| 数据范围 | handler 使用 `DataRepository` 与 `VerifiedDataScope` | `core` 按实体继承强制过滤/填充归属；global 表走 `globalRepository` |
 | 字段脱敏 | 响应边界执行 field policy | Repository/DTO 也必须遵守字段策略 |
 | 审计 | 调用 `AuditPort`、写访问日志 | `console/audit` 落库；`core/logging` 写技术日志 |
 | OpenAPI / 静态 / SSE | 生成文档、静态资源、SSE 适配 | `web` 提供 Pactor 资源和页面 |
@@ -348,25 +356,24 @@ sequenceDiagram
 ```text
 HTTP
   -> [service] HttpServer / hooks
-  -> [service] AuthProvider 调用
-  -> [console/identity] Session / Cookie
-  -> [service] RequestContext + Scope
+  -> [service] AuthProvider 调用（可选 authenticateIdentity）
+  -> [console/identity] Session / Cookie + session dataScope
+  -> [service] RequestContext + dataScope 解析；非 none dataScope 走 ScopeAccessHandler
   -> [service] AccessGuard
-  -> [console/iam] AuthorizationPort
-  -> Resource + RoleBinding + Grant + FieldPolicy
+  -> [console/iam] AuthorizationPort（资源 + RoleBinding + Grant + FieldPolicy）
   -> [service] Schema 校验
   -> [console/admin/portal/extension] handler
-  -> [core] BaseRepository / Database
+  -> [core] DataRepository / Database（实体继承决定数据域过滤）
   -> [service] 字段策略 / Result / AuditPort / Access Log
   -> [console/audit] 审计落库
 ```
 
 必须由其他模块提供的能力：
 
-- **认证**：`console/identity` 的 `authProvider`；没有它时 `public` 仍可匿名，但 `authenticated`/`resource` 会 401。
+- **认证**：`console/identity` 的 `authProvider`（`authenticateIdentity()` 返回 session dataScope）；没有它时 `public` 仍可匿名，但 `authenticated`/`resource` 会 401。
 - **授权**：`console/iam` 的 `IamService`；`httpComponent` 找不到 authorization port 会启动失败，直接 `new HttpServer()` 则默认拒绝。
 - **资源目录**：启动时冻结的 ContributionSnapshot 资源集合；路由声明了未贡献资源时，授权阶段拒绝。
-- **数据范围**：`core` 的 `BaseRepository`；handler 绕过 Repository 直接查库，`rowPredicate` 不会自动生效。
+- **数据范围**：`core` 的 `DataRepository`/实体继承；`ScopeAccessHandler` 校验归属后 handler 用 `VerifiedDataScope` 访问数据。handler 绕过 Repository 直接查库或使用空作用域仓库，数据域不会自动生效。
 - **审计**：`console/audit` 的 `asAuditPort()`；`audit`/`auditService` 未配置时 Service 使用 `NoopAuditPort`。
 - **业务处理**：各领域 Service 和扩展 handler；Service 不承载领域规则。
 - **页面协议**：`web` 的 Pactor sitemap/pages 适配。
@@ -375,17 +382,17 @@ HTTP
 
 1. 同时挂载 `apiComponent()` 和 `httpComponent()`。
 2. `httpComponent.after` 包含 `identity`、`iam`、`resources` 等依赖。
-3. 独立应用显式传 `authProvider` / `authorizationPort`；需要 HTTP 路由审计时传 `audit` 或 `auditService`。
-4. 扩展/领域贡献必须注册 route、resource 和 handler；资源在贡献冻结阶段进入快照。
-5. handler 使用基于 `AuthorizationContext` 的 `BaseRepository`/领域 Repository；系统/启动服务使用 `BoundaryRepository`。不要直接使用裸 EntityManager。
+3. 独立应用显式传 `authProvider` / `authorizationPort`；`httpComponent` 默认从 `identity` 解析 `authProvider` 与 `scopeAccessHandler`；需要 HTTP 路由审计时传 `audit` 或 `auditService`。
+4. 扩展/领域贡献必须注册 route、resource 和 handler；资源在贡献冻结阶段进入快照；scoped 路由声明 `dataScope`。
+5. handler 使用 `DataRepository`（传入已验证的 `VerifiedDataScope`）或兼容的 `AuthorizationContext` Repository；系统/启动/全局服务使用显式边界仓库，不直接使用裸 EntityManager / `db.em()` / `db.raw`。
 
 边界规则：
 
 - Service 不 import Console；依赖方向是 Console 实现 Service 端口。
 - 业务代码只使用 `ctx.api.register()`，不能直接调用 Fastify 注册绕过 `onRoute`。
-- 客户端 scope selector 永远不可信，必须由 IAM 重新校验。
+- 客户端 scope selector 永远不可信；浏览器数据域以 session 为准，cookie 仅镜像，URL query 被忽略。
 - Schema 校验不等于授权；字段脱敏也不等于 Repository 行级过滤。
-- 领域模块可以增加业务限制，但不能覆盖认证、Scope、授权的强制顺序。
+- 领域模块可以增加业务限制，但不能覆盖认证、数据域归属校验、授权的强制顺序。
 
 ## 报文约定
 
@@ -418,9 +425,9 @@ x-comlino-scope: tenant:t1
 | Header | 用途 |
 |---|---|
 | `Authorization: Bearer ...` | 会话令牌；Console Identity 也接受 Cookie `comlino_session` |
-| `Cookie: comlino_tenant=...` | **浏览器默认的 scope 选择**；登录后用 `POST /api/auth/scope` 写入 |
-| `x-comlino-scope` | 紧凑或 JSON scope selector，仅用于程序化调用，优先级最高 |
-| `x-comlino-tenant` / `x-comlino-workspace` / `x-comlino-project` | 分字段 scope selector，程序化调用覆盖 cookie 时使用 |
+| `Cookie: comlino_tenant=...` | 浏览器选择镜像（显示/兼容）；服务端以 session 数据域为准，`POST /api/auth/scope` 同时更新两者 |
+| `x-comlino-scope` | 紧凑或 JSON scope selector，仅用于程序化调用；`security.scopeHeaders: 'service-only'` 时仅 service/system 生效 |
+| `x-comlino-tenant` / `x-comlino-workspace` / `x-comlino-project` | 分字段 scope selector，仅程序化调用（无 session）；`service-only` 时仅 service/system 生效 |
 | `x-comlino-locale` / `Accept-Language` | 错误消息本地化 |
 | `x-comlino-timezone` | 请求时区；未提供时使用 I18n/application 时区 |
 | `x-request-id` | 客户端关联 id；只有符合严格格式才复用，否则重新生成 |
@@ -489,14 +496,19 @@ data: {"n":1}
 
 ## 认证（Authentication）
 
-`AuthProvider` 负责把传输层凭据转为 `Principal`：
+`AuthProvider` 负责把传输层凭据转为 `Principal`，并可返回 session 数据域：
 
 ```ts
 interface AuthProvider {
   authenticate(request: AuthenticationRequest): Promise<Principal | undefined>
+  authenticateIdentity?(request: AuthenticationRequest): Promise<AuthenticatedIdentity | undefined>
+  commitScope?(sessionId: string, scope: VerifiedDataScope): Promise<{ version: number } | void>
   revalidate?(principal: Principal): Promise<boolean>
 }
 ```
+
+`AuthenticatedIdentity` 携带 `principal` 与可选 `session: { id, dataScope }`；`commitScope()`
+用于旧 session（`scope_version < 0`）首次 cookie 兜底校验通过后写回服务端数据域。
 
 Console Identity 默认支持（实现：`packages/console/src/identity/service/identity.service.ts`）：
 
@@ -515,7 +527,7 @@ HTTP 行为：
 
 - `public`：允许匿名；如果带有效凭据，仍解析身份；无效凭据按匿名处理（AuthProvider 返回 `undefined`，或抛出 `AuthenticationError` 时被忽略），不返回 401；
 - `authenticated`：必须有有效 Principal，否则 401；
-- `resource`：先认证，再授权；
+- `resource`：先认证，再校验声明的 `dataScope` 归属，再资源授权；
 - `service/internal`：要求 service/system Principal。
 
 认证失败不会执行 handler、schema 校验或业务 Repository 操作（AuthProvider 自身可能查询会话）。
@@ -540,29 +552,33 @@ crm.customer:download
 ### 匹配过程
 
 1. `AccessGuard` 检查 route access；
-2. `AuthorizationPort.authorize({ context, resource, requiredScope })`；
-3. IAM 使用启动时冻结的资源集合校验 `(realm, resourceCode)`；
-4. 校验请求 scope（tenant/workspace/project）与 membership/父关系；
-5. 找 principal 的有效 RoleBinding（subject/scope/有效期/状态）；
-6. 找 role 的 ALLOW grant；显式 DENY 优先；
-7. 加载 FieldPolicy；
-8. 签发带 brand 的 `AuthorizationContext`（resource、scope row predicate、fields、policyVersion）；
-9. `AccessGuard` 再次校验返回的 resource 相同、scope 不宽于请求 scope；
-10. Repository 用 rowPredicate + mandatory scope 执行查询。
+2. `dataScope` 非 `none` 的路由先由 `ScopeAccessHandler` 校验租户/成员/父级链并签发 `VerifiedDataScope`；
+3. `AuthorizationPort.authorize({ context, resource, requiredScope })`；
+4. IAM 使用启动时冻结的资源集合校验 `(realm, resourceCode)`；
+5. 校验请求 scope（tenant/workspace/project）与 membership/父关系；IAM 不再生成数据域行谓词；
+6. 找 principal 的有效 RoleBinding（subject/scope/有效期/状态）；
+7. 找 role 的 ALLOW grant；显式 DENY 优先；
+8. 加载 FieldPolicy；
+9. 签发带 brand 的 `AuthorizationContext`（resource、scope、fields、policyVersion）；
+10. `AccessGuard` 再次校验返回的 resource 相同、scope 不宽于请求 scope；
+11. 业务 handler 使用 `DataRepository` 按实体继承和 `VerifiedDataScope` 强制数据域过滤。
 
 默认拒绝：没有 active resource、没有 grant、binding 过期/撤销、membership 无效、scope 不匹配都返回 403（路由不存在才是 404）。
 
-## Scope selector
+## Scope selector 与数据域
 
-Scope 表示“当前请求在哪个数据边界内操作”，不是权限本身。
+Scope 表示请求当前所处的位置（`none`/`system`/`platform`/`tenant`/`workspace`/`project`），
+不是权限本身。`DataScope` 是业务数据域（`none`/`tenant`/`workspace`/`project` + `version`），
+`VerifiedDataScope` 只能由 `ScopeAccessHandler` 签发。
 
-浏览器里，选择放在 **cookie** 里，不放 URL、也不放 header：
+浏览器里数据域的权威来源是**服务端 session 表**（`ptl_session` / `adm_session` 的
+`tenant_id`、`workspace_id`、`project_id`、`scope_version`）。Cookie 只是显示镜像：
 
 ```http
 Cookie: comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1
 ```
 
-这样选择属于这个浏览器会话：刷新、前进后退、`<img src>`、`fetch` 全部自动带上，链接和 referer 不会泄漏别人的选择。cookie 由唯一一个写入点产生，它会先校验再写：
+修改选择通过唯一写入接口 `POST /api/auth/scope`：
 
 ```http
 POST /api/auth/scope
@@ -572,36 +588,35 @@ x-comlino-csrf: <comlino_csrf>
 {"tenantId":"t1","workspaceId":"w1","projectId":"p1"}
 ```
 
-- 需要登录（`authenticated`），校验顺序是 membership → workspace 属于该 tenant → project 属于该 workspace；
-- 不通过返回 404（而不是 403）：租户/空间是否存在不属于调用方的信息；
-- 未出现在请求体里的层级会被**清除**，从 project 切回 tenant 不会留下旧的 workspace cookie；
-- cookie 属性沿用 `security.cookie`（`Secure`、`SameSite`），与会话 cookie 同级。
+- 需要登录（`authenticated`）；先经 `ScopeAccessHandler` 校验 membership → workspace
+  属于该 tenant → project 属于该 workspace，失败返回 404 且不修改 session/cookie；
+- 成功后先持久化 session 字段并递增 `scope_version`，再返回新的镜像 `Set-Cookie`；
+- 响应体返回 `scope`、`dataScope`、`scopeVersion`；普通响应带 `x-comlino-scope-version`；
+- 请求体缺省的层级会被清除，从 project 切回 tenant 不会留下旧 workspace；
+- cookie 属性沿用 `security.cookie`（`Secure`、`SameSite`），与会话 cookie 同级；
+- 旧 session（`scope_version < 0`）首次访问带 `dataScope` 路由时可按 cookie 兜底校验，
+  通过后写回 session。
 
-程序化调用（CI、服务间、测试）继续用 header，优先级高于 cookie：
+解析规则：
 
-```http
-x-comlino-scope: tenant:t1
-x-comlino-scope: workspace:t1:w1
-x-comlino-scope: {"type":"project","tenantId":"t1","workspaceId":"w1","projectId":"p1"}
-```
-
-也支持分字段：
-
-```http
-x-comlino-tenant: t1
-x-comlino-workspace: w1
-x-comlino-project: p1
-```
-
-规则：
-
-- 优先级：`x-comlino-scope` → 分字段 header → cookie → 只读 query → `system`；
-- query 的 `tenantId`/`workspaceId`/`projectId` 只作为 GET/HEAD 只读 selector 的回退；写操作必须用 cookie 或 header；
-- 没有 selector 时默认 `system` scope；malformed compact/JSON selector 直接返回 `SCOPE.INVALID_SCOPE`（HTTP 400）；
-- selector（无论 cookie 还是 header）永远是不可信输入；IAM 会重新校验 membership、父子关系和 role binding，伪造 cookie 只会得到 403 而不是越权；
-- 资源声明的 `scope` 决定所需数据范围，例如 `tenant` 资源要求请求处于 tenant（或 platform/system 管理范围）；
-- 授权上下文中的 scope 不得比请求选择的范围更宽；
-- 同时写多个 cookie 时必须发出多个 `set-cookie` 头，不能用逗号拼成一个（RFC 6265 不允许，浏览器只会保留一个）。
+- 浏览器 cookie session：session 的 `dataScope` 为权威；cookie 与 session 不一致时按
+  session 解析、记录 `SCOPE_STALE` 并回写 cookie。
+- 无 session（Bearer token）或旧 session 兜底：`x-comlino-scope` → 分字段 header → cookie；
+  URL 查询参数中的 `tenantId`/`workspaceId`/`projectId` 永远忽略。
+- 浏览器默认不允许用户用 scope header 改数据域：`security.scopeHeaders` 默认 `any`
+  保持兼容，推荐生产配置为 `service-only`，这时只有 service/system 身份可发送
+  `x-comlino-*` 作用域 header；`httpComponent({ scopeHeaders })` 可覆盖。
+- malformed compact/JSON header 直接返回 `SCOPE.INVALID_SCOPE`（HTTP 400）；malformed
+  cookie 被当作未提供（跳过），不会阻断页面/登出路径。
+- 没有数据域选择时：Portal realm 解析为 `none`（fail closed）；非 Portal realm 默认
+  `system`；业务代码不得把默认值当成租户授权。
+- 路由通过 `dataScope` 声明最小数据域：
+  `{ require: 'tenant' | 'workspace' | 'project', workspaceMembership?: boolean,
+  projectMembership?: boolean }`，刻意全局的路由声明 `{ require: 'none', reason }`；
+  公开路由不能声明非 none 数据域，非 GET/HEAD 的 scoped 路由必须使用 `resource` access。
+- 资源声明的 `scope` 决定所需权限范围；授权上下文中的 scope 不得比请求选择更宽；
+- 同时写多个 cookie 时必须发出多个 `set-cookie` 头，不能用逗号拼成一个（RFC 6265
+  不允许，浏览器只会保留一个）。
 
 ## 哪些接口忽略 Auth / Permission
 
@@ -633,14 +648,22 @@ access: { type: 'service', resource: 'internal.customer:sync' }
 
 判断位置：
 
+`HttpServer.handle()` 的处理顺序：
+
 ```text
 HttpServer.handle()
-  -> guard.authenticate()
-  -> createRequestContext()
-  -> guard.guard(route, context)
+  -> guard.authenticateIdentity()（Principal + 可选 session dataScope）
+  -> 解析 session 数据域/镜像 cookie/header（URL query 忽略）
+  -> dataScope 路由：ScopeAccessHandler.verify() 签发 VerifiedDataScope
+  -> AccessGuard / IAM 资源授权
   -> schema validation
   -> handler
 ```
+
+`public` 允许匿名；`authenticated` 要求有效 Principal；`resource` 要求有效资源授权；
+`service/internal` 要求 service/system principal。`dataScope` 非 `none` 的路由必须配置
+`ScopeAccessHandler`（`httpComponent` 默认从 `identity` 解析）；未配置、匿名访问、归属
+校验失败或非 resource 的写路由声明数据域都会在 handler 前失败或注册期拒绝。
 
 未声明 access 的路由在 `ApiRegistry.register()` 阶段就失败；未声明的 Fastify 业务路由在 `onRoute` 阶段失败（自动 OPTIONS/HEAD 与框架 static wildcard 除外）。
 

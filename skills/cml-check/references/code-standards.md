@@ -204,17 +204,29 @@ Rules:
 ### Repository
 
 - Location: `<feature>/repository/<feature>.repository.ts`.
-- Extend `TenantRepository`, `WorkspaceRepository` or `ProjectRepository` according to the
-  data boundary; declare `entity`, `resource`, `idField`, and create/update whitelists.
-- Every tenant/workspace/project query must enforce scope and row predicate. Caller
-  filters are ANDed; services/endpoints must not use raw EntityManager. Repository
-  implementations may use `withEntityManager` internally with enforced scope/predicates.
-- System/startup services use `database.boundaryRepository(entity, scope)`; request-level
-  services use `BaseRepository`/domain repositories with an `AuthorizationContext`.
+- Request-level domain data uses the entity's inherited data scope with
+  `db.repository(entity, verifiedDataScope, options)`; declare `idField`, field
+  whitelists, sort whitelist, soft delete and version as needed. Global entities use
+  `db.globalRepository(entity, options)` and apply explicit business filters.
+- Scope columns derive from `TenantEntity` / `WorkspaceEntity` / `ProjectEntity`
+  inheritance (`ApplicationScopedEntity` adds `applicationId`); never hand-write scope
+  conditions or pass a plain `{ level, tenantId }` object as verified. Only a branded
+  `VerifiedDataScope` from `ScopeAccessHandler` (or console-internal
+  `requireVerifiedScope()`) is accepted by `db.repository()`.
+- Scope fields are auto-filled on create and protected from overwrite; caller filters are
+  ANDed with entity scope, never ORed around it. Passing scope/tenant fields in request
+  data is rejected. Queries return 404 when a row is outside the verified scope.
+- Legacy `BaseRepository` / `TenantRepository` / `WorkspaceRepository` /
+  `ProjectRepository` remain for `AuthorizationContext` callers and derive fields from
+  inheritance; split read/write resources when permissions differ.
+- System/startup services and global tables use explicit `boundaryRepository`/`global`
+  repositories; cross-scope jobs use `db.runAsSystem({ reason, actor }, fn)`, which
+  requires a non-empty reason and audits `SCOPE_SYSTEM_ACCESS`. Request handlers/endpoints
+  must not use `runAsSystem`, raw `db.em()`/`db.raw`, or an empty-boundary query for
+  tenant data. Repository implementations may use `withEntityManager` internally with
+  enforced scope/predicates.
 - Return entities to services; do not return HTTP DTOs or perform authorization policy
   decisions beyond repository resource enforcement.
-- Split read/write resources when they differ; do not silently widen read permission for a
-  write path.
 - Admin cross-tenant readers must assert system scope explicitly and stay in core.
 
 ### Service
@@ -250,12 +262,17 @@ Rules:
 
 - Location: `<feature>/endpoint/<action>-<feature>.endpoint.ts`.
 - One file registers exactly one route through `ApiRegistry`; no raw Fastify.
-- Each endpoint declares `id`, `method`, `path`, explicit `access`, request schemas,
-  optional audit, `summary`/`tags`, and `successStatus` where needed.
-- Handler order: resolve authorization → call service → map model to VO. Keep handlers
-  thin; no SQL, ORM or domain rules.
+- Each endpoint declares `id`, `method`, `path`, explicit `access`, optional `dataScope`
+  when touching tenant/workspace/project data, request schemas, optional audit,
+  `summary`/`tags`, and `successStatus` where needed.
+- Handler order: scope ownership verification -> resolve authorization -> call service ->
+  map model to VO. Keep handlers thin; no SQL, ORM or domain rules.
 - Access must match the data scope; `authenticated` is login-only. Resource routes use a
-  declared resource and scope.
+  declared resource and scope. Scoped data routes declare
+  `dataScope: { require: 'tenant' | 'workspace' | 'project' }` (optionally
+  `workspaceMembership`/`projectMembership`); global-only routes declare
+  `{ require: 'none', reason }`. Public routes cannot require data scope, and non-GET/HEAD
+  scoped routes must use `resource` access.
 - Register all feature endpoints from one `register-<feature>-endpoints.ts`; components
   call only the aggregator.
 - Schema constants live in `domain/request/`; shared authorization helpers may live in
@@ -348,7 +365,10 @@ Rules:
 - [ ] Optional handler/loader/manager folders are used only for real use-case boundaries;
       one operation per file.
 - [ ] Model → VO mapping happens at the endpoint boundary.
-- [ ] Tenant/workspace/project scope and row predicates are enforced in repository code.
+- [ ] Tenant/workspace/project scope is derived from entity inheritance and enforced in
+      `DataRepository` (or legacy scoped repositories); global tables filter explicitly.
+- [ ] Scoped routes declare `dataScope`; global routes declare a reason; raw EntityManager
+      and empty-boundary request queries are absent.
 - [ ] Client and pages are grouped by feature; client never imports server code.
 - [ ] Relative server imports use `.js`; TSX imports React explicitly.
 - [ ] Status codes use a feature namespace, stable message keys and the correct HTTP map.

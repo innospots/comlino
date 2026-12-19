@@ -9,7 +9,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 ## 当前状态
 
 - TypeScript strict / ESM，Node 22 LTS 基线（兼容 Node 24）。
-- 当前 60 个测试文件，425 个测试通过（2 个跳过）；MySQL/PostgreSQL 真实数据库测试需要设置环境变量，否则跳过。
+- 当前 68 个测试文件，459 个测试通过（2 个跳过）；MySQL/PostgreSQL 真实数据库测试需要设置环境变量，否则跳过。
 - `pnpm build` 为所有 package 生成 ESM 与 `.d.ts`。
 - SQLite 已完整测试；MySQL/PostgreSQL 适配器和迁移已实现，但需要真实数据库服务在 CI 中验证。
 - Pactor 服务端资源加载、sitemap/pages/fragments 协议和页面授权已实现；客户端运行时属于上游锁定适配边界。
@@ -19,7 +19,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 
 ```bash
 pnpm install
-pnpm test          # 425 个通过，2 个数据库方言测试按环境跳过
+pnpm test          # 459 个通过，2 个数据库方言测试按环境跳过
 pnpm build         # 编译所有 package
 pnpm typecheck     # 类型检查
 ```
@@ -93,8 +93,8 @@ pnpm schema:test
 | Package | 职责 |
 |---|---|
 | `@comlino/base` | 纯契约：状态码、异常、`Result`、分页、Scope、身份、Predicate AST、i18n 原语、事件。不依赖 Node/ORM/Cordis。 |
-| `@comlino/core` | Cordis 运行时、贡献收集、配置、Pino 日志、i18n、安全、数据库（MikroORM）、Scoped Repository、迁移、缓存、存储、调度、事件/Outbox。 |
-| `@comlino/service` | 声明式 API Registry、Fastify 适配、认证/授权端口、Scope 解析、校验、异常映射、OpenAPI、SSE、CSV。 |
+| `@comlino/core` | Cordis 运行时、贡献收集、配置、Pino 日志、i18n、安全、数据库（MikroORM）、`DataRepository`/Scoped Repository、迁移、缓存、存储、调度、事件/Outbox。 |
+| `@comlino/service` | 声明式 API Registry、Fastify 适配、认证/授权端口、`ScopeAccessHandler`、数据域解析、校验、异常映射、OpenAPI、SSE、CSV。 |
 | `@comlino/console` | 公共平台域：Identity、IAM/授权引擎、Resource、Navigation、Dictionary、Settings、Tenant/Membership、Workspace/Project、Audit、TenantProfile。 |
 | `@comlino/portal` | Portal preset：自助注册、创建租户/邀请、上下文切换、Portal 页面资源。 |
 | `@comlino/admin` | Admin preset：运营身份域、受控跨租户租户/用户/审计运营接口。 |
@@ -336,8 +336,8 @@ export default component
 ## 安全与授权不变量
 
 - 每个业务 API 必须显式声明 `public / authenticated / resource / service / internal`；未声明路由会导致启动失败。
-- Scope 永远不信任客户端：tenant/workspace/project membership 会重新校验；运行时上下文只由 IAM 签发并带内部 brand。
-- Repository 始终将强制 tenant 边界与 grant 行规则做 AND；用户过滤条件不能 OR 绕过 Scope；跨租户 ID 返回 404。
+- 数据域永远不信任客户端：浏览器 session 表保存当前 tenant/workspace/project 与 `scope_version`，cookie 只是显示镜像，URL query 参数被忽略；租户/空间/项目业务路由声明 `dataScope`，由 `ScopeAccessHandler` 在资源授权前校验归属并签发带 brand 的 `VerifiedDataScope`。跨租户、非成员或不属于父子链的目标返回 404/403。
+- 实体继承关系决定数据域列（tenant/workspace/project/global）；`DataRepository` 按 `VerifiedDataScope` 自动加条件并填充归属字段，调用方过滤条件只能 AND；全局表通过 `globalRepository` 显式过滤，IAM 不再生成租户行谓词。跨范围系统访问只允许 `runAsSystem({ reason, actor })` 并写审计。
 - 字段策略执行 `omit / mask / read`；SECRET 字段默认始终 omit。
 - Session 只存键控摘要，密码使用 Argon2id；Secret 使用带 AAD 和版本号的 AES-256-GCM envelope。
 - 审计按 `eventId` 幂等；HTTP 访问/安全审计与技术日志分离；关键操作可在审计失败时 fail closed。
@@ -360,7 +360,7 @@ export default component
 | 06 Base 契约 | `packages/base/src/*` |
 | 07 Core 能力 | `core/{config,logging,i18n,security,cache,storage,scheduler,events,database}` |
 | 08 持久化 | `core/database/{entity,repository,service,migration}` |
-| 09 授权 | `console/iam`、Scoped Repository、`service/security` 端口 |
+| 09 授权 | `console/iam`、session 数据域、`DataRepository`/Scoped Repository、`service/security` 端口 |
 | 10 Service API | `service/{api,http,validation,exception,openapi,stream,transfer}` |
 | 11 日志/审计 | `core/logging`、`console/audit`、HTTP Audit Port |
 | 12 数据保护 | `core/security/{crypto,secrets,password,tokens,masking}` |

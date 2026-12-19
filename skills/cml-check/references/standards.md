@@ -53,30 +53,46 @@ base <- core <- service <- console <- admin / portal
 
 - Tenant is the isolation boundary. Do not add `grantGroup` or a parallel tenant model.
 - Admin and Portal are distinct identity realms and processes sharing a physical schema.
-- Every tenant-scoped query carries an explicit tenant/scope filter.
+- Browser data scope is session-backed: server-side session rows store the selected
+  `tenantId` / `workspaceId` / `projectId` and `scopeVersion`; scope cookies are only a
+  mirror and URL query parameters never select scope. Legacy sessions fall back once and
+  commit the verified selection.
+- Portal with no selected data scope resolves to `none` (fail closed); non-Portal realms
+  default to `system`. `security.scopeHeaders: 'service-only'` disallows scope headers for
+  user principals.
+- Routes accessing tenant/workspace/project data declare `dataScope: { require, ... }`;
+  `ScopeAccessHandler` verifies tenant membership, parent chain and status and issues a branded
+  `VerifiedDataScope` before resource authorization and schema validation. `dataScope:
+  { require: 'none', reason }` is required for deliberate global-only routes.
 - `GET /api/tenants` may be authenticated self-discovery (own memberships only); all
-  tenant detail/mutation routes still require resource/scope authorization.
+  tenant detail/mutation routes still require resource/scope authorization and membership
+  verification.
 - `public`: anonymous allowed.
 - `authenticated`: valid Principal required, no IAM resource check, no `AuthorizationContext`.
 - `resource`: valid Principal + resource/scope authorization, branded context required.
 - `service`/`internal`: service/system identity required; internal also needs network policy.
 - Never add `skipAuth`/`skipPermission`; the declared access policy is the switch.
-- `authenticated` does not prove tenant membership or data scope. Use `resource` or an
-  explicit membership/data check when tenant boundaries matter.
+- `authenticated` does not prove tenant membership or data scope. Use `resource` plus a
+  `dataScope` declaration when tenant boundaries matter.
 - Pactor page access currently supports `public` and `resource`; **missing `access`
   means authenticated/private**. Explicit page `authenticated` is not implemented.
 - Page authorization is independent of menus. `pageResources` can add resource checks
   to pages that omit `access` or declare `public`.
-- Repository enforcement requires both authorization scope and row predicate; caller
-  filters are ANDed, never ORed around them.
+- Every tenant/workspace/project query goes through `db.repository(entity, verifiedDataScope)`
+  (or a legacy scoped repository with matching entity scope); scope conditions derive from
+  entity inheritance, and caller filters are ANDed. Global tables use `globalRepository()`
+  and explicit filters. Explicit system access uses `runAsSystem({ reason, actor })` and
+  audits; raw `db.em()`/`db.raw` is never a request path.
 - Secrets never appear in logs, errors, URLs, audit detail or metadata. Security
   operations fail closed.
 
 ## API and error rules
 
 - All HTTP business routes are declared through `ApiRegistry`; no raw Fastify routes.
-- Access policy is mandatory; invalid/missing declarations fail startup.
-- Validation order is authentication -> scope -> authorization -> schema validation -> handler.
+- Access policy and optional `dataScope` declarations are validated; invalid/missing
+  declarations fail startup.
+- Validation order is authentication -> scope resolution/ownership verification ->
+  authorization -> schema validation -> handler.
 - Request bodies use JSON Schema where practical; services still validate domain rules.
 - Stable errors use `defineCodes`/status codes and safe Result envelopes.
 - Do not leak SQL, stack traces, secrets, file paths or internal identifiers in errors.
@@ -86,9 +102,13 @@ base <- core <- service <- console <- admin / portal
 ## Persistence and migrations
 
 - Entity lengths follow the power-of-two rule; entities define their own ID field/prefix.
-- Tenant/audit/protected fields are filled by trusted context, not request bodies.
+- Entity inheritance determines data-scope level; scope fields are server-assigned from
+  a verified data scope and protected from overwrite, never taken from request bodies.
 - Soft delete, optimistic locking and rollback behavior must be explicit.
 - Generated DDL is a fresh-install artifact; existing deployments need migration.
+- Session entities store `tenantId`/`workspaceId`/`projectId` and `scopeVersion`; existing
+  databases need the dialect `upgrade/session_scope.sql` migration alongside framework
+  changes.
 - Migration SQL is dialect-aware, immutable by checksum and independently executed.
 - Application startup must not create/migrate schema in production.
 - No cross-domain physical FK; validate logical references in services.

@@ -331,7 +331,8 @@ POST /api/auth/register
 POST /api/auth/login
 ```
 
-登录成功后返回 Session token 和 CSRF token。请求使用：
+登录成功后返回 Session token、CSRF token 和 `dataScope`；若用户仅有一个 ACTIVE 租户
+成员关系，登录默认选中该租户并下发作用域 cookie 镜像，否则数据域为 `none`。请求使用：
 
 ```http
 Authorization: Bearer <token>
@@ -360,7 +361,8 @@ POST /api/tenants
 
 ### 6.3 选择租户/空间/项目
 
-浏览器里通过一个接口切换，服务端把选择写进 cookie：
+浏览器里通过一个接口切换，服务端先经 `ScopeAccessHandler` 校验归属，再同时更新
+**服务端 session 数据域**（权威）和浏览器 cookie 镜像：
 
 ```http
 POST /api/auth/scope
@@ -370,35 +372,41 @@ x-comlino-csrf: <comlino_csrf>
 {"tenantId":"t1","workspaceId":"w1","projectId":"p1"}
 ```
 
-之后每个请求自带：
+之后每个请求浏览器会自动带上镜像 cookie（服务端仍以 session 为准）：
 
 ```http
 Cookie: comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1
 ```
 
-选择不放进 URL，也不要求客户端逐请求注入 header：cookie 一旦写入，`/api/sitemap`、`/api/pages/:id` 和所有模块接口拿到的是同一个 scope，链接与 referer 也不会带上它。请求体里缺省的层级会被清除，所以从 project 切回 tenant 不会留下旧的 workspace。
+- 选择不放进 URL，`?tenantId=` 等查询参数永远不参与作用域解析；`comlino_tenant` 等
+  cookie 只用于前端显示和旧会话兼容，手改 cookie 不会改变 session 数据域。
+- 请求体里缺省的层级会被清除，所以从 project 切回 tenant 不会留下旧的 workspace。
+- 切换成功后 session 保存 `tenant_id`/`workspace_id`/`project_id` 并递增
+  `scope_version`，响应返回 `scope`、`dataScope`、`scopeVersion` 和新 cookie；普通响应
+  带 `x-comlino-scope-version`。
 
 写入前服务端会校验：
 
 - 用户是否是该 tenant 的 active member；
 - workspace 是否属于该 tenant，project 是否属于该 workspace；
-- 校验失败返回 404（不泄漏租户/空间是否存在）。
+- 校验失败返回 404（不泄漏租户/空间是否存在），且 session/cookie 都不改变。
 
-程序化调用仍可用 header 覆盖 cookie（优先级更高）：
+Portal 业务路由声明 `dataScope`（`tenant` / `workspace` / `project`），在资源授权前由
+`ScopeAccessHandler` 再次校验归属并签发带 brand 的 `VerifiedDataScope`；Portal 未选择
+数据域时解析为 `none`（fail closed）。程序化调用仍可用 header，默认
+`security.scopeHeaders: any` 兼容；生产推荐设为 `service-only`，此时只有 service/system
+身份能用 `x-comlino-*` 作用域 header：
 
 ```http
 x-comlino-scope: tenant:t1
 x-comlino-tenant: t1
 ```
 
-IAM 在每个请求上重新校验：
+数据访问层由实体继承决定数据域：请求级业务用 `DataRepository` 配合
+`VerifiedDataScope` 强制过滤和填充归属字段，全局表用 `globalRepository` 显式过滤。
 
-- 用户是否属于该 tenant；
-- 父子关系是否成立；
-- 角色绑定是否有效；
-- 是否有对应 grant。
-
-客户端（包括手改 cookie）不能自己声明一个 tenant 就获得权限。
+客户端（包括手改 cookie）不能自己声明一个 tenant 就获得权限；IAM 仍会校验角色绑定、
+资源授权和字段策略。
 
 ### 6.4 邀请和成员
 

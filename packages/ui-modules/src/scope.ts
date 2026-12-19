@@ -1,16 +1,15 @@
 /**
  * Selected-scope switching (browser-safe).
  *
- * The active tenant/workspace/project is a property of the browser session, so it
- * lives in cookies set by the server (`comlino_tenant`, `comlino_workspace`,
- * `comlino_project`). Keeping it out of the URL means a shared link never carries
- * someone else's selection, and keeping it out of per-request headers means the
- * client has nothing to synchronize: once the cookie is written, every request —
- * including full page loads — is already in the right scope.
+ * The server-side session owns the authoritative data scope
+ * (`tenantId`/`workspaceId`/`projectId` + `scopeVersion`); `comlino_tenant` /
+ * `comlino_workspace` / `comlino_project` cookies are a display/legacy mirror
+ * rewritten by the server. `POST /api/auth/scope` checks membership and the
+ * parent chain before updating session and cookies together.
  *
  * The client may *select* a scope but never *grant* one: `POST /api/auth/scope`
- * re-checks membership and the workspace/project chain before writing the
- * cookies, and every later request re-resolves authorization anyway.
+ * re-checks ownership before writing, and every later request re-validates
+ * authorization and data scope. URL query parameters are never used.
  */
 import { withCsrfHeader } from './csrf.js'
 
@@ -27,7 +26,7 @@ export interface ScopeSelection {
 /** Browser event emitted after a successful scope switch. */
 export const SCOPE_CHANGED_EVENT = 'comlino:scope-changed'
 
-/** Outcome of a switch: the scope the server actually decided to store. */
+/** Outcome of a switch: the scope the server stored on the session. */
 export type SwitchScopeResult =
   | { ok: true; scope: Record<string, unknown>; scopeVersion?: number }
   /** `status` is the HTTP status: 401 anonymous, 404 not a member / unknown id. */

@@ -1,14 +1,14 @@
 /**
  * Tenant/workspace/project scope resolution for the Pactor runtime.
  *
- * The active selection lives in cookies written by `POST /api/auth/scope`, so no
- * request has to be annotated: the sitemap fetch, the page fetch and every module
- * API call carry the same cookies. The shell only decides *which* chain this realm
- * wants and asks the server to persist it.
+ * The server-side session owns the authoritative data scope; cookies written by
+ * `POST /api/auth/scope` are a display/legacy mirror. The sitemap fetch, page
+ * fetch and module API calls all resolve the same session data scope. The shell
+ * only decides *which* chain this realm wants and asks the server to persist it.
  *
- * `POST /api/auth/scope` validates each step (membership, then workspace-in-tenant,
- * then project-in-workspace), which is why the chain is resolved one level at a
- * time: a project id is only meaningful together with its parent.
+ * `POST /api/auth/scope` verifies membership, workspace-in-tenant and
+ * project-in-workspace through `ScopeAccessHandler`, then updates session and
+ * mirror cookies together. URL query parameters never select scope.
  */
 import {
   PROJECT_COOKIE,

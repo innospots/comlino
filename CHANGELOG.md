@@ -1,0 +1,52 @@
+# Changelog
+
+本文件记录 Comlino 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
+
+## [0.3.1] - 2026-12-19
+
+### 变更
+
+- 同步更新 v0.3.0 数据域隔离相关的 README、CLI、Service、Console、Web、Portal、Admin、技能规范与开发者说明，补充会话级数据域、`ScopeAccessHandler`、`DataRepository`、`dataScope` 与升级路径说明。
+- 根工程、全部 `@comlino/*` 发布包与 CLI 版本同步升级为 `0.3.1`；本版本无运行时行为变更。
+
+## [0.3.0] - 2026-12-15
+
+### 新增
+
+- **会话级数据域隔离**
+  - `ptl_session` / `adm_session` 新增 `tenant_id`、`workspace_id`、`project_id`、`scope_version`、`scope_updated_at`，服务端 session 成为当前租户/工作空间/项目的权威来源。
+  - 新增 `ScopeAccessHandler`，在进入业务 handler 和资源授权前校验租户、成员关系、工作空间/项目父子链及可选的空间/项目成员关系，并签发带 brand 的 `VerifiedDataScope`。
+  - `RouteDefinition` 新增 `dataScope` 声明（`tenant` / `workspace` / `project` / 带原因的 `none`），支持 `workspaceMembership` / `projectMembership` 额外校验。
+  - `AuthProvider` 新增 `authenticateIdentity` / `commitScope`，`RouteRequest` 新增 `session`（包含 session id 与数据域）。
+  - `@comlino/core/database` 新增 `DataRepository`、`entityScopeOf`、`validateEntityScopeCatalog`；`DatabaseService` 新增 `repository()`、`globalRepository()` 与 `runAsSystem()`。
+  - `@comlino/console` 新增 `requireVerifiedScope()`，确保仓库只接受已通过归属校验且资源码匹配的数据域。
+  - `@comlino/ui-modules` 新增 `SCOPE_CHANGED_EVENT`，`switchScope()` 结果新增 `scopeVersion`，便于页面在切换数据域后刷新已挂载的 `dataSources`。
+- **CLI 与文档**
+  - `comlino check` 新增 SCOPE001/SCOPE002/SCOPE004/SCOPE005/SCOPE006 架构检查，覆盖空作用域 `boundaryRepository`、直接 `db.em()/db.raw` 访问、从 cookie 读取数据域、在端点中调用 `runAsSystem()`，以及缺少 `dataScope` 声明的 scoped resource 端点。
+  - 新增 `docs/tenant-data-isolation-design.md` 与 `docs/tenant-data-scope-inventory.md`，记录数据域隔离设计、实体归属清单和升级边界。
+- **示例**
+  - `examples/multi-tenant-portal`：新增全栈扩展与 Pactor/Vite 前端壳，包含企业产品领域（`demo_mt_product` 三方言迁移）、邀请成员与接受邀请、租户选择/产品/接受邀请页面，以及端到端测试。
+  - `examples/workspace-portal`：新增工作空间角色（`workspace-admin` / `workspace-member` / `workspace-viewer`）及成员角色表/迁移、空间笔记与空间报表接口（要求 `workspaceMembership`）、Rail 导航与用户菜单、工作空间列表/详情/成员/操作/报表页面，以及角色与报表隔离端到端测试。
+
+### 变更
+
+- 数据域解析改为以服务端 session 为准，cookie 只作浏览器镜像：session 与 cookie 不一致时按 session 解析、记录 `SCOPE_STALE` 警告并通过 `Set-Cookie` 回写；URL 查询参数中的 `tenantId` / `workspaceId` / `projectId` 不再参与作用域解析。
+- `POST /api/auth/scope` 切换数据域时先经 `ScopeAccessHandler` 校验归属，再持久化 session 并返回新的作用域 cookie；响应体新增 `dataScope` 与 `scopeVersion`，HTTP 响应新增 `x-comlino-scope-version` 头。
+- 登录响应新增 `dataScope`；仅有一个 ACTIVE 租户成员关系时自动选中该租户，否则保持 `none` 并清理作用域 cookie。Portal realm 未选择数据域时解析为 `none`（fail closed），Admin realm 保持 `system`。
+- 新增 `security.scopeHeaders` 配置（`any` / `service-only`），默认 `any`；设为 `service-only` 时用户身份不能通过 `x-comlino-*` 头覆盖数据域，仅服务/系统身份可用。
+- 数据范围过滤改由实体继承关系决定（`TenantEntity` → tenant、`WorkspaceEntity` → workspace、`ProjectEntity` → project、其余 → global）；IAM 不再硬编码租户/工作空间/项目谓词。
+- `BoundaryRepository` 写入时拒绝请求数据与作用域字段冲突；scoped 仓库创建实体时拒绝请求体携带归属字段，归属字段由服务端写入。
+- 根工程、全部 `@comlino/*` 包与 CLI 版本同步升级为 `0.3.0`；扩展兼容范围更新为 `comlino: ^0.3.0`、`pactor: ^1.76.0`。
+- Pactor 依赖升级至 `1.76.0`（示例与 CLI 模板），并同步更新示例导航/主题演示；各示例端口调整为 `8100`–`8105`。
+
+### 安全
+
+- 数据域归属校验在资源授权和业务 handler 之前执行：匿名访问受保护路由返回 401，跨租户、非成员或不属于当前链路的资源返回 404，停用对象返回 403，且拒绝事件写入 `SCOPE_DENIED` 审计。
+- 显式系统级访问必须通过 `DatabaseService.runAsSystem({ reason, actor })`，要求非空原因并记录 `SCOPE_SYSTEM_ACCESS` 审计。
+- `ScopeAccessHandler` 校验租户成员、租户状态、工作空间/项目归属与状态以及可选的空间/项目成员关系，防止通过手改 cookie 或 URL 参数越权访问其他租户/空间/项目数据。
+- 旧 session（`scope_version < 0`）首次访问带 `dataScope` 的路由时仍按 cookie 回退校验，验证通过后把结果写回 session。
+
+### 升级说明
+
+- 已有数据库需分别执行对应方言的升级脚本：`schemas/database/{sqlite,mysql,postgresql}/upgrade/session_scope.sql`，为 `ptl_session` / `adm_session` 增加数据域字段并将存量 session 的 `scope_version` 标记为 `-1`；全新安装的 DDL 与 CLI 模板已包含这些字段。
+- 自定义扩展若使用租户/工作空间/项目作用域，需要在 scoped resource 端点上声明 `dataScope`，并使用 `db.repository(entity, VerifiedDataScope)` / `db.globalRepository(entity)` 替代直接 EntityManager 或空作用域仓库；不使用 URL 查询参数选择数据域。

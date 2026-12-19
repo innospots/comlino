@@ -27,9 +27,13 @@ A design should state, as applicable:
 3. **API contract** — id/method/path, access policy, schemas, result/error envelope,
    `summary`/`tags`, `successStatus` and OpenAPI visibility.
 4. **Auth and tenancy** — principal type, resource/scope, tenant/workspace/project
-   boundary, cross-tenant ID handling.
-5. **Data model** — entities, keys/indexes, protected fields, transactions, soft delete,
-   concurrency, DDL/migration, plus the feature-first file layout and layer responsibilities.
+   boundary, route `dataScope` requirement, session-backed data scope (authoritative
+   server session + mirrored cookies, never URL query), ownership verification handler,
+   cross-tenant ID handling and system-access audit.
+5. **Data model** — entities, keys/indexes, inherited data-scope level and repository
+   choice (`DataRepository` vs `globalRepository`, explicit system access), protected
+   fields, transactions, soft delete, concurrency, DDL/migration, plus the feature-first
+   file layout and layer responsibilities.
 6. **Page/UI flow** — page id/path, access (`public` / resource / omitted-private),
    sitemap/navigation, dataSources and independent API checks. State the page structure:
    first-level `PageHeader` without breadcrumb, detail back button, and inline-link table
@@ -53,6 +57,13 @@ A design should state, as applicable:
 - Feature folders own their Cordis wiring. Shared packages own domain/services; each realm owns endpoints, request schemas and its resource catalog.
 - One endpoint file registers one route; model/VO/request/constants are separate files.
 - Tenant remains the isolation boundary; no parallel grant-group layer.
+- Data scope is session-backed for browser sessions; cookies are mirrors and URL query
+  scope parameters are ignored. Portal with no selection resolves `none` (fail closed).
+  Tenant/workspace/project routes declare `dataScope` and use `ScopeAccessHandler`;
+  global-only routes declare `{ require: 'none', reason }`.
+- Entity inheritance determines scope columns and filtering; use `DataRepository` with a
+  branded `VerifiedDataScope` or `globalRepository` with explicit filters. Cross-tenant
+  jobs use audited `runAsSystem(reason)`.
 - `authenticated` means login only. Resource/permission requires `resource` access.
 - Missing Pactor page `access` is authenticated/private; explicit page `authenticated`
   is not implemented.

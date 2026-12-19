@@ -93,6 +93,28 @@ export const moduleManifests = [{ "id": "pactor-app-profile", "version": "0.1.0"
 模块样式用 side-effect import 注入（CSS 没有 default export），因此 `App.tsx` 无需逐个引入。
 未导出 `./styles.css` 的模块跳过该行。
 
+### 3.3 数据域切换辅助（浏览器安全）
+
+根入口导出浏览器端的数据域切换辅助：
+
+```ts
+import { switchScope, SCOPE_CHANGED_EVENT } from '@comlino/ui-modules'
+
+const result = await switchScope({ tenantId: 't1', workspaceId: 'w1' })
+if (result.ok) {
+  console.log(result.scope, result.scopeVersion)
+}
+
+window.addEventListener(SCOPE_CHANGED_EVENT, () => {
+  // 数据域切换成功后重新加载页面 dataSources
+})
+```
+
+`switchScope()` 调用 `POST /api/auth/scope`（自动带 CSRF 头），服务端先校验归属，再
+更新权威 session 数据域并返回镜像 cookie；成功后派发 `comlino:scope-changed` 事件。
+`SCOPE_ENDPOINT`、`TENANT_COOKIE` / `WORKSPACE_COOKIE` / `PROJECT_COOKIE` 常量同样从
+根入口导出。浏览器数据域以服务端 session 为准，不要手改 cookie 或把 scope 放进 URL。
+
 ---
 
 ## 4. 模块从哪里来

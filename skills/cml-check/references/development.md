@@ -62,7 +62,7 @@ Workflow:
 ```text
 identify the protocol boundary
   -> keep domain rules out of service
-  -> preserve auth -> scope -> authorization -> validation order
+  -> preserve auth -> scope resolution/ownership verification -> authorization -> schema
   -> test failure, malformed input and response modes
   -> run service tests + typecheck
 ```
@@ -83,7 +83,8 @@ Workflow:
 
 ```text
 choose the owning domain
-  -> add service validation and explicit tenant/realm filters
+  -> add service validation and explicit tenant/realm/global data boundaries
+  -> declare `dataScope` on scoped routes and use entity-scoped `DataRepository`/global repos
   -> keep transactions and owner/role side effects consistent
   -> add endpoint access + body schema + safe DTO
   -> update contribution/projection if public

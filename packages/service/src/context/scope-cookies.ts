@@ -1,14 +1,15 @@
 /**
  * Cookie names and header builders for the selected scope.
  *
- * The active tenant/workspace/project travel in cookies, not in the URL: a
- * selection is a property of the browser session, it must survive navigation, and
- * it must not appear in links or referrers. Switching rewrites the cookie values.
+ * Scope cookies are a display/legacy mirror: the authoritative browser data
+ * scope lives on the server-side session (`tenantId`/`workspaceId`/`projectId`
+ * and `scopeVersion`). The switch endpoint updates both together; URL query
+ * parameters never select scope and a stale/mutated cookie is resynced from the
+ * session.
  *
- * Cookies are client-controlled, so they select a scope but never authorize one.
- * Every request re-resolves membership, parent relationships and role bindings;
- * a cookie naming a tenant the caller cannot reach yields an empty role set and a
- * 403, exactly like a forged header would.
+ * Cookies are untrusted client input; the `ScopeAccessHandler` verifies
+ * membership/parent chains for scoped routes and IAM revalidates role bindings,
+ * so a cookie naming an unreachable tenant never grants access.
  */
 import type { Scope } from '@comlino/base'
 import { serializeCookie } from './session-cookies.js'
