@@ -4,6 +4,10 @@
 `latest/` 是全新安装的全量快照，`versions/` 是已有数据库按日期顺序执行的增量升级版本。
 DDL 与 DML 按数据库方言分开，避免把 SQLite 语法直接搬到 MySQL/PostgreSQL。
 
+版本管理的规范定义以
+[数据库 Schema 版本管理](../../skills/cml-check/references/database-schema.md) 为准；
+本文件提供操作说明与当前版本清单。
+
 ```text
 schemas/database/
   latest/                          # 最新全量快照（新库安装只执行这里，由生成脚本维护）

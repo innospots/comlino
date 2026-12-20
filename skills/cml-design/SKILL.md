@@ -9,8 +9,10 @@ Read [cml-check](../cml-check/SKILL.md) first, then
 [standards](../cml-check/references/standards.md),
 [code standards](../cml-check/references/code-standards.md),
 [integration standards](../cml-check/references/integration-standards.md),
-[status code standards](../cml-check/references/status-codes.md) and
-[testing](../cml-check/references/testing.md). Design must fit the current source
+[status code standards](../cml-check/references/status-codes.md),
+[testing](../cml-check/references/testing.md) and
+[database schema version management](../cml-check/references/database-schema.md).
+Design must fit the current source
 contracts; do not invent APIs from documentation alone.
 
 ## When to use
@@ -32,8 +34,9 @@ A design should state, as applicable:
    cross-tenant ID handling and system-access audit.
 5. **Data model** — entities, keys/indexes, inherited data-scope level and repository
    choice (`DataRepository` vs `globalRepository`, explicit system access), protected
-   fields, transactions, soft delete, concurrency, DDL/migration, plus the feature-first
-   file layout and layer responsibilities.
+   fields, transactions, soft delete, concurrency, DDL/migration (including next
+   `schemaVersion`, `breaking` flag, backfill/rollback and dialect parity), plus the
+   feature-first file layout and layer responsibilities.
 6. **Page/UI flow** — page id/path, access (`public` / resource / omitted-private),
    sitemap/navigation, dataSources and independent API checks. State the page structure:
    first-level `PageHeader` without breadcrumb, detail back button, and inline-link table
@@ -69,7 +72,10 @@ A design should state, as applicable:
   is not implemented.
 - Admin and Portal are separate identity realms/processes; no token/HTTP sharing.
 - Extension `apply` never migrates, activates or restarts.
-- Production schema changes are migrations, not startup `createSchema`.
+- Production schema changes are migrations, not startup `createSchema`. Default
+  Console/Portal schema changes append a dated three-dialect version under
+  `schemas/database/versions/`, regenerate `schemas/database/latest/` only through the
+  generator, and sync CLI templates; published versions are immutable.
 - Resource codes use `<extension>.<entity>:<action>`, matching endpoint/page scope and
   declared once by the owning package; bootstrap roles use flat `resources`.
 - Keep designs minimal: no speculative abstraction, duplicate domain or package skill.
@@ -85,7 +91,7 @@ problem -> existing contracts/source -> boundary -> contracts -> failure/test pl
 
 - [ ] Scope and out-of-scope are explicit.
 - [ ] Access matrix and tenant rules are complete.
-- [ ] Data keys/migrations/transactions are specified.
+- [ ] Data keys/migrations/transactions and schema-version impact are specified.
 - [ ] Page access and dataSource authorization are consistent.
 - [ ] Extension lifecycle boundaries are respected.
 - [ ] Failure, rollback, cleanup and audit are designed.

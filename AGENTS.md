@@ -23,6 +23,7 @@ Pactor 原生 Modules；业务能力通过扩展装配，不 Fork 框架，也�
 - [集成、权限与 OpenAPI](skills/cml-check/references/integration-standards.md)
 - [业务状态码](skills/cml-check/references/status-codes.md)
 - [测试标准](skills/cml-check/references/testing.md)
+- [数据库 Schema 版本管理](skills/cml-check/references/database-schema.md)
 
 涉及鉴权、权限资源、租户/Scope 或页面授权时，额外读取
 [Console/IAM](skills/cml-check/references/console.md)、
@@ -499,6 +500,23 @@ new WebHostService({
 
 - 实体变更必须提供 `sqlite/mysql/postgresql` 三方言迁移，并重新生成 DDL；生成的 DDL
   是全新安装制品，已有部署只走迁移。
+- 默认 Console/Portal 数据库脚本的版本管理以
+  [数据库 Schema 版本管理](skills/cml-check/references/database-schema.md) 为准：
+  `schemas/database/latest/` 是 `pnpm schema:generate` 从 ORM 实体生成的全新安装快照
+  （含 `manifest.json`），不得手改；`schemas/database/versions/<YYYY-MM-DD>_<NN>-<slug>/`
+  是只追加、发布后不可修改的三方言增量升级（固定
+  `{sqlite,mysql,postgresql}/upgrade.sql` + 含校验和的 `manifest.json`），
+  `versions/index.json` 记录连续 `schemaVersion`（从 1 递增，`from`/`to` 首尾相接）与
+  校验和。新库只执行 `latest/`，已有库按 `schemaVersion` 顺序对尚未应用的日期版本各执行
+  一次（停服、备份、migration owner），不得把 `latest/` 应用到旧库或把日期版本应用到新库。
+- Schema 变更必须同时追加新的日期版本、`manifest.json`，刷新 `versions/index.json`，
+  重新生成 `latest/` 并同步 `packages/cli/templates/database/`（含 `manifest.json`），
+  更新 `schemas/database/README.md`、CHANGELOG 与引用，并通过 `pnpm schema:test`；
+  禁止只改单一方言、手改 `latest/`/CLI 模板/索引，或改写历史版本校验和。破坏性/授权语义
+  变更标记 `breaking: true` 并记录升级步骤；升级脚本不得扩大授权或包含密钥/弱默认密码。
+- 扩展迁移独立于框架日期版本：业务包在 `migrations/{sqlite,mysql,postgresql}/` 维护共享
+  逻辑 ID、checksum 不可变，由独立迁移任务在锁内执行；不要混入
+  `schemas/database/versions/`，也不要把框架日期版本放进扩展迁移目录。
 - 迁移按 checksum 不可变、独立执行；生产启动不 `createSchema`、不自动迁移；`apply`
   也不执行迁移。
 - 软删除、乐观锁、事务边界、回滚与清理行为必须显式设计；多步写入使用事务。

@@ -36,12 +36,12 @@ Then load the references used by the functional skill under review:
 
 - API: [service](references/service.md), [console](references/console.md), [integration standards](references/integration-standards.md)
 - auth/tenancy: [console](references/console.md), [service](references/service.md)
-- domain/data: [base](references/base.md), [core](references/core.md), [console](references/console.md), [code standards](references/code-standards.md)
+- domain/data: [base](references/base.md), [core](references/core.md), [console](references/console.md), [code standards](references/code-standards.md), [database schema versioning](references/database-schema.md)
 - web/pages: [web](references/web.md), [code standards](references/code-standards.md)
 - extensions: [extensions](references/extensions.md)
 - security: [core](references/core.md), [console](references/console.md)
 - app composition: [admin](references/admin.md), [portal](references/portal.md), [integration standards](references/integration-standards.md)
-- scaffolding/CLI: [cli](references/cli.md)
+- scaffolding/CLI: [cli](references/cli.md), [database schema versioning](references/database-schema.md)
 - indexes: [module reference index](references/README.md), [development guides](references/development.md)
 
 Other functional skills live beside this skill and link back here; do not duplicate
@@ -170,7 +170,9 @@ Always check:
   scope is ignored; `DataRepository`/legacy scoped repositories enforce entity-derived
   scope + caller filters, while global tables use explicit filters;
 - security operations fail closed and never expose plaintext secrets;
-- migrations are separate, immutable and dialect-aware;
+- migrations are separate, immutable and dialect-aware; default schema changes update
+  `latest/` only through the generator and append a dated three-dialect version with
+  manifest checksums and synced `versions/index.json`, never editing history;
 - extension lock dependencies are exact versions and apply recomputes the lock;
 - `loadDeployment` uses `verifyLock: true` in production entry points;
 - extension targets and frontend module targets agree;

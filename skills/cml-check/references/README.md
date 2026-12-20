@@ -14,6 +14,8 @@ they must not duplicate or contradict them.
 - [Status code standards](status-codes.md) — defineCodes namespaces, HTTP mapping, i18n keys
   and per-module business status codes.
 - [Testing](testing.md) — required test layers and negative cases.
+- [Database schema version management](database-schema.md) — `latest/` snapshot, dated
+  immutable `versions/`, manifests/checksums, generator workflow and upgrade safety.
 - [Review checklist](review-checklist.md) — audit coverage checklist.
 
 ## References by implementation area

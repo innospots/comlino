@@ -170,7 +170,10 @@ Rules:
 - Persistence only: no HTTP, DTOs, permission checks or business workflows.
 - Protected/audit/scope fields are populated by trusted context/repository code, never
   from request bodies.
-- Schema changes require dialect migrations and regenerated DDL.
+- Schema changes require a new dated three-dialect version under
+  `schemas/database/versions/<YYYY-MM-DD>_<NN>-<slug>/` with manifest checksums,
+  regenerated `latest/` and synced CLI templates; see
+  [database schema version management](database-schema.md).
 
 ### Domain model
 

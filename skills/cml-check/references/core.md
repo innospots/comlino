@@ -163,7 +163,12 @@ export class CustomerEntity extends TenantEntity {
 
 ### Migrations
 
-- SQL lives under `migrations/{sqlite,mysql,postgresql}/`.
+- Default Console/Portal framework scripts follow
+  [database schema version management](database-schema.md): generated
+  `schemas/database/latest/` for fresh installs and append-only dated
+  `schemas/database/versions/` upgrades for existing databases.
+- Extension SQL lives under `migrations/{sqlite,mysql,postgresql}/`; it is separate from
+  framework dated versions and collected through contributions.
 - Logical migration ids are shared across dialects; files are checksum-immutable.
 - Migration execution is a separate job; startup does not run DDL.
 - Acquire the migration lock before inspecting/creating history or running files.

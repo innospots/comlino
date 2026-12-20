@@ -36,6 +36,7 @@ standards:
 - [Integration, access and OpenAPI standards](cml-check/references/integration-standards.md)
 - [Business status code standards](cml-check/references/status-codes.md)
 - [Testing standards](cml-check/references/testing.md)
+- [Database schema version management](cml-check/references/database-schema.md)
 - [Review checklist](cml-check/references/review-checklist.md)
 - [Reference index](cml-check/references/README.md)
 - [Development guides](cml-check/references/development.md)

@@ -10,7 +10,7 @@ path needs a negative test.
 |---|---|---|
 | unit/contract | `packages/<module>/test` | pure rules, edge cases, failure paths |
 | integration | `tests/*.test.ts` | presets, installed extensions, schema artifacts |
-| schema | `tests/database-schema.test.ts` | fresh DDL, seed idempotency, dialect catalog |
+| schema | `tests/database-schema.test.ts` | latest DDL, seed idempotency, dialect catalog, dated version checksums/index, CLI template sync |
 | live dialect | `tests/database-dialects.test.ts` | real MySQL/PostgreSQL behavior, opt-in |
 | CLI | `packages/cli/test` | generated projects and extension lifecycle |
 | app/e2e | project tests | real browser/HTTP flows where available |
@@ -29,6 +29,21 @@ path needs a negative test.
 - component cycle/missing inject/duplicate provider/cleanup failure;
 - migration checksum/lock/dirty/dialect edge cases;
 - config production guards and unknown/secret plaintext config.
+
+### Database schema version management
+
+- published dated version SQL/manifest checksum tamper or mismatch fails the generator and
+  schema tests; never bypass checksum or rewrite history manifests;
+- missing dialect `upgrade.sql`, wrong directory id/date, non-contiguous `schemaVersion` or
+  `fromSchemaVersion`/`toSchemaVersion`, or disagreement between `versions/index.json` and
+  `latest/manifest.json` fails;
+- `schemas/database/latest/` and `packages/cli/templates/database/` must match exactly,
+  including `manifest.json`;
+- latest seed DML is idempotent on repeated execution; SQLite latest DDL creates the
+  expected tables/session data-scope columns;
+- MySQL/PostgreSQL latest DDL table/index/name-length catalogs match;
+- live MySQL/PostgreSQL upgrade replay is verified when both database URLs are provided;
+  otherwise report it as skipped/unverified.
 
 ### Service
 

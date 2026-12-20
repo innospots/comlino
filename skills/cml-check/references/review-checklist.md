@@ -79,12 +79,20 @@ coverage checklist, not a substitute for reading the code.
 - raw `db.em()`/`db.raw` and empty-boundary tenant queries absent; explicit system access
   uses `runAsSystem({ reason, actor })` with audit;
 - entity base/idPrefix/power-of-two lengths;
-- session entity scope columns and upgrade migration (`session_scope.sql`) present when
-  session schema changes;
 - optimistic locking and soft delete;
-- entity base/idPrefix/power-of-two lengths;
 - no silent class-name dedupe;
-- migration lock acquired before history;
+- default Console/Portal schema follows [database schema versioning](database-schema.md):
+  `latest/` is generated only and matches the CLI template including `manifest.json`;
+  `versions/` dated directories are immutable with all three dialects, contiguous
+  `schemaVersion`, manifest checksums matching `versions/index.json`, and a `latest`
+  version agreement;
+- session entity scope columns and the dated session-scope upgrade
+  (`2026-12-15_01-session-scope/<dialect>/upgrade.sql`) are present when session schema
+  changes;
+- existing-db upgrades apply pending dated versions once after backup, never `latest/` on
+  an existing database; breaking/authorization-affecting changes are documented;
+- extension migrations stay under package `migrations/{sqlite,mysql,postgresql}/` with
+  shared logical ids; migration lock acquired before history;
 - checksums immutable; MySQL DIRTY not retried;
 - PostgreSQL dollar-quoted SQL;
 - dialect tests.

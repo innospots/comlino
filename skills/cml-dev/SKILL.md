@@ -9,8 +9,10 @@ Read [cml-check](../cml-check/SKILL.md), then
 [standards](../cml-check/references/standards.md),
 [code standards](../cml-check/references/code-standards.md),
 [integration standards](../cml-check/references/integration-standards.md),
-[status code standards](../cml-check/references/status-codes.md) and
-[testing](../cml-check/references/testing.md). Load only the relevant reference for
+[status code standards](../cml-check/references/status-codes.md),
+[testing](../cml-check/references/testing.md) and
+[database schema version management](../cml-check/references/database-schema.md).
+Load only the relevant reference for
 the implementation slice below; do not create or assume separate dev sub-skills.
 
 ## 1. Code structure and file rules
@@ -120,9 +122,13 @@ Reference: [base](../cml-check/references/base.md),
 - Protected/audit fields come from trusted context; create/update use whitelists.
 - Multi-step writes are transactional; soft delete/optimistic lock/rollback explicit.
 - Power-of-two field lengths, entity id field/prefix, tenant/workspace/project bases.
-- Managed migrations are separate, immutable, dialect-aware; regenerate DDL after
-  entity changes and provide existing-DB migration. Session entities carry data-scope
-  columns; existing databases need the dated version
+- Managed migrations are separate, immutable and dialect-aware; follow
+  [database schema version management](../cml-check/references/database-schema.md).
+  Default Console/Portal schema changes append a dated three-dialect version under
+  `schemas/database/versions/<YYYY-MM-DD>_<NN>-<slug>/` with manifest checksums, refresh
+  `versions/index.json`, regenerate `latest/` and sync `packages/cli/templates/database/`;
+  never edit published versions or hand-edit `latest/`/templates. Session entities carry
+  data-scope columns; existing databases need the dated version
   `schemas/database/versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql`,
   legacy sessions use `scope_version = -1` fallback once then commit.
 
@@ -192,7 +198,8 @@ pnpm lint:arch
 - [ ] Session-backed data scope, cookie mirror and `none` fail-closed behavior are covered.
 - [ ] Scoped queries use entity-derived `DataRepository` scope; global tables filter
       explicitly; no raw EntityManager/empty-boundary query.
-- [ ] Data changes are transactional and migration-aware.
+- [ ] Data changes are transactional and migration-aware; schema changes update dated
+      versions/manifests/index, generated `latest/` and CLI templates.
 - [ ] Secrets/errors/audit are safe.
 - [ ] Extension/page (via cml-page) and API contracts agree.
 - [ ] Negative/isolation tests added.

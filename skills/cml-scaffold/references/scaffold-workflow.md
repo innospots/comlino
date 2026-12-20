@@ -24,7 +24,9 @@ these examples. Generate in a fresh directory; existing destinations are rejecte
   SQLite dev config. `dev` prefers `dev.ts` and mounts Vite middleware on the API port;
   `build` runs Vite plus server TypeScript; `release` produces per-realm tgz + SHA-256.
   Every app gets `config/application.yaml` plus `dev`/`prod` overlays. The project root
-  gets `database/schema/<dialect>/{ddl,dml}` from CLI templates and `database/seed/`.
+  gets `database/schema/<dialect>/{ddl,dml}` plus `database/schema/manifest.json` from CLI
+  templates (an exact copy of `schemas/database/latest/`) and `database/seed/`; framework
+  dated upgrade versions under `schemas/database/versions/` are not copied.
 - `db migrate` records one framework baseline (create on empty, adopt existing tables)
   and then runs installed extension migrations. `db generate` emits a non-destructive
   schema-diff draft; `db seed` runs app `database/seed/<driver>/*.sql`.

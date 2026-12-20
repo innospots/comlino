@@ -25,6 +25,9 @@ Detailed file, naming and layer rules live in:
   metadata.
 - [Status code standards](status-codes.md) — defineCodes, HTTP mapping, message keys and
   per-module business codes.
+- [Database schema version management](database-schema.md) — `latest/` fresh-install
+  snapshot, append-only dated `versions/`, manifests/checksums, generator workflow and
+  schema upgrade safety.
 
 The short invariant is: business code is grouped by feature; server layers are
 `<feature>/{domain,repository,service,endpoint}`; one endpoint file registers one route;
@@ -100,6 +103,12 @@ base <- core <- service <- console <- admin / portal
 - Result/field policy applies before returning DTOs; do not serialize entities directly.
 
 ## Persistence and migrations
+
+Database schema version management is specified in
+[database-schema.md](database-schema.md). The short invariant: `schemas/database/latest/`
+is the generated fresh-install snapshot; `schemas/database/versions/` is an append-only
+sequence of dated, three-dialect upgrades with manifest checksums and `versions/index.json`;
+never edit published versions or hand-edit `latest/`/CLI templates.
 
 - Entity lengths follow the power-of-two rule; entities define their own ID field/prefix.
 - Entity inheritance determines data-scope level; scope fields are server-assigned from

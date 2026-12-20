@@ -9,9 +9,10 @@ Read [cml-check](../cml-check/SKILL.md), then
 [standards](../cml-check/references/standards.md),
 [code standards](../cml-check/references/code-standards.md),
 [integration standards](../cml-check/references/integration-standards.md),
-[status code standards](../cml-check/references/status-codes.md) and
-[testing](../cml-check/references/testing.md). CLI-specific constraints are in
-[cli](../cml-check/references/cli.md).
+[status code standards](../cml-check/references/status-codes.md),
+[testing](../cml-check/references/testing.md) and
+[database schema version management](../cml-check/references/database-schema.md).
+CLI-specific constraints are in [cli](../cml-check/references/cli.md).
 For actual CLI output, supported flags and template gaps, read
 [scaffold workflow](references/scaffold-workflow.md).
 
@@ -22,9 +23,12 @@ For actual CLI output, supported flags and template gaps, read
 - Discover workspace root before nested app package.json.
 - Generated app must have coherent appId/profile/dependencies/runtime/config/YAML/tests.
 - Use valid published dependency versions in generated projects, not workspace-only refs.
-- Generated app schema templates include the framework session data-scope columns
-  (`tenant_id`/`workspace_id`/`project_id`/`scope_version`); existing databases use
-  `schemas/database/versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql`.
+- Generated app schema templates are copied from `schemas/database/latest/` (including
+  `manifest.json`) and include the framework session data-scope columns
+  (`tenant_id`/`workspace_id`/`project_id`/`scope_version`); existing databases use dated
+  versions under `schemas/database/versions/` (for example
+  `2026-12-15_01-session-scope/<dialect>/upgrade.sql`), which are not copied into new
+  projects. Never hand-edit `latest/` or CLI templates.
 - Generated extensions preserve dotted IDs and include a manifest and package/tsconfig;
   backend variants also include source, migrations, config, a placeholder test and
   `resource-catalog.yaml`. The catalog uses `catalogId` (not `pluginId`), localized
@@ -51,8 +55,9 @@ For actual CLI output, supported flags and template gaps, read
 - Generated apps include `config/application.yaml` (shared defaults),
   `config/application.dev.yaml` (SQLite/HMR/debug) and `config/application.prod.yaml`
   (MySQL from `DB_*`, secure cookie, production web mode). The project also gets
-  `database/schema/<dialect>/{ddl,dml}` copied from the CLI templates plus
-  `database/seed/`. Keep those schema templates synced with `schemas/database/latest/`.
+  `database/schema/<dialect>/{ddl,dml}` and `database/schema/manifest.json` copied from
+  the CLI templates plus `database/seed/`. Keep `packages/cli/templates/database/` synced
+  with `schemas/database/latest/`.
 - Generated domain skeletons currently contain entity, repository, status and index only;
   add the missing feature layers and realm-specific endpoints required by the task.
 - In completed code, use one primary definition per file and one endpoint per route.

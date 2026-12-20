@@ -83,7 +83,9 @@ schemas/database/
 ```
 
 `latest/` 是全新安装的全量快照；`versions/` 是按日期与 `schemaVersion` 排列、只追加不修改的
-增量升级脚本。SQLite latest DDL 已由 `tests/database-schema.test.ts` 实际执行验证；
+增量升级脚本。规范详见
+[数据库 Schema 版本管理](skills/cml-check/references/database-schema.md)。
+SQLite latest DDL 已由 `tests/database-schema.test.ts` 实际执行验证；
 校验和、版本索引与 CLI 模板同步也由测试强制。重新生成：
 
 ```bash

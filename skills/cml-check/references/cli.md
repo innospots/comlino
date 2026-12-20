@@ -25,8 +25,12 @@ second runtime kernel.
   tsconfig, contribution/component, migrations, config and a runnable test skeleton.
 - `generate domain` generates matching entity/repository/contract/index skeletons for
   tenant/workspace/project/system scopes, including the correct ID field and base
-  repository; generated project DDL templates match the current framework schema
-  (including session data-scope columns and upgrade migration paths).
+  repository; generated project schema templates are copied from
+  `schemas/database/latest/` (including `manifest.json` and session data-scope columns)
+  while dated `schemas/database/versions/` upgrades stay in the framework repository.
+- `create` copies the exact latest snapshot into `database/schema/`; keep
+  `packages/cli/templates/database/` synced with `schemas/database/latest/` per
+  [database schema versioning](database-schema.md).
 - `check` validates config/DSL/extension contracts and architecture, including SCOPE001
   (empty-boundary repository), SCOPE002 (raw `db.em()`/`db.raw`), SCOPE004 (reading data
   scope from cookies), SCOPE005 (scoped resource endpoint missing `dataScope`) and
@@ -63,5 +67,6 @@ invalid input, and extension lifecycle; live DB commands require an environment.
 - [ ] CLI has no circular bin/commands dependency.
 - [ ] `check` rejects scope bypass patterns and scoped routes missing `dataScope`.
 - [ ] Production extension paths require signed/immutable artifacts.
+- [ ] Generated schema templates include `manifest.json` and match `schemas/database/latest/`.
 - [ ] DB and child-process resources are closed.
 - [ ] README commands, defaults and current boundaries match code.
