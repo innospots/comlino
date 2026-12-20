@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 3,
+  "latestVersion": "2026-12-15_01-session-scope",
+  "versions": [
+    {
+      "id": "2026-12-10_01-console-simplify",
+      "schemaVersion": 1,
+      "date": "2026-12-10",
+      "fromSchemaVersion": 0,
+      "toSchemaVersion": 1,
+      "breaking": true,
+      "manifest": "2026-12-10_01-console-simplify/manifest.json",
+      "checksums": {
+        "sqlite": "sha256:798fa2dfcd29574302faf75ed6386fb0a009101572f16b6965372e6f0cd58e0f",
+        "mysql": "sha256:5bfbc2776b8c3681ce5de3b8a651d36ea6f6714d03750dd1d53fa4e45bdbc4fe",
+        "postgresql": "sha256:14928315bc95c9065882ea4ad163eb874baba6887aeffd09b1be54534d3dde62"
+      }
+    },
+    {
+      "id": "2026-12-10_02-workspace-members",
+      "schemaVersion": 2,
+      "date": "2026-12-10",
+      "fromSchemaVersion": 1,
+      "toSchemaVersion": 2,
+      "breaking": false,
+      "manifest": "2026-12-10_02-workspace-members/manifest.json",
+      "checksums": {
+        "sqlite": "sha256:11517dbe20f3516ff03e96482dcce48c71f3ee62465439c7facf5f72c694e08d",
+        "mysql": "sha256:6c08aa16a2cdfbd3f9a90006edc9c1a310b3de90755a4e0e94a95cf4a2b672a1",
+        "postgresql": "sha256:a6eb21b6a2a07ddbf25e41d6d353dddb84f566d5256e0dff6b7b6bc8007076fc"
+      }
+    },
+    {
+      "id": "2026-12-15_01-session-scope",
+      "schemaVersion": 3,
+      "date": "2026-12-15",
+      "fromSchemaVersion": 2,
+      "toSchemaVersion": 3,
+      "breaking": false,
+      "manifest": "2026-12-15_01-session-scope/manifest.json",
+      "checksums": {
+        "sqlite": "sha256:380f26f13f0194e6b7a7fff79d13b8d8002a70b88b5a59c0516e8a45a75d78ae",
+        "mysql": "sha256:3ac865e24a478bb97e0e226c534238466161d5ea9a535e606a51e19aa3663a06",
+        "postgresql": "sha256:999748a399ff8c5c3bed2eb4dd646f0ae0232c9f585321f4410161ab2b054b0d"
+      }
+    }
+  ]
+}

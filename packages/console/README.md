@@ -154,7 +154,7 @@ Repository/ORM     实体、租户过滤、事务
 
 两端使用不同 realm：
 
-- 用户、密码、Session 使用不同表；Session 保存 `tenant_id`/`workspace_id`/`project_id`/`scope_version`，存量数据库需执行三方言 `upgrade/session_scope.sql`；
+- 用户、密码、Session 使用不同表；Session 保存 `tenant_id`/`workspace_id`/`project_id`/`scope_version`，存量数据库需执行三方言 `schemas/database/versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql`；
 - 角色和 RoleBinding 使用不同表；
 - 权限 Grant 和设置等共享表带有 `applicationId` / `realm` 条件；
 - Tenant 数据按 tenant scope 隔离；

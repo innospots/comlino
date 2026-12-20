@@ -156,7 +156,9 @@ my-app/
 `DB_NAME` / `DB_USER` / `DB_PASSWORD` 读取，`prod` 禁止 SQLite。
 
 `database/schema/<dialect>/ddl` 是新建库的权威 DDL（`001_console_schema.sql` +
-`002_framework_migration.sql`），`dml/001_console_seed.sql` 是可选示例种子。开发环境可用
+`002_framework_migration.sql`），`dml/001_console_seed.sql` 是可选示例种子；
+`database/schema/manifest.json` 记录该快照的 `schemaVersion` 与文件校验和。已有数据库
+升级脚本位于仓库 `schemas/database/versions/`，不复制到新工程模板。开发环境可用
 `comlino db migrate` 从 ORM 建库；生产由 migration owner 按方言执行 DDL。
 
 ---

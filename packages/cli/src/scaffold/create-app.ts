@@ -708,6 +708,7 @@ Fresh-install DDL and optional seed SQL are copied to:
 
 \`\`\`text
 database/schema/<dialect>/{ddl,dml}
+database/schema/manifest.json
 \`\`\`
 
 Example:

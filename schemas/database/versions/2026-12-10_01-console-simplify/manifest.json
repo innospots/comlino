@@ -1,0 +1,19 @@
+{
+  "id": "2026-12-10_01-console-simplify",
+  "schemaVersion": 1,
+  "date": "2026-12-10",
+  "description": "将字典项合并到 cm_dictionary.items，并撤销带数据策略限制的 ALLOW 授权",
+  "fromSchemaVersion": 0,
+  "toSchemaVersion": 1,
+  "breaking": true,
+  "files": {
+    "sqlite": "sqlite/upgrade.sql",
+    "mysql": "mysql/upgrade.sql",
+    "postgresql": "postgresql/upgrade.sql"
+  },
+  "checksums": {
+    "sqlite": "sha256:798fa2dfcd29574302faf75ed6386fb0a009101572f16b6965372e6f0cd58e0f",
+    "mysql": "sha256:5bfbc2776b8c3681ce5de3b8a651d36ea6f6714d03750dd1d53fa4e45bdbc4fe",
+    "postgresql": "sha256:14928315bc95c9065882ea4ad163eb874baba6887aeffd09b1be54534d3dde62"
+  }
+}

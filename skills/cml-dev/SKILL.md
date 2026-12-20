@@ -122,8 +122,9 @@ Reference: [base](../cml-check/references/base.md),
 - Power-of-two field lengths, entity id field/prefix, tenant/workspace/project bases.
 - Managed migrations are separate, immutable, dialect-aware; regenerate DDL after
   entity changes and provide existing-DB migration. Session entities carry data-scope
-  columns; existing databases need `upgrade/session_scope.sql`, legacy sessions use
-  `scope_version = -1` fallback once then commit.
+  columns; existing databases need the dated version
+  `schemas/database/versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql`,
+  legacy sessions use `scope_version = -1` fallback once then commit.
 
 ## 6. Extensions
 

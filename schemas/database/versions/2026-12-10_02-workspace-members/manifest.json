@@ -1,0 +1,19 @@
+{
+  "id": "2026-12-10_02-workspace-members",
+  "schemaVersion": 2,
+  "date": "2026-12-10",
+  "description": "新增 ptl_workspace_member 表及索引",
+  "fromSchemaVersion": 1,
+  "toSchemaVersion": 2,
+  "breaking": false,
+  "files": {
+    "sqlite": "sqlite/upgrade.sql",
+    "mysql": "mysql/upgrade.sql",
+    "postgresql": "postgresql/upgrade.sql"
+  },
+  "checksums": {
+    "sqlite": "sha256:11517dbe20f3516ff03e96482dcce48c71f3ee62465439c7facf5f72c694e08d",
+    "mysql": "sha256:6c08aa16a2cdfbd3f9a90006edc9c1a310b3de90755a4e0e94a95cf4a2b672a1",
+    "postgresql": "sha256:a6eb21b6a2a07ddbf25e41d6d353dddb84f566d5256e0dff6b7b6bc8007076fc"
+  }
+}

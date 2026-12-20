@@ -6,16 +6,20 @@
  *   pnpm build
  *   node scripts/generate-db-schema.mjs
  *
- * 生成结果：
- *   schemas/database/<dialect>/ddl/001_console_schema.sql
- *   schemas/database/<dialect>/ddl/002_framework_migration.sql
- *   schemas/database/<dialect>/dml/001_console_seed.sql
+ * 生成结果（最新全量快照，仅用于全新安装）：
+ *   schemas/database/latest/<dialect>/ddl/001_console_schema.sql
+ *   schemas/database/latest/<dialect>/ddl/002_framework_migration.sql
+ *   schemas/database/latest/<dialect>/dml/001_console_seed.sql
+ *   schemas/database/latest/manifest.json
+ *   schemas/database/versions/index.json
  *
  * SQLite 的 001 文件直接使用 MikroORM SchemaGenerator 输出，确保与实体一致；
  * MySQL/PostgreSQL 由同一份 metadata 生成（列类型、索引、唯一约束按方言映射）。
+ * 日期版本目录 `schemas/database/versions/<date>_<seq>-<slug>` 只追加不修改，
+ * 生成前会校验其 manifest 中的校验和，防止历史升级脚本被改写。
  */
 import { createHash } from 'node:crypto'
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createOrm } from '../packages/core/dist/database/index.js'
@@ -25,8 +29,12 @@ import { consoleEntities } from '../packages/console/dist/index.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const outRoot = join(root, 'schemas', 'database')
+const latestRoot = join(outRoot, 'latest')
+const versionsRoot = join(outRoot, 'versions')
+const templateRoot = join(root, 'packages', 'cli', 'templates', 'database')
 const APP_ID = 'example-saas'
 const dialects = ['sqlite', 'mysql', 'postgresql']
+const sha256 = (content) => `sha256:${createHash('sha256').update(content).digest('hex')}`
 
 const database = {
   driver: 'sqlite',
@@ -204,8 +212,70 @@ function dmlFor(dialect) {
   ].join('\n')
 }
 
+async function syncVersionIndex() {
+  const ids = (await readdir(versionsRoot, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+  const versions = []
+  for (const id of ids) {
+    const directory = join(versionsRoot, id)
+    const manifestPath = join(directory, 'manifest.json')
+    let manifest
+    try {
+      manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+    } catch (error) {
+      throw new Error(`Invalid version manifest ${manifestPath}: ${error.message}`)
+    }
+    if (manifest.id !== id) throw new Error(`Version id mismatch in ${manifestPath}: ${manifest.id}`)
+    if (!/^\d{4}-\d{2}-\d{2}_\d{2}-[a-z0-9-]+$/.test(id) || !id.startsWith(`${manifest.date}_`)) {
+      throw new Error(`Version directory must be named <YYYY-MM-DD>_<NN>-<slug> and match manifest.date: ${id}`)
+    }
+    const checksums = {}
+    for (const dialect of dialects) {
+      const relative = manifest.files?.[dialect]
+      if (typeof relative !== 'string') throw new Error(`Version ${id} manifest is missing files.${dialect}`)
+      const actual = sha256(await readFile(join(directory, relative)))
+      const expected = manifest.checksums?.[dialect]
+      if (expected !== actual) {
+        throw new Error(
+          `Version checksum mismatch for ${id}/${dialect}: manifest ${expected ?? '<missing>'}, actual ${actual}. ` +
+            'Published versions are immutable; add a new dated version instead of editing history.'
+        )
+      }
+      checksums[dialect] = actual
+    }
+    versions.push({
+      id,
+      schemaVersion: manifest.schemaVersion,
+      date: manifest.date,
+      fromSchemaVersion: manifest.fromSchemaVersion,
+      toSchemaVersion: manifest.toSchemaVersion,
+      breaking: manifest.breaking === true,
+      manifest: `${id}/manifest.json`,
+      checksums
+    })
+  }
+  versions.sort((a, b) => a.schemaVersion - b.schemaVersion)
+  for (const [index, version] of versions.entries()) {
+    if (version.schemaVersion !== index + 1) {
+      throw new Error(`Version schemaVersion must be contiguous from 1: expected ${index + 1}, found ${version.schemaVersion} (${version.id})`)
+    }
+    if (version.fromSchemaVersion !== index || version.toSchemaVersion !== index + 1) {
+      throw new Error(`Version ${version.id} must advance ${index} -> ${index + 1}`)
+    }
+  }
+  const index = {
+    schemaVersion: versions.length,
+    latestVersion: versions.at(-1)?.id ?? null,
+    versions
+  }
+  await writeFile(join(versionsRoot, 'index.json'), JSON.stringify(index, null, 2) + '\n')
+  return index
+}
+
 for (const dialect of dialects) {
-  const base = join(outRoot, dialect)
+  const base = join(latestRoot, dialect)
   await mkdir(join(base, 'ddl'), { recursive: true })
   await mkdir(join(base, 'dml'), { recursive: true })
   const schema = dialect === 'sqlite'
@@ -216,15 +286,37 @@ for (const dialect of dialects) {
   await writeFile(join(base, 'dml', '001_console_seed.sql'), dmlFor(dialect))
 }
 
-// Keep the CLI scaffold templates in lockstep with the published schema artifacts.
-// `comlino create` copies these files into `database/schema/<dialect>/`.
-const templateRoot = join(root, 'packages', 'cli', 'templates', 'database')
-await rm(templateRoot, { recursive: true, force: true })
+const versionIndex = await syncVersionIndex()
+const latestFiles = {}
 for (const dialect of dialects) {
-  for (const kind of ['ddl', 'dml']) {
-    await cp(join(outRoot, dialect, kind), join(templateRoot, dialect, kind), { recursive: true })
+  latestFiles[dialect] = {}
+  for (const relative of [
+    'ddl/001_console_schema.sql',
+    'ddl/002_framework_migration.sql',
+    'dml/001_console_seed.sql'
+  ]) {
+    latestFiles[dialect][relative] = sha256(await readFile(join(latestRoot, dialect, relative)))
   }
 }
+await writeFile(
+  join(latestRoot, 'manifest.json'),
+  JSON.stringify({
+    schemaVersion: versionIndex.schemaVersion,
+    versionId: versionIndex.latestVersion,
+    generatedBy: 'scripts/generate-db-schema.mjs',
+    dialects,
+    files: latestFiles
+  }, null, 2) + '\n'
+)
 
-console.log(`generated ${dialects.length} dialects under ${outRoot}`)
+// Keep the CLI scaffold templates in lockstep with the latest snapshot.
+// `comlino create` copies these files into `database/schema/`.
+await rm(templateRoot, { recursive: true, force: true })
+await mkdir(templateRoot, { recursive: true })
+for (const entry of await readdir(latestRoot)) {
+  await cp(join(latestRoot, entry), join(templateRoot, entry), { recursive: true })
+}
+
+console.log(`generated ${dialects.length} dialects under ${latestRoot} (schemaVersion ${versionIndex.schemaVersion})`)
+console.log(`validated ${versionIndex.versions.length} dated version(s) under ${versionsRoot}`)
 console.log(`synced CLI scaffold templates under ${templateRoot}`)

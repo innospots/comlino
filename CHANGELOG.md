@@ -48,5 +48,5 @@
 
 ### 升级说明
 
-- 已有数据库需分别执行对应方言的升级脚本：`schemas/database/{sqlite,mysql,postgresql}/upgrade/session_scope.sql`，为 `ptl_session` / `adm_session` 增加数据域字段并将存量 session 的 `scope_version` 标记为 `-1`；全新安装的 DDL 与 CLI 模板已包含这些字段。
+- 已有数据库需分别执行对应方言的升级脚本：`schemas/database/versions/2026-12-15_01-session-scope/{sqlite,mysql,postgresql}/upgrade.sql`（`schemaVersion` 3），为 `ptl_session` / `adm_session` 增加数据域字段并将存量 session 的 `scope_version` 标记为 `-1`；全新安装的 `schemas/database/latest/` 快照与 CLI 模板已包含这些字段。
 - 自定义扩展若使用租户/工作空间/项目作用域，需要在 scoped resource 端点上声明 `dataScope`，并使用 `db.repository(entity, VerifiedDataScope)` / `db.globalRepository(entity)` 替代直接 EntityManager 或空作用域仓库；不使用 URL 查询参数选择数据域。

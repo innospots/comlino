@@ -70,12 +70,21 @@ pnpm dev
 
 ```text
 schemas/database/
-  sqlite/{ddl,dml}/
-  mysql/{ddl,dml}/
-  postgresql/{ddl,dml}/
+  latest/
+    manifest.json
+    sqlite/{ddl,dml}/
+    mysql/{ddl,dml}/
+    postgresql/{ddl,dml}/
+  versions/
+    index.json
+    YYYY-MM-DD_NN-<slug>/
+      manifest.json
+      {sqlite,mysql,postgresql}/upgrade.sql
 ```
 
-SQLite DDL 已由 `tests/database-schema.test.ts` 实际执行验证；重新生成：
+`latest/` 是全新安装的全量快照；`versions/` 是按日期与 `schemaVersion` 排列、只追加不修改的
+增量升级脚本。SQLite latest DDL 已由 `tests/database-schema.test.ts` 实际执行验证；
+校验和、版本索引与 CLI 模板同步也由测试强制。重新生成：
 
 ```bash
 pnpm build
@@ -83,7 +92,8 @@ pnpm schema:generate
 pnpm schema:test
 ```
 
-`pnpm schema:generate` 会同步 `packages/cli/templates/database/`；`comlino create`
+`pnpm schema:generate` 会生成 `schemas/database/latest/`、校验 `versions/` 历史版本与
+`versions/index.json`，并同步 `packages/cli/templates/database/`；`comlino create`
 把同样的 DDL/DML 复制到新工程的 `database/schema/<dialect>/`。两份内容由测试强制一致。
 
 详见 [`schemas/database/README.md`](schemas/database/README.md)。

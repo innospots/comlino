@@ -521,9 +521,11 @@ new WebHostService({
   `boundaryRepository`；Repository 实现内部可使用 `withEntityManager`，但必须强制数据域
   与行谓词。禁止直接序列化实体。
 - Session 表存当前数据域（`tenant_id`/`workspace_id`/`project_id`/`scope_version`）；
-  `scope_version < 0` 标记旧 session 过渡兜底；新增 session 字段必须提供三方言
-  `upgrade/session_scope.sql` 等价迁移并同步 CLI DDL 模板。`comlino check` 的 SCOPE001/
-  002/004/005/006 检查必须通过。
+  `scope_version < 0` 标记旧 session 过渡兜底；新增 session 字段必须追加三方言日期版本
+  `schemas/database/versions/<YYYY-MM-DD>_<NN>-<slug>/<dialect>/upgrade.sql` 与
+  `manifest.json`，刷新 `versions/index.json`，并重新生成 `latest/` 与 CLI DDL 模板
+  （参考 `2026-12-15_01-session-scope`）。历史日期版本不可修改。`comlino check` 的
+  SCOPE001/002/004/005/006 检查必须通过。
 
 ## 8. 验证门禁
 

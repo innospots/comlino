@@ -33,6 +33,7 @@ describe('cli scaffolding', () => {
     expect(existsSync(join(root, 'database', 'schema', 'sqlite', 'ddl', '001_console_schema.sql'))).toBe(true)
     expect(existsSync(join(root, 'database', 'schema', 'mysql', 'ddl', '002_framework_migration.sql'))).toBe(true)
     expect(existsSync(join(root, 'database', 'schema', 'postgresql', 'dml', '001_console_seed.sql'))).toBe(true)
+    expect(existsSync(join(root, 'database', 'schema', 'manifest.json'))).toBe(true)
     const app = await readFile(join(root, 'apps', 'portal', 'src', 'server', 'app.ts'), 'utf8')
     expect(app).toContain('createPortalPreset')
     expect(app).toContain("applicationId: config.application.id")

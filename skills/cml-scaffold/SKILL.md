@@ -24,7 +24,7 @@ For actual CLI output, supported flags and template gaps, read
 - Use valid published dependency versions in generated projects, not workspace-only refs.
 - Generated app schema templates include the framework session data-scope columns
   (`tenant_id`/`workspace_id`/`project_id`/`scope_version`); existing databases use
-  `schemas/database/<dialect>/upgrade/session_scope.sql`.
+  `schemas/database/versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql`.
 - Generated extensions preserve dotted IDs and include a manifest and package/tsconfig;
   backend variants also include source, migrations, config, a placeholder test and
   `resource-catalog.yaml`. The catalog uses `catalogId` (not `pluginId`), localized
@@ -52,7 +52,7 @@ For actual CLI output, supported flags and template gaps, read
   `config/application.dev.yaml` (SQLite/HMR/debug) and `config/application.prod.yaml`
   (MySQL from `DB_*`, secure cookie, production web mode). The project also gets
   `database/schema/<dialect>/{ddl,dml}` copied from the CLI templates plus
-  `database/seed/`. Keep those schema templates synced with `schemas/database/`.
+  `database/seed/`. Keep those schema templates synced with `schemas/database/latest/`.
 - Generated domain skeletons currently contain entity, repository, status and index only;
   add the missing feature layers and realm-specific endpoints required by the task.
 - In completed code, use one primary definition per file and one endpoint per route.

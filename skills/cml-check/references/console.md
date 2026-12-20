@@ -127,7 +127,8 @@ pnpm test
 ```
 
 DDL is generated from ORM metadata; never hand-edit one dialect only. Existing deployed
-databases require a migration; generated `001_console_schema.sql` is for fresh installs.
+databases apply dated versions under `schemas/database/versions/`; generated
+`latest/<dialect>/ddl/001_console_schema.sql` is for fresh installs only.
 
 ## Review checklist
 

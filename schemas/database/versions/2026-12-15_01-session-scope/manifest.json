@@ -1,0 +1,19 @@
+{
+  "id": "2026-12-15_01-session-scope",
+  "schemaVersion": 3,
+  "date": "2026-12-15",
+  "description": "为 ptl_session / adm_session 增加数据域字段并将存量 scope_version 标记为 -1",
+  "fromSchemaVersion": 2,
+  "toSchemaVersion": 3,
+  "breaking": false,
+  "files": {
+    "sqlite": "sqlite/upgrade.sql",
+    "mysql": "mysql/upgrade.sql",
+    "postgresql": "postgresql/upgrade.sql"
+  },
+  "checksums": {
+    "sqlite": "sha256:380f26f13f0194e6b7a7fff79d13b8d8002a70b88b5a59c0516e8a45a75d78ae",
+    "mysql": "sha256:3ac865e24a478bb97e0e226c534238466161d5ea9a535e606a51e19aa3663a06",
+    "postgresql": "sha256:999748a399ff8c5c3bed2eb4dd646f0ae0232c9f585321f4410161ab2b054b0d"
+  }
+}

@@ -1,21 +1,45 @@
 # 默认数据库结构
 
-本目录保存当前 Comlino 默认数据库（Admin + Portal 共库）的真实表结构，以及可选的初始化数据。
+本目录保存当前 Comlino 默认数据库（Admin + Portal 共库）的权威脚本：
+`latest/` 是全新安装的全量快照，`versions/` 是已有数据库按日期顺序执行的增量升级版本。
 DDL 与 DML 按数据库方言分开，避免把 SQLite 语法直接搬到 MySQL/PostgreSQL。
 
 ```text
 schemas/database/
-  sqlite/
-    ddl/
-      001_console_schema.sql       # 26 张 Console/共享表
-      002_framework_migration.sql  # cm_extension_migration
-    dml/
-      001_console_seed.sql         # 可选字典/设置示例种子
-  mysql/
-    ddl/... dml/...
-  postgresql/
-    ddl/... dml/...
+  latest/                          # 最新全量快照（新库安装只执行这里，由生成脚本维护）
+    manifest.json                  # schemaVersion / versionId / 文件校验和
+    sqlite/
+      ddl/
+        001_console_schema.sql     # 26 张 Console/共享表
+        002_framework_migration.sql # cm_extension_migration
+      dml/
+        001_console_seed.sql       # 可选字典/设置示例种子
+    mysql/...
+    postgresql/...
+  versions/                        # 只追加、不可修改的日期版本
+    index.json                     # 版本顺序（schemaVersion）与三方言校验和
+    2026-12-10_01-console-simplify/
+      manifest.json
+      sqlite/upgrade.sql
+      mysql/upgrade.sql
+      postgresql/upgrade.sql
+    2026-12-10_02-workspace-members/
+      ...
+    2026-12-15_01-session-scope/
+      ...
 ```
+
+版本管理约定：
+
+- `latest/` 只服务全新安装，由 `pnpm schema:generate` 从 ORM 实体生成，不手工编辑。
+- `versions/<YYYY-MM-DD>_<NN>-<slug>/` 只服务已有库升级；目录按字典序和执行顺序一致。
+- 每个日期版本必须同时包含三方言 `upgrade.sql` 与 `manifest.json`；`schemaVersion`
+  从 1 连续递增，`fromSchemaVersion` / `toSchemaVersion` 与相邻版本首尾相接。
+- 已发布的历史版本不可修改：`manifest.json` 记录各文件 `sha256:<hex>` 校验和，
+  `versions/index.json` 汇总全部版本；生成与测试都会校验，发现不一致直接失败。
+  需要修正历史行为时只能追加新的日期版本。
+- `latest/manifest.json` 的 `schemaVersion` / `versionId` 与 `versions/index.json`
+  保持一致，并记录 latest 快照自身的文件校验和。
 
 ## 表清单
 
@@ -54,42 +78,54 @@ schemas/database/
 
 ## 升级已有数据库
 
-停服并备份后，对旧版 Console 库执行对应方言的 `upgrade/console_simplify.sql` 一次，再启动新版应用。脚本将字典项连同 ID、标签、顺序和状态复制进 `cm_dictionary.items`，并撤销引用旧数据策略的 ALLOW 授权，避免去掉限制后扩大权限。需要继续授权时，应按当前可用的租户、工作空间或项目范围重新配置。
+停服并备份后，按 `versions/index.json` 中 `schemaVersion` 顺序，对旧库依次执行尚未应用
+的日期版本；每个版本使用对应方言的 `upgrade.sql`，只执行一次。当前 `comlino db migrate`
+负责框架基线与扩展迁移，Console 日期版本由 migration owner 独立执行。
 
-`upgrade/console_simplify.sql` 是历史迁移：其中 `data_policy_id` 只用于清理旧授权，当前 schema 不再有数据策略表或字段。脚本保留旧表供核对和归档；新建数据库只执行下方的 DDL。
+历史版本与用途：
 
-已有库新增工作空间成员功能时，执行对应方言的 `upgrade/workspace_members.sql` 一次。
+| schemaVersion | 日期版本 | 方言脚本 | 说明 |
+|---|---|---|---|
+| 1 | `2026-12-10_01-console-simplify` | `versions/2026-12-10_01-console-simplify/<dialect>/upgrade.sql` | 将字典项连同 ID、标签、顺序和状态复制进 `cm_dictionary.items`，并撤销引用旧数据策略的 ALLOW 授权，避免去掉限制后扩大权限；需要继续授权时按当前可用的租户、工作空间或项目范围重新配置 |
+| 2 | `2026-12-10_02-workspace-members` | `versions/2026-12-10_02-workspace-members/<dialect>/upgrade.sql` | 新增 `ptl_workspace_member` 表及索引 |
+| 3 | `2026-12-15_01-session-scope` | `versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql` | 为 `ptl_session` / `adm_session` 增加数据域字段并将存量 session 的 `scope_version` 标记为 `-1` |
+
+`2026-12-10_01-console-simplify` 是历史迁移：其中 `data_policy_id` 只用于清理旧授权，
+当前 schema 不再有数据策略表或字段。脚本保留旧表供核对和归档；新建数据库只执行 `latest/`
+下的 DDL。
 
 ## 使用 DDL
+
+全新安装使用 `latest/`；已有数据库使用 `versions/` 中尚未执行的版本。
 
 SQLite：
 
 ```bash
-sqlite3 data/application.db < schemas/database/sqlite/ddl/001_console_schema.sql
-sqlite3 data/application.db < schemas/database/sqlite/ddl/002_framework_migration.sql
+sqlite3 data/application.db < schemas/database/latest/sqlite/ddl/001_console_schema.sql
+sqlite3 data/application.db < schemas/database/latest/sqlite/ddl/002_framework_migration.sql
 ```
 
 MySQL：
 
 ```bash
-mysql -u <user> -p <database> < schemas/database/mysql/ddl/001_console_schema.sql
-mysql -u <user> -p <database> < schemas/database/mysql/ddl/002_framework_migration.sql
+mysql -u <user> -p <database> < schemas/database/latest/mysql/ddl/001_console_schema.sql
+mysql -u <user> -p <database> < schemas/database/latest/mysql/ddl/002_framework_migration.sql
 ```
 
 PostgreSQL：
 
 ```bash
-psql -U <user> -d <database> -f schemas/database/postgresql/ddl/001_console_schema.sql
-psql -U <user> -d <database> -f schemas/database/postgresql/ddl/002_framework_migration.sql
+psql -U <user> -d <database> -f schemas/database/latest/postgresql/ddl/001_console_schema.sql
+psql -U <user> -d <database> -f schemas/database/latest/postgresql/ddl/002_framework_migration.sql
 ```
 
 生产环境必须由 migration owner 账号执行，应用启动不自动修改 DDL。
 
 ## 使用 DML
 
-`001_console_seed.sql` 是**可选示例种子**，使用 `example-saas` 作为 applicationId，
-写入默认字典（record-status/member-status）和设置（分页大小、文件上限、默认 locale）。
-实际应用可以：
+`latest/<dialect>/dml/001_console_seed.sql` 是**可选示例种子**，使用 `example-saas` 作为
+applicationId，写入默认字典（record-status/member-status）和设置（分页大小、文件上限、
+默认 locale）。实际应用可以：
 
 - 修改 `application_id` 后执行；或
 - 删除该文件，由运行时 `DictionaryService.sync()` / `SettingsService.sync()` 从贡献定义同步；
@@ -97,6 +133,18 @@ psql -U <user> -d <database> -f schemas/database/postgresql/ddl/002_framework_mi
 
 DML 使用各数据库的幂等语法（SQLite `insert or ignore`、MySQL `insert ignore`、
 PostgreSQL `on conflict do nothing`），重复执行安全。
+
+## 新增日期版本
+
+1. 新建 `versions/<YYYY-MM-DD>_<NN>-<slug>/`，并补齐 `sqlite/upgrade.sql`、
+   `mysql/upgrade.sql`、`postgresql/upgrade.sql`。
+2. 在该目录写 `manifest.json`，字段包括 `id`（与目录同名）、`schemaVersion`（上一版本 + 1）、
+   `date`（与目录日期一致）、`description`、`fromSchemaVersion`、`toSchemaVersion`、
+   `breaking`、`files` 与三方言 `checksums`（`sha256:<64 位 hex>`）。
+3. 同步 ORM 实体变更，确保 `latest/` 全量快照包含升级后的最终结构。
+4. 执行 `pnpm build && pnpm schema:generate`：校验历史版本不可变与版本号连续，刷新
+   `versions/index.json`、`latest/manifest.json`，并同步 `packages/cli/templates/database/`。
+5. 执行 `pnpm schema:test` 验证快照、校验和、模板与日期版本索引。
 
 ## 生成与校验
 
@@ -108,14 +156,17 @@ pnpm schema:generate
 pnpm vitest run tests/database-schema.test.ts
 ```
 
-`pnpm schema:generate` 同时同步 `packages/cli/templates/database/`，供
-`comlino create` 复制到新工程的 `database/schema/<dialect>/{ddl,dml}`。测试会校验
-仓库 schema 与 CLI 模板完全一致；新增/修改 DDL 后不要只改其中一份。
+`pnpm schema:generate` 生成 `schemas/database/latest/` 三方言脚本与 `latest/manifest.json`，
+校验 `versions/` 历史版本校验和并重写 `versions/index.json`；同时把 `latest/` 内容同步到
+`packages/cli/templates/database/`，供 `comlino create` 复制到新工程的
+`database/schema/`。测试会强制 `latest/` 与 CLI 模板完全一致；新增/修改 DDL 后不要只改
+其中一份。
 
 - SQLite 的 `001_console_schema.sql` 直接来自 MikroORM SchemaGenerator；
 - MySQL/PostgreSQL 从同一份 entity metadata 映射列类型、索引和唯一约束；
 - 索引名按方言长度截断（MySQL 64、PostgreSQL 63），并加 hash 后缀避免冲突；
-- 新增实体/字段后应同时提交生成的三个方言 DDL 和迁移变更。
+- 新增实体/字段后应同时提交生成的三个方言 `latest/` 快照、对应日期版本的增量迁移脚本、
+  `manifest.json` 与 `versions/index.json`。
 
 注意：结构 Schema 校验不等于数据库行为验证。真实 MySQL/PostgreSQL 的账号授权、
 连接池、DDL 非事务性、备份恢复仍需 CI 集成测试。

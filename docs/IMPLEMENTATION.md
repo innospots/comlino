@@ -98,7 +98,7 @@
   `BaseRepository`/`TenantRepository`/`WorkspaceRepository`/`ProjectRepository` 保留给
   `AuthorizationContext` 调用方并改为从实体继承推导 scope 字段；Console 的请求级
   workspace/workspace-member/project 仓库已迁移到 `DataRepository`。
-- 已有部署升级到 `0.3.0` 需执行对应方言的 `upgrade/session_scope.sql`；`multi-tenant-portal`
+- 已有部署升级到 `0.3.0` 需执行对应方言的 `schemas/database/versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql`；`multi-tenant-portal`
   已包含 Pactor/Vite 前端壳与全栈示例扩展，`workspace-portal` 已包含空间角色/操作/报表页面。
 - `comlino check` 已实现 SCOPE001/002/004/005/006 数据域架构检查，但 `packages/cli/test`
   尚未加入对应回归用例；`packages/base/test` 也尚未补充 `none`/`VerifiedDataScope` 独立单测。

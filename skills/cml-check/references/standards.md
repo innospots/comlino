@@ -107,8 +107,11 @@ base <- core <- service <- console <- admin / portal
 - Soft delete, optimistic locking and rollback behavior must be explicit.
 - Generated DDL is a fresh-install artifact; existing deployments need migration.
 - Session entities store `tenantId`/`workspaceId`/`projectId` and `scopeVersion`; existing
-  databases need the dialect `upgrade/session_scope.sql` migration alongside framework
-  changes.
+  databases use dated dialect migrations under `schemas/database/versions/` (for example
+  `2026-12-15_01-session-scope/<dialect>/upgrade.sql`).
+- `schemas/database/latest/` is the generated fresh-install snapshot; dated versions are
+  append-only with manifest checksums and `versions/index.json`; never edit published
+  versions, add a new dated version instead.
 - Migration SQL is dialect-aware, immutable by checksum and independently executed.
 - Application startup must not create/migrate schema in production.
 - No cross-domain physical FK; validate logical references in services.
