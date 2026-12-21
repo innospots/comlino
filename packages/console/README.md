@@ -333,6 +333,14 @@ await iam.createBinding({
 
 `POST /api/auth/scope` 先通过共享 `ScopeAccessHandler` 校验归属，再持久化 session 数据域并递增 `scopeVersion`，同时返回新的镜像 cookie；失败时 session/cookie 均不变。旧 session（`scope_version < 0`）首次归属校验通过后写回 session。密码修改会撤销该用户所有 Session，要求重新登录。
 
+强制改密与凭证过期：
+
+- 用户上的 `passwordChangeRequired` 表示当前密码是 bootstrap 默认密码或管理员重置的临时密码；`adm_credential` / `ptl_credential` 的 `expiresAt` 为空表示永不过期，设置后按日期判断过期。
+- 登录响应返回 `passwordChangeRequired` 与 `passwordExpired`（`GET /api/auth/me` 同样返回）；两者任一为真时，认证结果携带 `PASSWORD_CHANGE_REQUIRED` 会话限制。
+- 受限会话仅允许访问显式声明 `allowSessionRestrictions` 的路由：`/api/auth/me`、`/api/auth/password`、`/api/auth/logout`、`/api/auth/login`、公开启动配置及经裁剪的 `/api/sitemap`、`/api/pages/:id`、`/api/fragments/:id`；其他 API 在 scope/资源授权与 schema 校验前返回 `403 AUTH.PASSWORD_CHANGE_REQUIRED`，页面端只保留公开页面与改密页。
+- `POST /api/auth/password` 拒绝新旧密码相同（`422 CONSOLE.PASSWORD_UNCHANGED`），成功后清除 `passwordChangeRequired` 与 `expiresAt`、吊销全部 Session 并清除 cookie，用户必须使用新密码重新登录。
+- Admin 管理员重置密码接口 `POST /api/iam/users/:id/reset-password`（资源 `admin.iam.user:reset-password`）生成一次性临时密码，有效期 7 天（`credential.expiresAt = now + 7d`），设置 `passwordChangeRequired = true` 并吊销目标用户会话。
+
 ### 6.2 创建租户和 owner
 
 `TenantService.create()` 在一个事务里：
@@ -440,7 +448,7 @@ Admin 和 Portal 在各自的 `<feature>/endpoint/` 中通过 `ApiRegistry` 注�
 | `GET /api/auth/me` | 当前用户 |
 | `GET /api/auth/sessions` | Session 列表 |
 | `DELETE /api/auth/sessions/:id` | 撤销 Session |
-| `POST /api/auth/password` | 修改密码 |
+| `POST /api/auth/password` | 修改密码；清除强制改密标记与过期时间并吊销全部 Session，要求重新登录 |
 | `GET /api/iam/users` | 租户成员用户列表 |
 | `GET /api/iam/users/:id` | 用户详情 |
 | `POST /api/iam/users/:id/disable` | 停用用户（Admin 资源） |

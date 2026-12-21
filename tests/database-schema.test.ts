@@ -109,6 +109,10 @@ describe('database schema artifacts', () => {
       'scope_version',
       'scope_updated_at'
     ]))
+    for (const table of ['adm_user', 'ptl_user']) {
+      const userColumns = (await connection.execute(`pragma table_info(${table})`)) as Array<{ name: string }>
+      expect(userColumns.map((column) => column.name), table).toContain('password_change_required')
+    }
   })
 
   it('executes the SQLite latest seed DML idempotently', async () => {

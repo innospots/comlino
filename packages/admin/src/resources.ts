@@ -3,9 +3,11 @@ import { createResourceCatalogDeclaration } from '@comlino/console'
 
 export const ADMIN_RESOURCES: ReadonlyArray<Omit<ResourceDefinition, 'targets'>> = [
   { code: 'admin.console.home:read', labelKey: 'console.resource.home.read', scope: 'system' },
+  { code: 'admin.iam.user:create', labelKey: 'console.resource.iam.user.create', scope: 'system' },
   { code: 'admin.iam.user:list', labelKey: 'console.resource.iam.user.list', scope: 'system' },
   { code: 'admin.iam.user:read', labelKey: 'console.resource.iam.user.read', scope: 'system' },
   { code: 'admin.iam.user:disable', labelKey: 'console.resource.iam.user.disable', scope: 'system' },
+  { code: 'admin.iam.user:reset-password', labelKey: 'console.resource.iam.user.resetPassword', scope: 'system' },
   { code: 'admin.iam.role:list', labelKey: 'console.resource.iam.role.list', scope: 'system' },
   { code: 'admin.iam.role:read', labelKey: 'console.resource.iam.role.read', scope: 'system' },
   { code: 'admin.iam.role:create', labelKey: 'console.resource.iam.role.create', scope: 'system' },

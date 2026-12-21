@@ -24,16 +24,24 @@ async function bootstrapFromEnvironment(app: ComlinoApplication): Promise<void> 
   if (!username || !password) return
 
   const identity = app.ctx.get('identity') as
-    | { register(input: { username: string; password: string; displayName?: string }): Promise<{ id: string }> }
+    | {
+        register(
+          input: { username: string; password: string; displayName?: string },
+          options?: { passwordChangeRequired?: boolean }
+        ): Promise<{ id: string }>
+      }
     | undefined
   if (!identity) throw new Error('Admin bootstrap requires the identity service')
 
   try {
-    const user = await identity.register({
-      username,
-      password,
-      displayName: 'Bootstrap Admin'
-    })
+    const user = await identity.register(
+      {
+        username,
+        password,
+        displayName: 'Bootstrap Admin'
+      },
+      { passwordChangeRequired: true }
+    )
     await seedAdminSuperRole(app.ctx, { userId: user.id })
     console.log(`bootstrap admin ${username} created`)
   } catch (error) {

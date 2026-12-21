@@ -13,6 +13,7 @@ export const ConsoleCodes = defineCodes('CONSOLE', {
   LAST_OWNER: { httpStatus: 409, messageKey: 'console.lastOwner' },
   INVALID_INVITATION: { httpStatus: 400, messageKey: 'console.invalidInvitation' },
   TENANT_DISABLED: { httpStatus: 403, messageKey: 'console.tenantDisabled' },
+  PASSWORD_UNCHANGED: { httpStatus: 422, messageKey: 'console.passwordUnchanged' }
 })
 
 
@@ -23,6 +24,7 @@ export const CONSOLE_MESSAGES: Record<string, Record<string, string>> = {
     'console.lastOwner': '不能移除最后一位所有者',
     'console.invalidInvitation': '邀请无效或已过期',
     'console.tenantDisabled': '租户已停用',
+    'console.passwordUnchanged': '新密码不能与当前密码相同',
     'console.nav.home': '首页',
     'console.nav.iam': '角色与权限',
     'console.nav.tenants': '租户',
@@ -35,6 +37,7 @@ export const CONSOLE_MESSAGES: Record<string, Record<string, string>> = {
     'console.lastOwner': 'Cannot remove the last owner',
     'console.invalidInvitation': 'Invitation is invalid or expired',
     'console.tenantDisabled': 'Tenant is disabled',
+    'console.passwordUnchanged': 'The new password must differ from the current password',
     'console.nav.home': 'Home',
     'console.nav.iam': 'Roles & permissions',
     'console.nav.tenants': 'Tenants',

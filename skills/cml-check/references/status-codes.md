@@ -90,7 +90,7 @@ Do not use 403 for a missing row; use 404. Do not use 409 for input shape errors
 | Namespace | Codes |
 |---|---|
 | `COMMON` | `INVALID_ARGUMENT`, `VALIDATION_FAILED` |
-| `AUTH` | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `FORBIDDEN` |
+| `AUTH` | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `FORBIDDEN`, `PASSWORD_CHANGE_REQUIRED` |
 | `SCOPE` | `ACCESS_DENIED`, `INVALID_SCOPE` |
 | `RESOURCE` | `NOT_FOUND`, `CONFLICT`, `VERSION_CONFLICT` |
 | `BUSINESS` | `RULE_VIOLATION` |
@@ -101,6 +101,21 @@ Do not use 403 for a missing row; use 404. Do not use 409 for input shape errors
 can act on the specific rule.
 
 ## 5. Module status codes
+
+### `CONSOLE`（共享身份/租户领域）
+
+| Code | HTTP | Meaning | Message key |
+|---|---:|---|---|
+| `CONSOLE.ROLE_IN_USE` | 409 | Role still referenced/assigned | `console.roleInUse` |
+| `CONSOLE.LAST_OWNER` | 409 | Cannot remove the last owner | `console.lastOwner` |
+| `CONSOLE.INVALID_INVITATION` | 400 | Invitation invalid or expired | `console.invalidInvitation` |
+| `CONSOLE.TENANT_DISABLED` | 403 | Tenant disabled | `console.tenantDisabled` |
+| `CONSOLE.PASSWORD_UNCHANGED` | 422 | New password equals current password | `console.passwordUnchanged` |
+
+`AUTH.PASSWORD_CHANGE_REQUIRED` (403) is the framework-level gate for restricted
+sessions (`passwordChangeRequired` or expired `credential.expiresAt`): only the
+recovery routes and password-change page are reachable until the password is
+changed.
 
 ### `PROFILE_CONTACT`
 

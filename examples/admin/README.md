@@ -83,6 +83,23 @@ pnpm typecheck
     `example.admin.demo.project:read`）
   - `example.admin.demo:tenants`（`operations.tenant:list`）
 
+## 用户管理演示
+
+平台管理 → 用户管理（`/users`）演示完整的管理员账号生命周期：
+
+1. **新建用户**：填写用户名、显示名称、邮箱、初始密码并多选角色；创建成功后用户列表显示
+   「待修改密码」。
+2. **首次登录**：新用户使用初始密码登录后进入 `/change-password`，必须先设置新密码，再用新密码
+   重新登录。
+3. **随机重置密码**：「重置密码」弹窗留空密码提交，服务端生成 7 天有效的临时密码，结果弹窗仅
+   显示一次；目标用户原会话失效，使用临时密码登录后仍强制改密并重新登录。
+4. **手动重置密码**：在重置弹窗填写至少 8 位且不同于当前密码的新密码，提交后按该临时密码生效，
+   同样要求用户重新登录并改密。
+
+对应接口：`POST /api/iam/users`（`admin.iam.user:create`）与
+`POST /api/iam/users/:id/reset-password`（`admin.iam.user:reset-password`，请求体可省略
+`password` 表示随机生成，或传 `{ "password": "..." }` 手动设置）。
+
 ## 启动初始化
 
 `apps/admin/src/server/bootstrap.ts` 在启动后执行：
@@ -90,7 +107,10 @@ pnpm typecheck
 1. 环境变量 bootstrap：`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD`；
 2. 文件 bootstrap：`apps/admin/config/bootstrap/{roles,users}.yaml`。
 
-两条路径都是幂等的；已有用户保留原密码。示例文件创建：
+两条路径都是幂等的；已有用户保留原密码。新建的 Bootstrap 用户默认
+`requirePasswordChange: true`，首次登录后只能进入 `/change-password` 改密，改密成功后需用
+新密码重新登录；`users.yaml` 可用 `requirePasswordChange: false` 关闭（仅限受控测试/自动化）。
+示例文件创建：
 
 - Bootstrap fixture 用户默认关闭，密码为 `CHANGE_ME_*` 占位值；本地演示时替换强密码并
   设置 `enabled: true`。生产使用 `BOOTSTRAP_ADMIN_*` 或受控初始化流程。
@@ -110,7 +130,7 @@ pnpm typecheck
 - 演示：`example.admin.demo:overview` / `:projects` / `:tenants`
 - 项目详情：隐藏路由 `/demo/projects/:projectId`
 - 运营管理：运营管理 / 租户管理 / Portal 用户 / Portal 操作审计
-- 平台管理：用户账号 / 角色管理 / 角色绑定 / 租户 / 数据字典 /
+- 平台管理：用户管理（新建用户、角色分配、密码重置）/ 角色管理 / 角色绑定 / 租户 / 数据字典 /
   系统设置 / 操作审计 / 登录审计
 - 角色详情：隐藏路由 `/iam/detail`，由角色列表的「详情」进入
 - 登录页：隐藏菜单，挂到 `/login`
@@ -140,7 +160,7 @@ pnpm typecheck
 Rail 底部使用 Pactor `UserMenu`，数据来自 `session.user`：
 
 - 头像 / 姓名 / 第二行身份信息；
-- 账户入口：外观与主题、用户账号、登录审计；
+- 账户入口：外观与主题、用户管理、登录审计；
 - 在线状态：在线 / 忙碌 / 离开，写入 `localStorage['comlino.user-status']`；
 - 退出登录：带 CSRF 头调用 `POST /api/auth/logout`，清理 session 后回到 `/login`。
 

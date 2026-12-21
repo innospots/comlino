@@ -35,4 +35,11 @@ export abstract class UserBase extends ApplicationScopedEntity {
 
   @Property({ type: 'datetime', nullable: true })
   lastLoginAt?: Date
+
+  /**
+   * True when the current password was provisioned (bootstrap default or admin
+   * reset) and must be replaced before the account can be used normally.
+   */
+  @Property({ type: 'boolean' })
+  passwordChangeRequired = false
 }

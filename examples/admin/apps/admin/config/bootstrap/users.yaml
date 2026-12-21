@@ -1,5 +1,7 @@
 # Optional Admin bootstrap users.
 # Created only if missing; an existing user keeps the password already stored.
+# New users default to requirePasswordChange: true and must change the default
+# password on first login (set false only for controlled automation/tests).
 enabled: false
 users:
   - loginName: admin

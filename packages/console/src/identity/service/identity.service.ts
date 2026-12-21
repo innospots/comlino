@@ -5,20 +5,23 @@
  * and tokens are stored only as hashes/digests; the AuthProvider adapter is exposed
  * for the Service HTTP layer.
  */
-import { USERNAME, EMAIL } from '../domain/constant/identity.constants.js'
+import { USERNAME, EMAIL, TEMPORARY_PASSWORD_TTL_MS } from '../domain/constant/identity.constants.js'
 import { randomUUID } from 'node:crypto'
 import {
   AuthCodes,
   AuthenticationError,
+  BusinessError,
   ConflictError,
   NotFoundError,
   ValidationError,
   CommonCodes,
+  SESSION_RESTRICTIONS,
   type DataScope,
   type ExecutionContext,
   type Principal,
   type VerifiedDataScope
 } from '@comlino/base'
+import { ConsoleCodes } from '../../shared/domain/constant/console.constants.js'
 import type { DatabaseService, BoundaryRepository } from '@comlino/core/database'
 import type { FilterQuery } from '@mikro-orm/core'
 import type { PasswordHasher } from '@comlino/core/security'
@@ -48,6 +51,7 @@ export interface IdentityAuditEvent {
     | 'LOGIN_FAILED'
     | 'LOGOUT'
     | 'PASSWORD_CHANGED'
+    | 'PASSWORD_RESET'
     | 'USER_DISABLED'
     | 'SCOPE_SELECTED'
     | 'SCOPE_DENIED'
@@ -55,6 +59,10 @@ export interface IdentityAuditEvent {
   code: string
   userId?: string
   username?: string
+  /** Actor for administrator-initiated password resets. */
+  actorId?: string
+  /** Target user for administrator-initiated password resets. */
+  targetId?: string
   ip?: string
   userAgent?: string
 }
@@ -67,6 +75,8 @@ export interface IdentityServiceOptions {
   passwords: PasswordHasher
   tokens: TokenService
   sessionTtlMs?: number
+  /** Lifetime of administrator-generated temporary passwords; defaults to 7 days. */
+  temporaryPasswordTtlMs?: number
   /** Optional cookie-name overrides; defaults preserve `comlino_*` names. */
   cookieNames?: CookieNameOverrides
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
@@ -95,6 +105,13 @@ export interface SafeUser {
   locale: string
   timezone: string
   lastLoginAt?: Date
+  passwordChangeRequired: boolean
+}
+
+/** Current profile including computed credential expiry state. */
+export interface SafeUserProfile extends SafeUser {
+  /** True when the password credential has an expiresAt in the past. */
+  passwordExpired: boolean
 }
 
 /** Session login result; token is returned only once. */
@@ -112,6 +129,20 @@ export interface LoginResult {
   scope: string
   /** Default data scope stored on the new session (single active tenant or none). */
   dataScope: DataScope
+  /** The password was provisioned or reset and must be replaced. */
+  passwordChangeRequired: boolean
+  /** The password credential expired; only the reset flow is available. */
+  passwordExpired: boolean
+}
+
+/** Result of an administrator password reset; a generated password is shown once. */
+export interface ResetPasswordResult {
+  userId: string
+  /** True when the server generated the temporary password. */
+  generated: boolean
+  /** Generated temporary password; omitted when the administrator supplied one. */
+  temporaryPassword?: string
+  expiresAt: Date
 }
 
 
@@ -210,7 +241,10 @@ export class IdentityService {
   }
 
   /** Register a new user and password credential. */
-  async register(input: RegistrationInput): Promise<SafeUser> {
+  async register(
+    input: RegistrationInput,
+    options: { passwordChangeRequired?: boolean } = {}
+  ): Promise<SafeUser> {
     if (!USERNAME.test(input.username)) throw invalid('username', 'username must be 3-64 characters')
     if (!input.password || input.password.length < 8) throw invalid('password', 'password must be at least 8 characters')
     const usernameNormalized = normalizeUsername(input.username)
@@ -227,6 +261,7 @@ export class IdentityService {
           status: 'ACTIVE',
           locale: input.locale ?? 'zh-CN',
           timezone: input.timezone ?? 'UTC',
+          passwordChangeRequired: options.passwordChangeRequired === true,
           createdBy: 'system',
           updatedBy: 'system'
         })
@@ -269,15 +304,15 @@ export class IdentityService {
       await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, userId: user.userId, ip: input.ip, userAgent: input.userAgent })
       throw new AuthenticationError()
     }
-    if (credential.expiresAt && credential.expiresAt.getTime() <= Date.now()) {
-      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.TOKEN_EXPIRED.code, userId: user.userId, ip: input.ip, userAgent: input.userAgent })
-      throw new AuthenticationError(AuthCodes.TOKEN_EXPIRED)
-    }
+    // Verify the password before revealing expiry state: an expired credential
+    // still proves knowledge of the current password and may enter the reset-only
+    // restricted session, while a wrong password must stay a generic 401.
     const valid = await this.options.passwords.verify(credential.secretHash, input.password)
     if (!valid) {
       await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, userId: user.userId, ip: input.ip, userAgent: input.userAgent })
       throw new AuthenticationError()
     }
+    const passwordExpired = this.isCredentialExpired(credential)
     const token = this.options.tokens.createToken(this.options.sessionTtlMs ?? 8 * 60 * 60 * 1000)
     const csrfToken = this.options.tokens.randomToken(24)
     try {
@@ -314,7 +349,9 @@ export class IdentityService {
           csrfToken,
           expiresAt: token.expiresAt,
           scope: this.scopeCeiling(),
-          dataScope
+          dataScope,
+          passwordChangeRequired: user.passwordChangeRequired === true,
+          passwordExpired
         }
       })
       await this.options.onUserReady?.(result.user)
@@ -335,10 +372,14 @@ export class IdentityService {
   }
 
   /** Load the safe profile for the authenticated principal. */
-  async me(principal: Principal): Promise<SafeUser> {
+  async me(principal: Principal): Promise<SafeUserProfile> {
     const user = await this.users.findOne({ userId: principal.id })
     if (!user || user.status !== 'ACTIVE') throw new NotFoundError()
-    return this.toSafeUser(user)
+    const credential = await this.credentials.findOne({ userId: user.userId, type: 'password' })
+    return {
+      ...this.toSafeUser(user),
+      passwordExpired: this.isCredentialExpired(credential)
+    }
   }
 
   /** List sessions for the current user. */
@@ -364,7 +405,7 @@ export class IdentityService {
     return true
   }
 
-  /** Change the password and revoke all existing sessions. */
+  /** Change the password, clear provisioned/expired state and revoke all sessions. */
   async changePassword(principal: Principal, currentPassword: string, newPassword: string): Promise<void> {
     if (!newPassword || newPassword.length < 8) throw invalid('newPassword', 'password must be at least 8 characters')
     const user = await this.users.findOne({ userId: principal.id })
@@ -374,14 +415,86 @@ export class IdentityService {
     if (!(await this.options.passwords.verify(credential.secretHash, currentPassword))) {
       throw new AuthenticationError()
     }
+    if (newPassword === currentPassword) {
+      throw new BusinessError(ConsoleCodes.PASSWORD_UNCHANGED, { field: 'newPassword' })
+    }
     const hash = await this.options.passwords.hash(newPassword)
     await this.db.transaction(this.serviceContext(), async () => {
-      await this.credentials.nativeUpdate({ credentialId: credential.credentialId }, { secretHash: hash.hash })
-      // Revoke all sessions except the current one is caller-specific; revoke all
-      // for safety and require login again.
+      await this.credentials.nativeUpdate(
+        { credentialId: credential.credentialId },
+        { secretHash: hash.hash, expiresAt: null }
+      )
+      await this.users.nativeUpdate({ userId: principal.id }, { passwordChangeRequired: false })
+      // Revoke all sessions including the current one: the caller must sign in
+      // again with the new password.
       await this.sessions.nativeUpdate({ userId: principal.id, revokedAt: null }, { revokedAt: new Date() })
-      await this.audit({ action: 'PASSWORD_CHANGED', success: true, code: 'OK', userId: principal.id })
+      await this.audit({
+        action: 'PASSWORD_CHANGED',
+        success: true,
+        code: 'OK',
+        userId: principal.id,
+        actorId: principal.id
+      })
     })
+  }
+
+  /**
+   * Administrator password reset. Uses the supplied password when provided,
+   * otherwise generates a one-time temporary password. Either way the password
+   * expires after the configured TTL, marks the user for forced change, revokes
+   * every existing session and records an audit event without the secret.
+   */
+  async resetPassword(
+    principal: Principal,
+    userId: string,
+    input: { password?: string | null } = {}
+  ): Promise<ResetPasswordResult> {
+    if (principal.id === userId) {
+      throw new ConflictError(undefined, { reason: 'cannot reset own password through administrator reset' })
+    }
+    const user = await this.users.findOne({ userId })
+    if (!user) throw new NotFoundError()
+    if (user.status !== 'ACTIVE') {
+      throw new ConflictError(undefined, { reason: 'cannot reset password for an inactive user' })
+    }
+    const credential = await this.credentials.findOne({ userId, type: 'password' })
+    if (!credential || credential.status !== 'ACTIVE') throw new NotFoundError()
+    const supplied = typeof input.password === 'string' && input.password !== '' ? input.password : undefined
+    if (supplied !== undefined) {
+      if (supplied.length < 8) throw invalid('password', 'password must be at least 8 characters')
+      if (supplied.length > 128) throw invalid('password', 'password must be at most 128 characters')
+      if (await this.options.passwords.verify(credential.secretHash, supplied)) {
+        throw new BusinessError(ConsoleCodes.PASSWORD_UNCHANGED, { field: 'password' })
+      }
+    }
+    const generated = supplied === undefined
+    const temporaryPassword = supplied ?? this.options.tokens.randomToken(18)
+    const hash = await this.options.passwords.hash(temporaryPassword)
+    const expiresAt = new Date(
+      Date.now() + (this.options.temporaryPasswordTtlMs ?? TEMPORARY_PASSWORD_TTL_MS)
+    )
+    await this.db.transaction(this.serviceContext(), async () => {
+      await this.credentials.nativeUpdate(
+        { credentialId: credential.credentialId },
+        { secretHash: hash.hash, expiresAt }
+      )
+      await this.users.nativeUpdate({ userId }, { passwordChangeRequired: true })
+      await this.sessions.nativeUpdate({ userId, revokedAt: null }, { revokedAt: new Date() })
+      await this.audit({
+        action: 'PASSWORD_RESET',
+        success: true,
+        code: 'OK',
+        userId,
+        actorId: principal.id,
+        targetId: userId
+      })
+    })
+    return {
+      userId,
+      generated,
+      ...(generated ? { temporaryPassword } : {}),
+      expiresAt
+    }
   }
 
 
@@ -440,6 +553,9 @@ export class IdentityService {
     if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) return undefined
     const user = await this.users.findOne({ userId: session.userId })
     if (!user || user.status !== 'ACTIVE') return undefined
+    const credential = await this.credentials.findOne({ userId: user.userId, type: 'password' })
+    const restricted =
+      user.passwordChangeRequired === true || this.isCredentialExpired(credential)
     return {
       principal: {
         id: user.userId,
@@ -450,9 +566,21 @@ export class IdentityService {
       },
       session: {
         id: session.sessionId,
-        dataScope: sessionDataScope(session)
+        dataScope: sessionDataScope(session),
+        ...(restricted
+          ? { restrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED] }
+          : {})
       }
     }
+  }
+
+  /** True when a credential has an explicit expiry and it has passed. */
+  private isCredentialExpired(credential: { expiresAt?: Date | null } | null | undefined): boolean {
+    return (
+      credential?.expiresAt !== undefined &&
+      credential.expiresAt !== null &&
+      credential.expiresAt.getTime() <= Date.now()
+    )
   }
 
   /** Persist the verified data scope on the session; returns the new version. */
@@ -612,6 +740,7 @@ export class IdentityService {
     locale: string
     timezone: string
     lastLoginAt?: Date
+    passwordChangeRequired?: boolean
   }): SafeUser {
     return {
       id: user.userId,
@@ -622,7 +751,8 @@ export class IdentityService {
       status: user.status,
       locale: user.locale,
       timezone: user.timezone,
-      lastLoginAt: user.lastLoginAt
+      lastLoginAt: user.lastLoginAt,
+      passwordChangeRequired: user.passwordChangeRequired === true
     }
   }
 

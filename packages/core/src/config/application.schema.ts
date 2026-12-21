@@ -337,6 +337,10 @@ export const applicationSchema = {
         "loginPath": {
           "type": "string",
           "minLength": 1
+        },
+        "passwordChangePageId": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

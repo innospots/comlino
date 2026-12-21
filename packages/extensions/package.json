@@ -1,6 +1,6 @@
 {
   "name": "@comlino/extensions",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Comlino extension system: manifest, validation, store, resolver, plan, activation and lifecycle",
   "license": "MIT",
   "type": "module",

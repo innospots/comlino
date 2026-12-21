@@ -59,3 +59,17 @@ export interface Subject {
   type: SubjectType
   id: string
 }
+
+/**
+ * Session-level restrictions a verified identity may carry.
+ *
+ * Restrictions are enforced by the HTTP adapter before scope and resource
+ * authorization; routes must explicitly opt in via `allowSessionRestrictions`.
+ * They are never trusted from request input.
+ */
+export const SESSION_RESTRICTIONS = {
+  PASSWORD_CHANGE_REQUIRED: 'PASSWORD_CHANGE_REQUIRED'
+} as const
+
+/** One session restriction value. */
+export type SessionRestriction = (typeof SESSION_RESTRICTIONS)[keyof typeof SESSION_RESTRICTIONS]

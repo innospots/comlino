@@ -68,9 +68,33 @@ body:
         condition: ${actions.loginResult == null || actions.loginResult.token == null}
         params:
           loginFailed: true
+      # 首次使用默认密码、密码被重置或临时密码过期时，服务端签发受限会话，
+      # 只允许进入改密页；改密成功后必须使用新密码重新登录。
       - action: if
         params:
-          condition: ${actions.loginResult != null && actions.loginResult.token != null}
+          condition: ${actions.loginResult != null && actions.loginResult.token != null && actions.loginResult.passwordExpired == true}
+          then:
+            - action: message
+              params:
+                messageType: info
+                text: 临时密码已过期，请先重置密码，再使用新密码重新登录。
+            - action: navigate
+              params:
+                to: /change-password
+      - action: if
+        params:
+          condition: ${actions.loginResult != null && actions.loginResult.token != null && actions.loginResult.passwordChangeRequired == true && actions.loginResult.passwordExpired != true}
+          then:
+            - action: message
+              params:
+                messageType: info
+                text: 密码需要修改，请先设置新密码，再使用新密码重新登录。
+            - action: navigate
+              params:
+                to: /change-password
+      - action: if
+        params:
+          condition: ${actions.loginResult != null && actions.loginResult.token != null && actions.loginResult.passwordChangeRequired != true && actions.loginResult.passwordExpired != true}
           then:
             - action: message
               params:

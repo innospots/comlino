@@ -154,6 +154,12 @@ domains:
           en-US: User
         orderIndex: 40
         resources:
+          - code: admin.iam.user:create
+            displayName:
+              zh-CN: 新建用户
+              en-US: Create User
+            group: operation
+            orderIndex: 5
           - code: admin.iam.user:disable
             displayName:
               zh-CN: 用户停用
@@ -172,6 +178,12 @@ domains:
               en-US: View User
             group: view
             orderIndex: 30
+          - code: admin.iam.user:reset-password
+            displayName:
+              zh-CN: 重置用户密码
+              en-US: Reset User Password
+            group: operation
+            orderIndex: 40
   - key: admin.profile
     displayName:
       zh-CN: 个人资料

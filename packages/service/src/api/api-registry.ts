@@ -5,7 +5,7 @@
  * validates access policies, normalized paths, duplicate ids/paths and freezes the
  * route set before listen. Business code never registers Fastify routes directly.
  */
-import { SCOPE_TYPES as BASE_SCOPE_TYPES, CommonCodes, ValidationError } from '@comlino/base'
+import { SCOPE_TYPES as BASE_SCOPE_TYPES, CommonCodes, SESSION_RESTRICTIONS, ValidationError } from '@comlino/base'
 import type { ScopeType } from '@comlino/base'
 import type { AccessPolicy, RouteDefinition, RouteMatch } from './route-definition.js'
 
@@ -146,6 +146,7 @@ export class ApiRegistry {
     }
     assertAccess(definition.access, definition.id)
     assertDataScope(definition, path)
+    assertSessionRestrictions(definition, path)
     const seen = new Set<string>()
     for (const param of paramNames(path)) {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(param)) throw new Error(`Invalid path parameter: ${param}`)
@@ -269,6 +270,29 @@ export function assertAccess(access: AccessPolicy, routeId = 'route'): void {
   if (candidate.type === 'resource' && !SCOPE_TYPES.has(candidate.scope as ScopeType)) {
     throw new Error(`Invalid scope type on ${routeId}: ${candidate.scope}`)
   }
+}
+
+const SESSION_RESTRICTION_VALUES = new Set<string>(Object.values(SESSION_RESTRICTIONS))
+
+/** Reject unknown restriction names so a typo cannot silently widen a route. */
+function assertSessionRestrictions(definition: RouteDefinition<any, any, any, any>, path: string): void {
+  const allowed = definition.allowSessionRestrictions
+  if (allowed === undefined) return
+  if (!Array.isArray(allowed)) {
+    throw new ValidationError(
+      [{ field: 'allowSessionRestrictions', code: 'INVALID', message: `Route ${definition.id} allowSessionRestrictions must be an array` }],
+      CommonCodes.INVALID_ARGUMENT
+    )
+  }
+  for (const restriction of allowed) {
+    if (!SESSION_RESTRICTION_VALUES.has(restriction)) {
+      throw new ValidationError(
+        [{ field: 'allowSessionRestrictions', code: 'INVALID', message: `Route ${definition.id} declares unknown session restriction: ${String(restriction)}` }],
+        CommonCodes.INVALID_ARGUMENT
+      )
+    }
+  }
+  void path
 }
 
 /** Validate the optional data-scope declaration against the access policy. */

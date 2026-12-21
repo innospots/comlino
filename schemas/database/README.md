@@ -31,6 +31,8 @@ schemas/database/
       ...
     2026-12-15_01-session-scope/
       ...
+    2026-12-21_01-password-change-required/
+      ...
 ```
 
 版本管理约定：
@@ -93,6 +95,7 @@ schemas/database/
 | 1 | `2026-12-10_01-console-simplify` | `versions/2026-12-10_01-console-simplify/<dialect>/upgrade.sql` | 将字典项连同 ID、标签、顺序和状态复制进 `cm_dictionary.items`，并撤销引用旧数据策略的 ALLOW 授权，避免去掉限制后扩大权限；需要继续授权时按当前可用的租户、工作空间或项目范围重新配置 |
 | 2 | `2026-12-10_02-workspace-members` | `versions/2026-12-10_02-workspace-members/<dialect>/upgrade.sql` | 新增 `ptl_workspace_member` 表及索引 |
 | 3 | `2026-12-15_01-session-scope` | `versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql` | 为 `ptl_session` / `adm_session` 增加数据域字段并将存量 session 的 `scope_version` 标记为 `-1` |
+| 4 | `2026-12-21_01-password-change-required` | `versions/2026-12-21_01-password-change-required/<dialect>/upgrade.sql` | 为 `adm_user` / `ptl_user` 增加 `password_change_required` 标记，用于默认密码与管理员重置后的强制改密（存量用户默认 false） |
 
 `2026-12-10_01-console-simplify` 是历史迁移：其中 `data_policy_id` 只用于清理旧授权，
 当前 schema 不再有数据策略表或字段。脚本保留旧表供核对和归档；新建数据库只执行 `latest/`

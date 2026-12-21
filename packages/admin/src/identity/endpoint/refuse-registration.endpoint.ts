@@ -1,3 +1,4 @@
+import { SESSION_RESTRICTIONS } from '@comlino/base'
 import type { ApiRegistry } from '@comlino/service'
 import { AuthorizationError } from '@comlino/base'
 import { REGISTER_SCHEMA } from '../domain/request/identity.schema.js'
@@ -15,6 +16,7 @@ export function registerRefuseRegistrationEndpoint(api: ApiRegistry): void {
     method: 'POST',
     path: '/api/auth/register',
     access: { type: 'authenticated' },
+    allowSessionRestrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED],
     schema: { body: REGISTER_SCHEMA },
     handler: () => {
       throw new AuthorizationError(undefined, { reason: 'self-registration is disabled in this realm' })

@@ -8,15 +8,29 @@
  */
 import { existsSync } from 'node:fs'
 import {
+  AuthCodes,
   AuthenticationError,
   AuthorizationError,
   NotFoundError,
+  SESSION_RESTRICTIONS,
   type Principal,
   type RequestContext
 } from '@comlino/base'
 import type { AccessPolicy } from '@comlino/service'
 import { PactorResourceLoader, type MenuEntry, type PactorPage, type SitemapEntry } from '../pactor/loader.js'
 import { filterPage } from './page-filter.js'
+
+/** Default page id surfaced to sessions that must change their password first. */
+export const DEFAULT_PASSWORD_CHANGE_PAGE_ID = 'comlino.admin.change-password'
+/** Fallback client route when the password-change page is not in the application sitemap. */
+const DEFAULT_PASSWORD_CHANGE_PATH = '/change-password'
+
+/** True when the verified session must change its password before normal use. */
+function requiresPasswordChange(context: RequestContext): boolean {
+  return (
+    context.sessionRestrictions?.includes(SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED) === true
+  )
+}
 
 /** Optional permission provider; returns resource codes for the current principal/scope. */
 export interface PermissionPort {
@@ -73,7 +87,13 @@ export interface SitemapResource {
   app: { id?: string; name?: string }
   /** Default layout name; must exist in `layouts`. */
   layout: string
-  auth: { loginPath: string }
+  auth: {
+    loginPath: string
+    /** Present and true only for a password-change restricted session. */
+    passwordChangeRequired?: boolean
+    /** Client route of the password-change page for restricted sessions. */
+    passwordChangePath?: string
+  }
   layouts: Record<string, unknown>
   pages: SitemapPageRef[]
   menus: MenuEntry[]
@@ -146,6 +166,11 @@ export interface WebHostOptions {
   defaultLayout?: string
   /** Client login route for anonymous redirects; defaults to `/login`. */
   loginPath?: string
+  /**
+   * Page id that remains reachable while a session must change its password.
+   * Defaults to `comlino.admin.change-password`.
+   */
+  passwordChangePageId?: string
 }
 
 /**
@@ -170,8 +195,10 @@ export class WebHostService {
    * Page DSL is never inlined: the client fetches `/api/pages/:id` per route.
    */
   async mergedSitemap(context: RequestContext): Promise<SitemapResource> {
-    const permissions = await this.permissions(context)
+    const restricted = requiresPasswordChange(context)
+    const permissions = restricted ? new Set<string>() : await this.permissions(context)
     const anonymous = context.principal.kind === 'anonymous'
+    const passwordChangePageId = this.passwordChangePageId()
     const layouts = this.options.loader.layouts()
     const layoutNames = Object.keys(layouts)
     // Visibility combines the sitemap-declared resource, the page's own access
@@ -194,6 +221,14 @@ export class WebHostService {
     const visible = (id: string, declared?: string): boolean => {
       const page = this.options.loader.page(id)
       if (!page) return false
+      if (restricted) {
+        // A restricted session only sees the password-change page and public
+        // shell pages (login/errors) that have no resource requirement. Business
+        // pages vanish even if the user normally holds their resources.
+        if (id === passwordChangePageId) return true
+        if (page.access?.type !== 'public') return false
+        return required(id, declared).length === 0
+      }
       const codes = required(id, declared)
       if (codes.length > 0) {
         if (anonymous) return false
@@ -238,7 +273,15 @@ export class WebHostService {
         ...(this.options.applicationName !== undefined ? { name: this.options.applicationName } : {})
       },
       layout: defaultLayout,
-      auth: { loginPath: this.options.loginPath ?? '/login' },
+      auth: {
+        loginPath: this.options.loginPath ?? '/login',
+        ...(restricted
+          ? {
+              passwordChangeRequired: true,
+              passwordChangePath: this.passwordChangePath(passwordChangePageId)
+            }
+          : {})
+      },
       layouts,
       pages,
       menus,
@@ -267,6 +310,14 @@ export class WebHostService {
   async page(id: string, context: RequestContext): Promise<PactorPage> {
     const page = this.options.loader.page(id)
     if (!page) throw new NotFoundError()
+    if (requiresPasswordChange(context) && id !== this.passwordChangePageId() && page.access?.type !== 'public') {
+      // Restricted sessions may only load the password-change page and public
+      // shell pages; resource grants are ignored until the password is changed.
+      throw new AuthorizationError(AuthCodes.PASSWORD_CHANGE_REQUIRED)
+    }
+    if (requiresPasswordChange(context) && id === this.passwordChangePageId()) {
+      return this.options.loader.resolveFragments(page)
+    }
     const required = new Set<string>()
     if (page.access?.type === 'resource') required.add(page.access.resource)
     const contributed = this.options.pageResources?.get(id)
@@ -304,7 +355,7 @@ export class WebHostService {
   async pageResource(id: string, context: RequestContext): Promise<PageResource> {
     const page = await this.page(id, context)
     const { access: _access, ...dsl } = page
-    const permissions = await this.permissions(context)
+    const permissions = requiresPasswordChange(context) ? new Set<string>() : await this.permissions(context)
     const { page: filtered } = filterPage(dsl as Record<string, unknown>, {
       permissions,
       routeAccess: (method, path) => this.options.routeAccess?.accessOf(method, path)
@@ -330,11 +381,15 @@ export class WebHostService {
   async fragmentResource(id: string, context: RequestContext): Promise<FragmentResource> {
     const fragment = this.options.loader.fragment(id)
     if (fragment === undefined) throw new NotFoundError()
-    if (context.principal.kind === 'anonymous') {
+    const restricted = requiresPasswordChange(context)
+    if (context.principal.kind === 'anonymous' || restricted) {
       const publicOnly = this.publicFragments()
-      if (!publicOnly.has(id)) throw new AuthenticationError()
+      if (!publicOnly.has(id)) {
+        if (restricted) throw new AuthorizationError(AuthCodes.PASSWORD_CHANGE_REQUIRED)
+        throw new AuthenticationError()
+      }
     }
-    const permissions = await this.permissions(context)
+    const permissions = restricted ? new Set<string>() : await this.permissions(context)
     const { page: filteredFragment } = filterPage(fragment as Record<string, unknown>, {
       permissions,
       routeAccess: (method, path) => this.options.routeAccess?.accessOf(method, path)
@@ -370,10 +425,40 @@ export class WebHostService {
 
   /** Filter sitemap entries by resource permission. */
   async sitemap(context: RequestContext): Promise<SitemapEntry[]> {
+    if (requiresPasswordChange(context)) {
+      const changePageId = this.passwordChangePageId()
+      return this.options.loader
+        .sitemapEntries()
+        .filter((entry) => entry.id === changePageId || this.options.loader.page(entry.id)?.access?.type === 'public')
+    }
     const permissions = await this.permissions(context)
     return this.options.loader
       .sitemapEntries()
       .filter((entry) => !entry.resource || permissions.has(entry.resource))
+  }
+
+  /** Configured password-change page id (defaults to the Admin realm page). */
+  private passwordChangePageId(): string {
+    return this.options.passwordChangePageId ?? DEFAULT_PASSWORD_CHANGE_PAGE_ID
+  }
+
+  /** Resolve the client path from the application menu/sitemap for the change page. */
+  private passwordChangePath(pageId: string): string {
+    const findPath = (entries: ReadonlyArray<MenuEntry>): string | undefined => {
+      for (const entry of entries) {
+        if (entry.type === 'page' && entry.pageId === pageId && entry.path !== undefined) return entry.path
+        if (entry.children !== undefined) {
+          const nested = findPath(entry.children)
+          if (nested !== undefined) return nested
+        }
+      }
+      return undefined
+    }
+    return (
+      findPath(this.options.loader.menuEntries()) ??
+      this.options.loader.sitemapEntries().find((entry) => entry.id === pageId)?.path ??
+      DEFAULT_PASSWORD_CHANGE_PATH
+    )
   }
 
   /** All loaded page routes, unfiltered (build/check tooling). */

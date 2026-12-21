@@ -137,7 +137,8 @@ create table "adm_user" (
   "status" varchar(16) not null default 'ACTIVE',
   "locale" varchar(16) not null default 'zh-CN',
   "timezone" varchar(64) not null default 'UTC',
-  "last_login_at" timestamptz null
+  "last_login_at" timestamptz null,
+  "password_change_required" boolean not null default false
 );
 create table "cm_dictionary" (
   "dictionary_id" varchar(32) not null primary key,
@@ -378,7 +379,8 @@ create table "ptl_user" (
   "status" varchar(16) not null default 'ACTIVE',
   "locale" varchar(16) not null default 'zh-CN',
   "timezone" varchar(64) not null default 'UTC',
-  "last_login_at" timestamptz null
+  "last_login_at" timestamptz null,
+  "password_change_required" boolean not null default false
 );
 create table "ptl_workspace" (
   "workspace_id" varchar(32) not null primary key,

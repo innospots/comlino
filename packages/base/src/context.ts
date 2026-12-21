@@ -1,4 +1,4 @@
-import type { Principal } from './identity.js'
+import type { Principal, SessionRestriction } from './identity.js'
 import type { Realm } from './identity.js'
 import type { Scope, DataScope } from './scope.js'
 
@@ -17,6 +17,8 @@ export interface RequestContext {
   readonly dataScope?: DataScope
   readonly locale: string
   readonly timezone: string
+  /** Restrictions resolved from the authenticated session; absent when unrestricted. */
+  readonly sessionRestrictions?: ReadonlyArray<SessionRestriction>
   readonly ip?: string
   readonly userAgent?: string
 }

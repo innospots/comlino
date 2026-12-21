@@ -53,6 +53,7 @@ describe('admin example pages', () => {
     const loader = await deployedResources()
     expect(loader.page('example-admin-home')).toBeDefined()
     expect(loader.page('comlino.admin.login')).toBeDefined()
+    expect(loader.page('comlino.console.users')).toBeDefined()
     expect(loader.page('comlino.error.404')).toBeDefined()
     expect(loader.page('example.admin.demo:overview')).toBeDefined()
     expect(loader.page('example.admin.demo:projects')).toBeDefined()

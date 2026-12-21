@@ -9,13 +9,15 @@
 | POST `/api/auth/login` | `ui-admin/login` 登录页 |
 | POST `/api/auth/logout` | `ui-portal/account` 的退出登录 |
 | GET `/api/auth/me` | `ui-portal/account`，系统设置页用于识别 realm |
-| POST `/api/auth/password` | `ui-portal/account` 修改密码 |
+| POST `/api/auth/password` | `ui-portal/account` 修改密码、`ui-admin/change-password` 强制改密 |
 | GET `/api/auth/sessions` | `ui-portal/sessions` |
 | DELETE `/api/auth/sessions/:id` | `ui-portal/sessions` 吊销会话 |
 | POST `/api/auth/register` | Admin 明确禁止自助注册，该接口始终拒绝，不提供注册页面 |
-| GET `/api/iam/users` | `ui-admin/console-users`、`admin-bindings` 用户选项 |
+| GET `/api/iam/users` | `ui-admin/console-users` 用户管理列表 |
+| POST `/api/iam/users` | `ui-admin/console-users` 新建用户并绑定角色，首次登录强制改密 |
 | GET `/api/iam/users/:id` | `ui-admin/console-users` 详情 |
 | POST `/api/iam/users/:id/disable` | `ui-admin/console-users` 停用 |
+| POST `/api/iam/users/:id/reset-password` | `ui-admin/console-users` 重置密码：留空生成 7 天随机临时密码，或手动设置；吊销会话并强制重新登录/改密 |
 | GET `/api/iam/roles` | `ui-admin/iam` |
 | POST `/api/iam/roles` | `ui-admin/iam` 新建 |
 | PATCH `/api/iam/roles/:id` | `ui-admin/iam` 编辑 |

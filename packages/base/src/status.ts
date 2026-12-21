@@ -87,7 +87,8 @@ export const CommonCodes = defineCodes('COMMON', {
 export const AuthCodes = defineCodes('AUTH', {
   UNAUTHENTICATED: { httpStatus: 401, messageKey: 'auth.unauthenticated' },
   TOKEN_EXPIRED: { httpStatus: 401, messageKey: 'auth.tokenExpired', retryable: true },
-  FORBIDDEN: { httpStatus: 403, messageKey: 'auth.forbidden' }
+  FORBIDDEN: { httpStatus: 403, messageKey: 'auth.forbidden' },
+  PASSWORD_CHANGE_REQUIRED: { httpStatus: 403, messageKey: 'auth.passwordChangeRequired' }
 })
 
 export const ScopeCodes = defineCodes('SCOPE', {

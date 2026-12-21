@@ -428,6 +428,14 @@ service/system 身份可用作用域 header）。
 
 匿名请求不返回 `user` / `permissions`，且 `pages` 只保留 `access: public` 的页面。
 
+**强制改密受限会话**：当会话因 `passwordChangeRequired` 或过期的 `credential.expiresAt`
+带有 `PASSWORD_CHANGE_REQUIRED` 限制时，`/api/sitemap` 的 `auth` 会包含
+`passwordChangeRequired: true` 与 `passwordChangePath`；`pages` / `menus` 只保留公开页面和
+改密页（默认 page id `comlino.admin.change-password`，可用 `web.passwordChangePageId` 覆盖），
+`permissions` 为空数组；`/api/pages/:id` 仅允许公开页面与改密页，其他页面返回
+`AUTH.PASSWORD_CHANGE_REQUIRED`（403），`/api/fragments/:id` 只允许公开页面的片段。
+普通会话保持原有响应结构不变。
+
 **菜单只来自应用 `sitemap.yaml`**：模块 sitemap 的 `menus` 被忽略（打包期也会 strip），
 避免"两份菜单真相"。过滤规则：条目 `resource` 需命中权限；`page` 条目跟随目标页面可见性；
 `group` 子项全被过滤则整组移除。

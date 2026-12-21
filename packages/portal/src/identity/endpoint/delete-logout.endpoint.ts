@@ -1,3 +1,4 @@
+import { SESSION_RESTRICTIONS } from '@comlino/base'
 import type { ApiRegistry } from '@comlino/service'
 import {
   clearedCookies,
@@ -26,6 +27,7 @@ export function registerDeleteLogoutEndpoint(
     // clear its cookies. Revoking an unknown/expired token is a no-op, and the
     // response clears both cookies unconditionally.
     access: { type: 'public' },
+    allowSessionRestrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED],
     responseMode: 'native',
     handler: async (request) => {
       const names = resolveCookieNames(cookiePolicy.names)

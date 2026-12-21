@@ -89,6 +89,8 @@ export interface ApplicationConfig {
     defaultLayout?: string
     /** Client login route for anonymous redirects; defaults to `/login`. */
     loginPath?: string
+    /** Page id kept reachable while a session must change its password. */
+    passwordChangePageId?: string
   }
   logging: {
     level: 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'

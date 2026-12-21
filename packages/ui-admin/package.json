@@ -1,6 +1,6 @@
 {
   "name": "@comlino/ui-admin",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Comlino Admin realm Pactor page resources",
   "license": "MIT",
   "type": "module",

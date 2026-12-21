@@ -19,6 +19,10 @@ users:
     roleCodes: [sys_admin]
 ```
 
-The `bootstrapAdmin()` call in `src/server/main.ts` is a no-op when these files are
-absent. Existing users are never recreated and keep their current password. For
-production, prefer deployment-managed secrets instead of committing passwords here.
+`bootstrapAdmin()` creates new Admin users with `requirePasswordChange: true` by
+default: their first login is restricted to the password-change page and they must sign in
+again with the new password. Set `requirePasswordChange: false` on a user only for
+controlled automation or tests. Existing users are never recreated and keep their current
+password and flag. `POST /api/iam/users/:id/reset-password` resets another Admin user with
+a one-time temporary password valid for 7 days. For production, prefer deployment-managed
+secrets instead of committing passwords here.

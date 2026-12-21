@@ -29,6 +29,14 @@ menus:
     layout: login
     hidden: true
 
+  - id: change-password
+    type: page
+    pageId: comlino.admin.change-password
+    path: /change-password
+    title: 修改密码
+    layout: login
+    hidden: true
+
   - id: console
     type: group
     title: 平台管理
@@ -38,7 +46,7 @@ menus:
       - id: console-users
         type: page
         pageId: comlino.console.users
-        title: 用户账号
+        title: 用户管理
         icon: users
       - id: console-iam
         type: page

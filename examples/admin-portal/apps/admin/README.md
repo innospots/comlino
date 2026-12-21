@@ -173,8 +173,9 @@ comlino extension apply .plan.admin.json
 当前 Admin 菜单：
 
 - 管理台：shell 首页。
-- 平台管理：角色管理、租户、数据字典、系统设置、操作审计
-  - `comlino.console.*` 页面。
+- 平台管理：用户管理（新建用户、角色分配、随机/手动重置密码）、角色管理、租户、数据字典、
+  系统设置、操作审计、登录审计
+  - `comlino.console.*` / `comlino.admin.*` 页面。
 - 运营：运营管理、租户管理、Portal 用户、Portal 操作审计
   - `comlino.admin.*` 页面。
 - 用户运营 / 用户资料：
@@ -212,6 +213,9 @@ config/bootstrap/users.yaml
 - 文件不存在时不执行初始化。
 - 角色是平台 system role；`administrator: true` 会授予所有 Admin target 资源。
 - 用户只在缺失时创建，已有用户保留原密码；重复启动是幂等的。
+  - 新建 Bootstrap 用户默认 `requirePasswordChange: true`：首次登录只能进入
+    `/change-password`，修改成功后必须使用新密码重新登录。
+  - `users.yaml` 可为单个用户设置 `requirePasswordChange: false`（仅限受控自动化/测试）。
 - 用户角色按 system scope 绑定。
 - 仍保留 `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` 环境变量初始化；
   它可以和文件初始化同时使用，首次创建的账号不会重复创建。
@@ -235,6 +239,24 @@ fixture 用户默认 disabled；本地演示请在 bootstrap/users.yaml 替换�
 - Admin 请求不依赖 Portal 的租户数据域；运营接口使用 system scope 授权，跨租户查询走显式全局/边界仓库，数据域路由声明 `dataScope`。
 - Admin 不共享 Portal 的用户、Token、Session 或 Auth Key。
 - 首次管理员由 `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` 创建。
+
+### Admin 运营用户管理
+
+平台管理 → 用户管理（`comlino.console.users`，菜单标题「用户管理」）演示完整的运营用户生命周期：
+
+1. **新建用户**：填写用户名、显示名称、邮箱、初始密码并多选角色；新用户与角色绑定在同一事务内创建，
+   初始密码强制首次登录改密。
+2. **随机重置密码**：重置弹窗留空密码，服务端生成 7 天有效的随机临时密码并仅显示一次。
+3. **手动重置密码**：重置弹窗填写至少 8 位且不同于当前密码的新密码。
+4. **重置后重新登录**：两种重置都会吊销目标用户全部会话；目标用户使用临时密码登录后自动进入
+   `/change-password`，修改完成后回到 `/login`，旧密码/旧临时密码失效，必须用新密码登录。
+
+接口与资源：
+
+- `POST /api/iam/users`（`admin.iam.user:create`）
+- `POST /api/iam/users/:id/reset-password`（`admin.iam.user:reset-password`，`password` 可省略/留空随机生成）
+- `GET /api/iam/users`、`GET /api/iam/users/:id`、`POST /api/iam/users/:id/disable`
+- 示例 `operator` 角色已授予用户创建/重置资源；`sys_admin` 通过 `administrator: true` 自动拥有全部资源。
 
 ## 8. 命令
 

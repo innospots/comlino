@@ -17,6 +17,8 @@ import {
   ANONYMOUS_PRINCIPAL,
   AuthenticationError,
   AuthorizationError,
+  AuthCodes,
+  SESSION_RESTRICTIONS,
   dataScopeFromScope,
   isAuthenticated,
   scopeFromDataScope,
@@ -24,7 +26,8 @@ import {
   type AuthorizationContext,
   type DataScope,
   type Principal,
-  type RequestContext
+  type RequestContext,
+  type Scope
 } from '@comlino/base'
 import type { ConfigService } from '@comlino/core/config'
 import { withLogContext, type LoggingService } from '@comlino/core/logging'
@@ -144,6 +147,19 @@ export interface HttpServerOptions {
 }
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/**
+ * Restriction gate. Every route is closed to restricted sessions unless it
+ * explicitly opts in; the check runs after authentication and before scope,
+ * authorization, schema validation or handler execution.
+ */
+function assertSessionAccess(route: RouteDefinition, identity: AuthenticatedIdentity | undefined): void {
+  const restrictions = identity?.session?.restrictions ?? []
+  if (restrictions.length === 0) return
+  const allowed = route.allowSessionRestrictions ?? []
+  if (restrictions.every((restriction) => allowed.includes(restriction))) return
+  throw new AuthorizationError(AuthCodes.PASSWORD_CHANGE_REQUIRED)
+}
 
 /**
  * Fastify adapter. Business routes are only mounted from the declared registry;
@@ -384,6 +400,7 @@ export class HttpServer {
       method: 'GET',
       path: '/api/runtime-config',
       access: { type: 'public' },
+      allowSessionRestrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED],
       responseMode: 'native',
       handler: () => ({ cookieNames: this.cookieNames })
     })
@@ -392,6 +409,7 @@ export class HttpServer {
       method: 'GET',
       path: '/health/live',
       access: { type: 'public' },
+      allowSessionRestrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED],
       responseMode: 'native',
       handler: () => ({ status: 'ok' })
     })
@@ -400,6 +418,7 @@ export class HttpServer {
       method: 'GET',
       path: '/health/ready',
       access: { type: 'public' },
+      allowSessionRestrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED],
       responseMode: 'native',
       handler: async () => {
         const report = await this.options.readiness.report()
@@ -418,6 +437,7 @@ export class HttpServer {
         method: 'GET',
         path: `${basePath}/openapi.json`,
         access: { type: 'public' },
+        allowSessionRestrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED],
         responseMode: 'native',
         handler: () => openapi()
       })
@@ -426,6 +446,7 @@ export class HttpServer {
         method: 'GET',
         path: basePath,
         access: { type: 'public' },
+        allowSessionRestrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED],
         responseMode: 'native',
         handler: () => ({
           statusCode: 200,
@@ -459,6 +480,10 @@ export class HttpServer {
     try {
       identity = await this.guard.authenticateIdentity(authRequest, publicRoute)
       principal = identity?.principal ?? ANONYMOUS_PRINCIPAL
+      // A restricted session may only reach routes that explicitly opt in. This
+      // runs before scope persistence, authorization, validation and the handler
+      // so a rejected request has no side effects.
+      assertSessionAccess(route, identity)
     } catch (error) {
       await recordAuditFailure(this.audit, this.options.logging, route, state, error, undefined)
       throw error
@@ -486,15 +511,22 @@ export class HttpServer {
     })
     // Session-backed requests use the server-side session scope; cookie scope
     // values are only a mirror. Legacy sessions (version < 0) and token callers
-    // fall back to the selector resolution above.
+    // fall back to the selector resolution above. Non-Portal realms do not use a
+    // tenant data scope: an empty session data scope keeps their realm default
+    // (`system`) instead of turning into `none`.
     let scope = parsedScope
     let dataScope: DataScope = dataScopeFromScope(parsedScope, 0)
     const bearerToken = headerValue(request.headers, 'authorization') !== undefined
+    let sessionScope: Scope | undefined
     if (!bearerToken && identity?.session && identity.session.dataScope.version >= 0) {
       // Browser session: the server-side session row is authoritative; cookie
       // scope values are only a mirror.
-      dataScope = identity.session.dataScope
-      scope = scopeFromDataScope(dataScope)
+      sessionScope =
+        identity.session.dataScope.level === 'none' && this.options.realm !== 'portal'
+          ? { type: 'system' }
+          : scopeFromDataScope(identity.session.dataScope)
+      scope = sessionScope
+      dataScope = dataScopeFromScope(sessionScope, identity.session.dataScope.version)
     } else if (identity?.session) {
       dataScope = dataScopeFromScope(parsedScope, 0)
     }
@@ -512,6 +544,9 @@ export class HttpServer {
       timezone: headerValue(request.headers, 'x-comlino-timezone') ?? locale.timezone,
       requestId: state.requestId,
       traceId: state.traceId,
+      ...(identity?.session?.restrictions !== undefined && identity.session.restrictions.length > 0
+        ? { sessionRestrictions: identity.session.restrictions }
+        : {}),
       ip: request.ip,
       userAgent: headerValue(request.headers, 'user-agent')
     })
@@ -564,24 +599,21 @@ export class HttpServer {
       }
       state.authorization = authorization
       reply.header('x-comlino-scope-version', String(context.dataScope?.version ?? 0))
-      if (!bearerToken && identity?.session && identity.session.dataScope.version >= 0) {
-        const sessionScope = scopeFromDataScope(identity.session.dataScope)
-        if (scopeKey(sessionScope) !== scopeKey(parsedScope)) {
-          this.options.logging.get('http.scope').warn(
-            {
-              requestId: state.requestId,
-              userId: principal.id,
-              resolved: scopeKey(sessionScope),
-              cookie: scopeKey(parsedScope)
-            },
-            'SCOPE_STALE cookie resynced from session'
-          )
-          const cookie = cookiePolicyFromConfig(this.options.config.config.security?.cookie)
-          reply.header(
-            'set-cookie',
-            scopeCookies(sessionScope, cookie)
-          )
-        }
+      if (sessionScope !== undefined && scopeKey(sessionScope) !== scopeKey(parsedScope)) {
+        this.options.logging.get('http.scope').warn(
+          {
+            requestId: state.requestId,
+            userId: principal.id,
+            resolved: scopeKey(sessionScope),
+            cookie: scopeKey(parsedScope)
+          },
+          'SCOPE_STALE cookie resynced from session'
+        )
+        const cookie = cookiePolicyFromConfig(this.options.config.config.security?.cookie)
+        reply.header(
+          'set-cookie',
+          scopeCookies(sessionScope, cookie)
+        )
       }
     } catch (error) {
       await recordAuditFailure(this.audit, this.options.logging, route, state, error, context)

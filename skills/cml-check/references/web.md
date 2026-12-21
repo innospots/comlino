@@ -73,7 +73,12 @@ frozen into the client bundle at build time, so it is not served at runtime.
 
 These use native responses, not the Result envelope, because Pactor expects its native
 payloads. Page ids are namespaced `<manifest.id>:<pageId>` for packed modules; Fastify's
-`:id` parameter matches them verbatim (no encoding needed).
+`:id` parameter matches them verbatim (no encoding needed). For sessions carrying
+`PASSWORD_CHANGE_REQUIRED`, `/api/sitemap` adds `auth.passwordChangeRequired` and
+`auth.passwordChangePath`, keeps only public pages and the configured change-password page
+(`web.passwordChangePageId`, default `comlino.admin.change-password`), returns empty
+permissions, and protects `/api/pages/:id` with `AUTH.PASSWORD_CHANGE_REQUIRED` (403);
+`/api/fragments/:id` only serves public fragments to such sessions.
 
 ## Packed modules (`dist-module/`)
 

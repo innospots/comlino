@@ -36,7 +36,7 @@ export function registerIdentityEndpoints(
   registerReadProfileEndpoint(api, identity, iam)
   registerListSessionEndpoint(api, identity)
   registerRevokeSessionEndpoint(api, identity)
-  registerChangePasswordEndpoint(api, identity)
+  registerChangePasswordEndpoint(api, identity, cookiePolicy)
   registerListUserEndpoint(api, identity)
   registerReadUserEndpoint(api, identity)
 

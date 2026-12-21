@@ -20,6 +20,21 @@ const shellText: Record<HostLocale, { loading: string; notFound: string; error: 
   'en-US': { loading: 'Loading…', notFound: 'Page not found', error: 'Failed to load' }
 }
 
+const PASSWORD_CHANGE_PATH = '/change-password'
+
+function requiresPasswordChange(body: unknown): boolean {
+  if (!body || typeof body !== 'object') return false
+  const envelope = body as {
+    success?: unknown
+    data?: { passwordChangeRequired?: unknown; passwordExpired?: unknown } | null
+  }
+  return (
+    envelope.success === true &&
+    envelope.data != null &&
+    (envelope.data.passwordChangeRequired === true || envelope.data.passwordExpired === true)
+  )
+}
+
 /**
  * Admin client entry.
  *
@@ -52,6 +67,23 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = locale
   }, [locale])
+
+  // A restricted session (provisioned/reset/expired password) is server-side
+  // limited to the change-password page; redirect early on full page reloads.
+  useEffect(() => {
+    let cancelled = false
+    void fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
+      .then((body) => {
+        if (cancelled || !requiresPasswordChange(body)) return
+        if (window.location.pathname === PASSWORD_CHANGE_PATH || window.location.pathname === '/login') return
+        window.location.replace(PASSWORD_CHANGE_PATH)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     const onLocale = (event: Event) => {

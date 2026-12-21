@@ -14,6 +14,8 @@ import { registerSettingsEndpoints } from './settings/endpoint/register-settings
 import { registerTenantEndpoints } from './tenant/endpoint/register-tenant-endpoints.js'
 import { registerTenantProfileEndpoints } from './tenant/endpoint/register-tenant-profile-endpoints.js'
 import { ADMIN_RESOURCE_ALIASES, ADMIN_RESOURCES, ADMIN_RESOURCE_CATALOG } from './resources.js'
+import { AdminUserService } from './identity/service/admin-user.service.js'
+import type { DatabaseService } from '@comlino/core/database'
 
 export function adminContributionSource(
   capabilities?: ConsoleCapabilities,
@@ -41,7 +43,7 @@ export function createAdminComponents(options: Omit<ConsoleComponentOptions, 're
     id: 'admin.endpoints',
     provides: ['adminEndpoints'],
     inject: [
-      'api', 'config', 'contributions', 'audit', 'dictionaries', 'iam', 'identity', 'navigation', 'settings', 'tenants',
+      'api', 'config', 'contributions', 'database', 'audit', 'dictionaries', 'iam', 'identity', 'navigation', 'settings', 'tenants',
       ...(caps.tenantProfile ? ['tenantProfiles'] : []),
     ],
     apply(ctx) {
@@ -49,10 +51,17 @@ export function createAdminComponents(options: Omit<ConsoleComponentOptions, 're
       const snapshot = options.snapshot ?? ctx.get('contributions') as ContributionSnapshot
       const config = ctx.get('config') as ConfigService
       const cookie = cookiePolicyFromConfig(config.config.security?.cookie)
+      const identity = ctx.get('identity') as IdentityService
+      const iam = ctx.get('iam') as IamService
+      const adminUsers = new AdminUserService({
+        identity,
+        iam,
+        db: ctx.get('database') as DatabaseService
+      })
       registerAuditEndpoints(api, ctx.get('audit') as AuditService)
       registerDictionaryEndpoints(api, ctx.get('dictionaries') as DictionaryService)
-      registerIamEndpoints(api, ctx.get('iam') as IamService, snapshot.resources, snapshot.resourceCatalogs)
-      registerIdentityEndpoints(api, ctx.get('identity') as IdentityService, { iam: ctx.get('iam') as IamService, cookie })
+      registerIamEndpoints(api, iam, snapshot.resources, snapshot.resourceCatalogs)
+      registerIdentityEndpoints(api, identity, { iam, adminUsers, cookie })
       registerNavigationEndpoints(api, ctx.get('navigation') as NavigationService, ctx.get('iam') as IamService)
       registerSettingsEndpoints(api, ctx.get('settings') as SettingsService)
       registerTenantEndpoints(api, ctx.get('tenants') as TenantService)

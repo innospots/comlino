@@ -1,10 +1,13 @@
 dsl: '1.0'
 page:
   id: comlino.console.users
-  title: 管理员账号
+  title: 用户管理
 access:
   type: resource
   resource: iam.user:list
+state:
+  resetUserId: ''
+  resetUsername: ''
 dataSources:
   users:
     type: http
@@ -12,13 +15,19 @@ dataSources:
     request:
       method: GET
       url: /api/iam/users
+  roles:
+    type: http
+    autoLoad: true
+    request:
+      method: GET
+      url: /api/iam/roles/options
 body:
   type: Page
   children:
     - type: PageHeader
       props:
-        title: 用户账号
-        description: 查看当前范围内的账号及其状态。
+        title: 用户管理
+        description: 创建管理员账号、分配角色、查看用户状态并重置密码。
       children:
         - type: Button
           props: { text: 刷新 }
@@ -26,6 +35,135 @@ body:
             onClick:
               - action: reload
                 params: { dataSource: users }
+        - type: Button
+          access:
+            requests:
+              - { method: POST, url: /api/iam/users }
+              - { method: GET, url: /api/iam/roles/options }
+          props:
+            text: 新建用户
+            variant: primary
+            icon: plus
+          events:
+            onClick:
+              - action: overlay.open
+                params:
+                  overlay:
+                    type: modal
+                    title: 新建用户
+                    width: 560
+                    content:
+                      type: Form
+                      props:
+                        name: userCreateForm
+                        layout: vertical
+                      events:
+                        onSubmit:
+                          - id: createUser
+                            action: request
+                            params:
+                              method: POST
+                              url: /api/iam/users
+                              body:
+                                username: ${event.username}
+                                displayName: ${event.displayName}
+                                email: ${event.email}
+                                password: ${event.password}
+                                roleIds: ${event.roleIds}
+                          - action: if
+                            params:
+                              condition: ${actions.createUser != null && actions.createUser.ok == false}
+                              then:
+                                - action: message
+                                  params:
+                                    messageType: error
+                                    text: 创建用户失败，请检查用户名是否重复、密码至少 8 位且角色可分配。
+                              else:
+                                - action: message
+                                  params:
+                                    messageType: success
+                                    text: 用户已创建，首次登录必须修改初始密码，并使用新密码重新登录。
+                                - action: overlay.close
+                                - action: reload
+                                  params: { dataSource: users }
+                      children:
+                        - type: Field
+                          props:
+                            label: 用户名
+                            required: true
+                          children:
+                            - type: Input
+                              props:
+                                name: username
+                                placeholder: 3-64 位字母、数字、点、横线或下划线
+                                rules:
+                                  - required: true
+                                    message: 请输入用户名
+                                  - min: 3
+                                    message: 用户名至少 3 位
+                        - type: Field
+                          props:
+                            label: 显示名称
+                          children:
+                            - type: Input
+                              props:
+                                name: displayName
+                                placeholder: 例如 平台运营
+                        - type: Field
+                          props:
+                            label: 邮箱
+                          children:
+                            - type: Input
+                              props:
+                                name: email
+                                placeholder: 例如 operator@example.com
+                        - type: Field
+                          props:
+                            label: 初始密码
+                            required: true
+                          children:
+                            - type: Input
+                              props:
+                                name: password
+                                type: password
+                                autoComplete: new-password
+                                placeholder: 至少 8 位；首次登录需修改
+                                rules:
+                                  - required: true
+                                    message: 请输入初始密码
+                                  - min: 8
+                                    message: 初始密码至少 8 位
+                        - type: Field
+                          props:
+                            label: 角色
+                            required: true
+                          children:
+                            - type: MultiSelect
+                              props:
+                                name: roleIds
+                                options: ${data.roles}
+                                placeholder: 请选择角色
+                                rules:
+                                  - required: true
+                                    message: 请至少选择一个角色
+                        - type: Flex
+                          props:
+                            justify: end
+                            gap: small
+                            className: mt-4
+                          children:
+                            - type: Button
+                              props:
+                                text: 取消
+                              events:
+                                onClick:
+                                  - action: overlay.close
+                            - type: Button
+                              props:
+                                text: 创建
+                                variant: primary
+                                submit: true
+                                htmlType: submit
     - type: Card
       children:
         - type: Table
@@ -38,7 +176,16 @@ body:
               - { title: 用户名, dataIndex: username }
               - { title: 显示名称, dataIndex: displayName }
               - { title: 邮箱, dataIndex: email }
-              - { title: 状态, dataIndex: status }
+              - title: 状态
+                cell:
+                  type: Text
+                  props:
+                    text: "${row.status == 'ACTIVE' ? '正常' : (row.status == 'DISABLED' ? '已停用' : row.status)}"
+              - title: 密码状态
+                cell:
+                  type: Text
+                  props:
+                    text: "${row.passwordChangeRequired == true ? '待修改密码' : '正常'}"
               - title: 操作
                 cell:
                   type: Flex
@@ -48,7 +195,7 @@ body:
                       access:
                         requests:
                           - { method: GET, url: '/api/iam/users/${row.id}' }
-                      props: { text: 详情, variant: link }
+                      props: { text: 详情, variant: link, size: small }
                       events:
                         onClick:
                           - id: readUser
@@ -78,6 +225,128 @@ body:
                                             - { label: 显示名称, value: '${actions.readUser.displayName}' }
                                             - { label: 邮箱, value: '${actions.readUser.email}' }
                                             - { label: 状态, value: '${actions.readUser.status}' }
+                                            - { label: 密码状态, value: "${actions.readUser.passwordChangeRequired == true ? '待修改密码' : '正常'}" }
+                    - type: Button
+                      access:
+                        requests:
+                          - { method: POST, url: '/api/iam/users/${row.id}/reset-password' }
+                      props:
+                        text: 重置密码
+                        variant: link
+                        size: small
+                        disabled: "${row.status != 'ACTIVE'}"
+                      events:
+                        onClick:
+                          - action: setState
+                            params:
+                              resetUserId: ${row.id}
+                              resetUsername: ${row.username}
+                          - action: overlay.open
+                            params:
+                              overlay:
+                                type: modal
+                                title: 重置密码
+                                width: 520
+                                content:
+                                  type: Form
+                                  props:
+                                    name: resetPasswordForm
+                                    layout: vertical
+                                  events:
+                                    onSubmit:
+                                      - id: resetPassword
+                                        action: request
+                                        params:
+                                          method: POST
+                                          url: /api/iam/users/${state.resetUserId}/reset-password
+                                          body:
+                                            password: ${event.password}
+                                      - action: if
+                                        params:
+                                          condition: ${actions.resetPassword != null && actions.resetPassword.ok == false}
+                                          then:
+                                            - action: message
+                                              params:
+                                                messageType: error
+                                                text: 重置密码失败，请检查手动密码是否至少 8 位且不与当前密码相同。
+                                          else:
+                                            - action: overlay.close
+                                            - action: reload
+                                              params: { dataSource: users }
+                                            - action: if
+                                              params:
+                                                condition: ${actions.resetPassword.generated == true}
+                                                then:
+                                                  - action: overlay.open
+                                                    params:
+                                                      overlay:
+                                                        type: modal
+                                                        title: 密码已重置
+                                                        content:
+                                                          type: Flex
+                                                          props:
+                                                            direction: vertical
+                                                            gap: middle
+                                                          children:
+                                                            - type: Descriptions
+                                                              props:
+                                                                column: 1
+                                                                items:
+                                                                  - { label: 用户, value: '${state.resetUsername}' }
+                                                                  - { label: 临时密码, value: '${actions.resetPassword.temporaryPassword}' }
+                                                                  - { label: 过期时间, value: '${actions.resetPassword.expiresAt}' }
+                                                            - type: Text
+                                                              props:
+                                                                text: 临时密码仅显示一次，请复制并安全告知用户。
+                                                            - type: Text
+                                                              props:
+                                                                text: 用户原有登录会话已失效；首次登录后必须先修改密码，再使用新密码重新登录。
+                                                                type: secondary
+                                                            - type: Flex
+                                                              props: { justify: end }
+                                                              children:
+                                                                - type: Button
+                                                                  props: { text: 关闭 }
+                                                                  events:
+                                                                    onClick:
+                                                                      - action: overlay.close
+                                                else:
+                                                  - action: message
+                                                    params:
+                                                      messageType: success
+                                                      text: 密码已按手动设置的临时密码重置；用户需重新登录并修改密码。
+                                  children:
+                                    - type: Text
+                                      props:
+                                        text: 留空将随机生成 7 天有效的临时密码；也可以手动设置新密码（至少 8 位，不能与当前密码相同）。
+                                        type: secondary
+                                    - type: Field
+                                      props:
+                                        label: 手动设置密码（可选）
+                                      children:
+                                        - type: Input
+                                          props:
+                                            name: password
+                                            type: password
+                                            autoComplete: new-password
+                                            placeholder: 留空则随机生成
+                                    - type: Flex
+                                      props:
+                                        justify: end
+                                        gap: small
+                                        className: mt-4
+                                      children:
+                                        - type: Button
+                                          props: { text: 取消 }
+                                          events:
+                                            onClick:
+                                              - action: overlay.close
+                                        - type: Button
+                                          props:
+                                            text: 确认重置
+                                            variant: primary
+                                            submit: true
+                                            htmlType: submit
                     - type: Popconfirm
                       access:
                         requests:

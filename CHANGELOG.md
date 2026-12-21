@@ -2,6 +2,36 @@
 
 本文件记录 Comlino 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [0.3.3] - 2026-12-21
+
+### 新增
+
+- **Admin 强制改密与受限会话**
+  - `adm_user` / `ptl_user` 新增 `passwordChangeRequired`；bootstrap 默认密码用户与管理员重置密码后的用户首次登录必须改密，改密成功后清除标记并吊销全部 Session、清除 cookie，必须使用新密码重新登录。
+  - `credential.expiresAt` 按日期生效：为空永不过期，到期后登录只获得仅可访问改密流程的受限会话；业务 API/页面返回 `AUTH.PASSWORD_CHANGE_REQUIRED`。
+  - 新增服务端会话限制闸门：路由需通过 `allowSessionRestrictions` 显式放行；Web/Pactor 对受限会话只返回公开页面与改密页。
+  - `POST /api/auth/password` 拒绝与当前密码相同的新密码（`CONSOLE.PASSWORD_UNCHANGED`），成功后清除 `credential.expiresAt`、吊销全部 Session 并清除 cookie。
+- **Admin 用户管理与重置密码**
+  - 新增 `POST /api/iam/users`（`admin.iam.user:create`）：创建 Admin 用户，支持初始密码与 `roleIds` 角色绑定，用户与绑定在同一事务内创建，失败整体回滚。
+  - 扩展 `POST /api/iam/users/:id/reset-password`（`admin.iam.user:reset-password`）：`password` 省略/留空时随机生成 7 天有效的临时密码并仅返回一次；提供 `password` 时按手动设置的临时密码生效（至少 8 位且不能与当前密码相同）；两者均吊销目标用户会话并强制重新登录改密。
+  - `@comlino/ui-admin` 的 `comlino.console.users` 升级为「用户管理」，支持新建用户、角色多选、密码状态展示、随机/手动重置密码及结果展示；新增 `comlino.admin.change-password` 改密页与登录页跳转逻辑。
+  - `examples/admin` 与 `examples/admin-portal` 增加用户管理演示、operator 角色用户创建/重置权限及端到端验证流程。
+- **数据库**
+  - 新增日期版本 `2026-12-21_01-password-change-required`（`schemaVersion` 4，三方言）：为 `adm_user` / `ptl_user` 增加 `password_change_required`。
+
+### 修复
+
+- 修复 Admin realm 浏览器 Cookie 会话的空数据域被解析为 `none` 的问题：非 Portal realm 保持 realm 默认 `system`，管理页面与 `/api/iam/*` 等接口可正常授权。
+
+### 变更
+
+- 根工程、全部 `@comlino/*` 发布包与 CLI 版本同步升级为 `0.3.3`。
+
+### 升级说明
+
+- 已有数据库需执行对应方言的 `schemas/database/versions/2026-12-21_01-password-change-required/<dialect>/upgrade.sql`；全新安装的 `schemas/database/latest/` 与 CLI 模板已包含该字段。
+- 使用 `@comlino/ui-admin` 的 Admin 应用需在应用 sitemap 中增加隐藏的 `/change-password` 菜单项并配置 `login` 裸布局；可参考 `examples/admin` 与 `examples/admin-portal`。
+
 ## [0.3.2] - 2026-12-21
 
 ### 新增

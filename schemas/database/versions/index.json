@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 3,
-  "latestVersion": "2026-12-15_01-session-scope",
+  "schemaVersion": 4,
+  "latestVersion": "2026-12-21_01-password-change-required",
   "versions": [
     {
       "id": "2026-12-10_01-console-simplify",
@@ -42,6 +42,20 @@
         "sqlite": "sha256:380f26f13f0194e6b7a7fff79d13b8d8002a70b88b5a59c0516e8a45a75d78ae",
         "mysql": "sha256:3ac865e24a478bb97e0e226c534238466161d5ea9a535e606a51e19aa3663a06",
         "postgresql": "sha256:999748a399ff8c5c3bed2eb4dd646f0ae0232c9f585321f4410161ab2b054b0d"
+      }
+    },
+    {
+      "id": "2026-12-21_01-password-change-required",
+      "schemaVersion": 4,
+      "date": "2026-12-21",
+      "fromSchemaVersion": 3,
+      "toSchemaVersion": 4,
+      "breaking": false,
+      "manifest": "2026-12-21_01-password-change-required/manifest.json",
+      "checksums": {
+        "sqlite": "sha256:3227dbcfdef08ce40721a52f0f7c5c8ab43fc886088df6d8fa972bea5f580ad3",
+        "mysql": "sha256:4ba640ab92e10c30c6b8160d0cd89f0a0646e68f524a8a4dcd79d245f46d7d25",
+        "postgresql": "sha256:91ffa04c06ea539c3f30a99a388c5dd29cc465c5cb165d7aad87f05fcb04d318"
       }
     }
   ]

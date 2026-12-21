@@ -59,6 +59,28 @@ Admin 的路由、请求 Schema 和资源清单定义在本包。当前 Admin �
 
 Admin 用户由受控启动流程创建，公开自助注册由 Portal 提供。
 
+## 强制改密与密码重置
+
+Admin 提供强制改密链路：
+
+- `bootstrapAdmin()` 创建的默认密码用户默认带 `passwordChangeRequired = true`；
+  `users.yaml` 中的 `requirePasswordChange: false` 仅用于受控自动化/测试夹具，已有用户不会因
+  重复 bootstrap 被覆盖密码或标记。
+- 新增 `POST /api/iam/users`（资源 `admin.iam.user:create`，system）：创建 Admin 用户，支持初始密码与 `roleIds` 角色绑定；用户与角色绑定在同一事务内完成，失败整体回滚，新用户首次登录强制改密。
+- `POST /api/iam/users/:id/reset-password`（资源 `admin.iam.user:reset-password`，system）
+  由管理员重置其他管理员密码：省略/留空 `password` 时服务端生成一次性随机临时密码并只返回一次；
+  提供 `password` 时按手动设置的临时密码生效（至少 8 位、不能与当前密码相同）；两种情况都写入
+  7 天有效的 `credential.expiresAt`、设置强制改密标记并吊销目标用户全部 Session；不能重置自己或停用
+  用户。
+- 登录响应与 `GET /api/auth/me` 返回 `passwordChangeRequired` / `passwordExpired`；受限会话
+  只可访问 `/api/auth/*` 恢复所需接口与改密页，其他 API 返回 `AUTH.PASSWORD_CHANGE_REQUIRED`。
+- 改密成功后清除标记与过期时间、吊销全部 Session、清除 cookie，用户必须使用新密码重新登录。
+- `credential.expiresAt` 为空表示永不过期；非空时到期后不能进入系统业务页面/API，只能进入
+  改密页重置密码。
+- 客户端页面：`@comlino/ui-admin` 的 `comlino.admin.change-password`（应用 sitemap 挂到
+  `/change-password`，layout 建议 `login`）；登录页根据响应跳转，壳层通过 `/api/auth/me`
+  和 `AUTH.PASSWORD_CHANGE_REQUIRED` 错误恢复；`web.passwordChangePageId` 可覆盖改密页 id。
+
 `createAdminPreset()` 使用：
 
 ```ts
@@ -451,9 +473,13 @@ pnpm vitest run tests/admin.test.ts
 
 Roles are system roles; `administrator: true` grants every resource targeting
 `admin`. Users are created only when missing and bound at system scope. The
-operation is idempotent and keeps an existing user's password.
+operation is idempotent and keeps an existing user's password and
+`passwordChangeRequired` state.
 
-Example:
+Newly created bootstrap users default to `requirePasswordChange: true`: their
+first login receives a restricted session that can only change the password
+(and must sign in again with the new password afterwards). Set
+`requirePasswordChange: false` only for controlled automation or tests.
 
 ```yaml
 roles:
@@ -461,11 +487,10 @@ roles:
     roleName: System Administrator
     administrator: true
 users:
-  enabled: true
-  users:
-    - loginName: admin
-      password: Admin12345
-      roleCodes: [sys_admin]
+  - loginName: admin
+    password: Admin12345
+    roleCodes: [sys_admin]
+    requirePasswordChange: true # default
 ```
 
 `resources` uses Comlino flat resource codes (for example `iam.role:list`).

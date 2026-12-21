@@ -153,9 +153,11 @@ users:
   - loginName: admin
     password: Admin12345
     roleCodes: [sys_admin]
+    requirePasswordChange: false
   - loginName: opt01
     password: Opt12345
     roleCodes: [operator]
+    requirePasswordChange: false
 `
   )
   return root

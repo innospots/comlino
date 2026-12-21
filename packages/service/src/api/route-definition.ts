@@ -1,4 +1,11 @@
-import type { AuthorizationContext, DataScope, DataScopeRequirement, RequestContext, ScopeType } from '@comlino/base'
+import type {
+  AuthorizationContext,
+  DataScope,
+  DataScopeRequirement,
+  RequestContext,
+  ScopeType,
+  SessionRestriction
+} from '@comlino/base'
 
 /** Supported HTTP methods for declared routes. */
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS'
@@ -90,6 +97,15 @@ export interface RouteDefinition<Q = unknown, B = unknown, P = unknown, R = unkn
   access: AccessPolicy
   /** Optional data-scope ownership requirement, verified before resource authorization. */
   dataScope?: DataScopeDeclaration
+  /**
+   * Session restrictions this route explicitly accepts.
+   *
+   * Default is empty: any authenticated identity carrying a restriction is
+   * rejected with `AUTH.PASSWORD_CHANGE_REQUIRED` before scope/authorization.
+   * Only the routes needed to recover (state, password change, logout, login,
+   * runtime shell and the password-change page) may opt in.
+   */
+  allowSessionRestrictions?: ReadonlyArray<SessionRestriction>
   /** Request/response contracts; request schemas are enforced before the handler. */
   schema?: RouteSchema
   audit?: AuditDeclaration

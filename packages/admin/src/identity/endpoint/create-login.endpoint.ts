@@ -1,3 +1,4 @@
+import { SESSION_RESTRICTIONS } from '@comlino/base'
 import type { ApiRegistry } from '@comlino/service'
 import { scopeCookies, sessionCookies, type CookiePolicy } from '@comlino/service/context'
 import type { IdentityService } from '@comlino/console'
@@ -21,6 +22,7 @@ export function registerCreateLoginEndpoint(
     method: 'POST',
     path: '/api/auth/login',
     access: { type: 'public' },
+    allowSessionRestrictions: [SESSION_RESTRICTIONS.PASSWORD_CHANGE_REQUIRED],
     schema: { body: LOGIN_SCHEMA },
     // Native mode so the session cookie can be set: the Pactor login block posts
     // the form and then reloads, expecting the browser to carry a session. The

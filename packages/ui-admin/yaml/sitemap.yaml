@@ -7,6 +7,9 @@ pages:
   - id: comlino.admin.login
     path: /admin/login
     title: 管理员登录
+  - id: comlino.admin.change-password
+    path: /admin/change-password
+    title: 修改密码
   - id: comlino.admin.operations
     path: /admin/operations
     title: 运营管理
@@ -31,7 +34,7 @@ pages:
     resource: admin.iam.binding:list
   - id: comlino.console.users
     path: /users
-    title: 用户账号
+    title: 用户管理
     resource: iam.user:list
   - id: comlino.console.iam
     path: /iam

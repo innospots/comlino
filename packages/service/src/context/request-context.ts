@@ -16,7 +16,8 @@ import {
   type DataScope,
   type Principal,
   type Realm,
-  type Scope
+  type Scope,
+  type SessionRestriction
 } from '@comlino/base'
 import type { RequestContext } from '@comlino/base'
 import { parseCookieHeader } from './scope-cookies.js'
@@ -178,6 +179,8 @@ export interface CreateRequestContextInput {
   timezone?: string
   requestId?: string
   traceId?: string
+  /** Session restrictions resolved during authentication. */
+  sessionRestrictions?: ReadonlyArray<SessionRestriction>
   ip?: string
   userAgent?: string
 }
@@ -203,6 +206,9 @@ export function createRequestContext(input: CreateRequestContextInput): RequestC
     dataScope: Object.freeze({ ...(input.dataScope ?? { level: 'none', version: 0 }) }),
     locale: input.locale,
     timezone,
+    ...(input.sessionRestrictions !== undefined && input.sessionRestrictions.length > 0
+      ? { sessionRestrictions: Object.freeze([...input.sessionRestrictions]) }
+      : {}),
     ip: input.ip,
     userAgent: input.userAgent
   })

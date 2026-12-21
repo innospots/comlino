@@ -24,9 +24,11 @@ roles:
       - admin.iam.role:update
       - admin.iam.role:delete
       - admin.iam.role:grant
+      - admin.iam.user:create
       - admin.iam.user:list
       - admin.iam.user:read
       - admin.iam.user:disable
+      - admin.iam.user:reset-password
       - admin.iam.binding:list
       - admin.iam.binding:create
       - admin.iam.binding:revoke

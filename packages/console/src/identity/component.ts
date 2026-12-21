@@ -66,9 +66,19 @@ export function createIdentityComponent(options: ConsoleComponentOptions, capabi
                 ip: event.ip,
                 userAgent: event.userAgent
               })
+            } else if (event.action === 'PASSWORD_RESET') {
+              await audit.record({
+                actorId: event.actorId ?? event.userId ?? 'anonymous',
+                action: event.action,
+                resource: 'identity.auth',
+                ...(event.targetId !== undefined ? { targetId: event.targetId } : {}),
+                scopeKey: 'system',
+                code: event.code,
+                success: event.success
+              })
             } else {
               await audit.record({
-                actorId: event.userId ?? 'anonymous',
+                actorId: event.actorId ?? event.userId ?? 'anonymous',
                 action: event.action,
                 resource: 'identity.auth',
                 scopeKey: 'system',

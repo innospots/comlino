@@ -137,7 +137,8 @@ create table `adm_user` (
   `status` varchar(16) not null default 'ACTIVE',
   `locale` varchar(16) not null default 'zh-CN',
   `timezone` varchar(64) not null default 'UTC',
-  `last_login_at` datetime(3) null
+  `last_login_at` datetime(3) null,
+  `password_change_required` tinyint(1) not null default 0
 ) engine=InnoDB default charset=utf8mb4;
 create table `cm_dictionary` (
   `dictionary_id` varchar(32) not null primary key,
@@ -378,7 +379,8 @@ create table `ptl_user` (
   `status` varchar(16) not null default 'ACTIVE',
   `locale` varchar(16) not null default 'zh-CN',
   `timezone` varchar(64) not null default 'UTC',
-  `last_login_at` datetime(3) null
+  `last_login_at` datetime(3) null,
+  `password_change_required` tinyint(1) not null default 0
 ) engine=InnoDB default charset=utf8mb4;
 create table `ptl_workspace` (
   `workspace_id` varchar(32) not null primary key,

@@ -61,6 +61,16 @@ base <- core <- service <- console <- admin / portal
   writes session + returned cookies together; failure leaves both unchanged.
 - URL target tenant must equal the authorized request tenant before a tenant mutation.
 - Password credentials are unique by `(applicationId, type, identifier)`, not globally.
+- `passwordChangeRequired` marks bootstrap default or admin-reset passwords; credential
+  `expiresAt` is null (never expires) or an absolute expiry. Login returns
+  `passwordChangeRequired` and `passwordExpired`; either forces a
+  `PASSWORD_CHANGE_REQUIRED` restricted session until the password is changed. Changing
+  the password rejects reuse of the current password, clears the flag and expiry,
+  revokes every session and clears cookies. Admin reset returns a one-time 7-day temporary
+  password (`POST /api/iam/users/:id/reset-password`), generated when `password` is
+  omitted/empty or administrator-supplied when provided, and sets the flag. Admin user
+  creation (`POST /api/iam/users`) creates the user with optional system-role bindings in
+  one transaction and sets `passwordChangeRequired = true`.
 - Settings rows are unique by `(applicationId, realm, scopeKey, key)` and queries always
   filter the current realm.
 - Tenant invitations are consumed only when their tenant exists in the current

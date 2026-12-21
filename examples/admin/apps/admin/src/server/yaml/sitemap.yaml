@@ -94,7 +94,7 @@ menus:
       - id: console-users
         type: page
         pageId: comlino.console.users
-        title: 用户账号
+        title: 用户管理
         icon: users
       - id: console-iam
         type: page
@@ -147,6 +147,15 @@ menus:
     pageId: comlino.admin.login
     path: /login
     title: 管理员登录
+    layout: login
+    hidden: true
+
+  # 强制改密页：首次使用默认密码、密码重置或临时密码过期后跳转到这里。
+  - id: change-password
+    type: page
+    pageId: comlino.admin.change-password
+    path: /change-password
+    title: 修改密码
     layout: login
     hidden: true
 

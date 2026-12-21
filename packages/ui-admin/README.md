@@ -9,11 +9,12 @@
 | 页面 | 资源 | 数据源 |
 |---|---|---|
 | `comlino.admin.login` | public | — |
+| `comlino.admin.change-password` | public | — |
 | `comlino.admin.operations` | `operations.tenant:list` | `/api/operations/tenants` |
 | `comlino.admin.tenants` | `operations.tenant:list` | `/api/operations/tenants` |
 | `comlino.admin.users` | `operations.user:list` | `/api/operations/users` |
 | `comlino.admin.audit` | `operations.audit:list` | `/api/operations/audit` |
-| `comlino.console.users` | `iam.user:list` | `/api/iam/users` |
+| `comlino.console.users` | `iam.user:list` | 用户管理：`GET/POST /api/iam/users`、`GET /api/iam/roles/options`、`POST /api/iam/users/:id/reset-password` |
 | `comlino.console.iam` | `iam.role:list` | `/api/iam/roles` |
 | `comlino.console.iam-detail` | `iam.role:read` | `/api/iam/roles/:id`、`/grants`、`/bindings` |
 | `comlino.console.admin-bindings` | `admin.iam.binding:list` | `/api/iam/bindings` |
@@ -78,6 +79,43 @@ frontend:
       package: '@comlino/ui-admin'
       targets: [admin]
 ```
+
+## 用户管理页（创建 / 角色分配 / 重置密码）
+
+`comlino.console.users`（页面标题「用户管理」）提供管理员账号管理：
+
+- 列表展示用户名、显示名称、邮箱、状态与密码状态（待修改密码/正常）。
+- 「新建用户」调用 `POST /api/iam/users`，填写用户名、显示名称、邮箱、初始密码并通过
+  `MultiSelect` 分配一个或多个角色；创建后用户首次登录强制进入改密页。
+- 「重置密码」调用 `POST /api/iam/users/:id/reset-password`：留空密码时随机生成 7 天有效的
+  临时密码并在结果弹窗中仅显示一次；填写密码则按手动设置的临时密码生效（至少 8 位且不能与
+  当前密码相同）。重置会吊销目标用户全部会话，用户必须使用重置密码重新登录并完成改密。
+- 页面同时依赖 `GET /api/iam/roles/options` 获取角色选项；按钮的 `access.requests` 会按
+  `POST /api/iam/users` 与角色读取资源独立裁剪。
+
+## 修改密码页（强制改密）
+
+`comlino.admin.change-password` 是 public 的强制改密页（只有表单，没有业务数据），
+`POST /api/auth/password` 仍由服务端受限会话与 CSRF 校验保护。首次使用默认密码、
+管理员重置密码或临时密码过期时，登录页会跳到 `/change-password` 并提示用户设置新密码；
+修改成功后服务端吊销全部会话、清除 cookie，页面回到 `/login`，必须使用新密码重新登录。
+
+应用需要在 `sitemap.yaml` 增加隐藏菜单（layout 使用裸登录布局），并确保壳层在受限
+会话访问其他路径或收到 `AUTH.PASSWORD_CHANGE_REQUIRED` 时跳转到该路径：
+
+```yaml
+menus:
+  - id: change-password
+    type: page
+    pageId: comlino.admin.change-password
+    path: /change-password
+    title: 修改密码
+    layout: login
+    hidden: true
+```
+
+`web.passwordChangePageId` 可覆盖服务端保留在受限 sitemap 中的改密页 id，默认
+`comlino.admin.change-password`。
 
 ## 登录页（背景形态）
 

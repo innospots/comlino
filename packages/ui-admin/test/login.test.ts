@@ -65,5 +65,34 @@ describe('admin login page', () => {
     ) as { body: { events?: Record<string, unknown[]> } }
     const onSubmit = page.body.events?.onSubmit ?? []
     expect(onSubmit.some((action) => (action as { action?: string }).action === 'request')).toBe(true)
+    const serialized = JSON.stringify(onSubmit)
+    expect(serialized).toContain('passwordChangeRequired')
+    expect(serialized).toContain('passwordExpired')
+    expect(serialized).toContain('/change-password')
+  })
+
+  it('ships a public change-password page that changes via the auth API and returns to login', async () => {
+    const page = parse(
+      readFileSync(join(packageRoot, 'yaml', 'pages', 'change-password.page.yaml'), 'utf8')
+    ) as {
+      access?: { type?: string }
+      body: { children?: Array<Record<string, unknown>> }
+    }
+    expect(page.access).toEqual({ type: 'public' })
+    const serialized = JSON.stringify(page.body)
+    expect(serialized).toContain('/api/auth/password')
+    expect(serialized).toContain('currentPassword')
+    expect(serialized).toContain('newPassword')
+    expect(serialized).toContain('confirmPassword')
+    expect(serialized).toContain('"submit":true')
+    expect(serialized).toContain('"to":"/login"')
+
+    const loader = await adminModule()
+    expect(loader.page('comlino.admin.change-password')?.access).toEqual({ type: 'public' })
+    expect(loader.sitemapEntries()).toContainEqual(
+      expect.objectContaining({ id: 'comlino.admin.change-password', path: '/admin/change-password' })
+    )
+    const host = new WebHostService({ applicationId: 'admin-app', loader })
+    await expect(host.page('comlino.admin.change-password', context())).resolves.toBeTruthy()
   })
 })

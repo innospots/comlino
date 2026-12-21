@@ -32,7 +32,8 @@ The implemented order is:
 ```text
 requestId/traceId
   -> CORS/CSRF
-  -> authentication (Principal + optional session dataScope)
+  -> authentication (Principal + optional session dataScope/restrictions)
+  -> session restriction gate (default deny, route must opt in)
   -> scope resolution / data-scope ownership verification
   -> resource authorization
   -> params/query/body/header schema validation
@@ -45,7 +46,11 @@ A schema-valid request is not authorized. A bearer-only request skips the cookie
 verifier. CSRF failure must use the standard forbidden Result envelope. Routes declaring
 `dataScope` require an authenticated principal and a configured `ScopeAccessHandler`;
 verification fails before resource authorization or schema validation and never runs the
-handler.
+handler. `AuthProvider.authenticateIdentity()` may return session restrictions; any
+restricted identity is rejected with `AUTH.PASSWORD_CHANGE_REQUIRED` (403) unless the
+route declares `allowSessionRestrictions` for every active restriction, before scope,
+authorization, validation or handler execution. The active restrictions are exposed on
+`RequestContext.sessionRestrictions`.
 
 ## API registry
 
@@ -91,7 +96,8 @@ ports are anonymous authentication + deny authorization.
 - For cookie-authenticated browser sessions, the server-side session `dataScope` is
   authoritative and cookies are only a UI mirror; a mismatch logs `SCOPE_STALE` and
   rewrites the cookies. Legacy sessions (`scope_version < 0`) fall back to the selector
-  once and commit the verified scope.
+  once and commit the verified scope. Non-Portal realms do not use a tenant data scope:
+  an empty session data scope resolves to their realm default `system`, never `none`.
 - Scope headers are untrusted; IAM/`ScopeAccessHandler` revalidates membership and parent
   relationships. `security.scopeHeaders: 'service-only'` ignores `x-comlino-*` scope
   headers for user principals; the default `any` keeps compatibility.

@@ -68,12 +68,18 @@ describe('admin shell sitemap', () => {
     )
     expect(sitemap.menus).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: 'login', pageId: 'comlino.admin.login', path: '/login' })
+        expect.objectContaining({ id: 'login', pageId: 'comlino.admin.login', path: '/login' }),
+        expect.objectContaining({
+          id: 'change-password',
+          pageId: 'comlino.admin.change-password',
+          path: '/change-password'
+        })
       ])
     )
     expect(sitemap.menus.map((menu) => menu.id)).toEqual([
       'home',
       'login',
+      'change-password',
       'error-404',
       'error-forbidden',
       'error-internal'
@@ -88,6 +94,42 @@ describe('admin shell sitemap', () => {
     const host = new WebHostService({ applicationId: 'example.admin-portal', loader })
     const sitemap = await host.mergedSitemap(context({ id: 'admin', kind: 'user' }))
     expect(sitemap.menus.map((menu) => menu.id)).not.toContain('profile')
+  })
+
+  it('exposes admin user management with create and reset actions for authorized operators', async () => {
+    const loader = await deployedResources()
+    const page = loader.page('comlino.console.users')
+    expect(page?.access).toEqual({ type: 'resource', resource: 'iam.user:list' })
+    const source = readFileSync(
+      join(uiAdminRoot, 'yaml', 'pages', 'console-users.page.yaml'),
+      'utf8'
+    )
+    expect(source).toContain('新建用户')
+    expect(source).toContain('MultiSelect')
+    expect(source).toContain('重置密码')
+    expect(source).toContain('/api/iam/users/${state.resetUserId}/reset-password')
+    expect(source).toContain('手动设置密码')
+    expect(source).toContain('temporaryPassword')
+    expect(source).toContain('passwordChangeRequired')
+    const host = new WebHostService({
+      applicationId: 'example.admin-portal',
+      loader,
+      permissions: { effectiveResourceCodes: async () => new Set(['iam.user:list']) }
+    })
+    const sitemap = await host.mergedSitemap(context({ id: 'admin', kind: 'user' }))
+    expect(sitemap.menus).toContainEqual(
+      expect.objectContaining({
+        id: 'console',
+        children: expect.arrayContaining([
+          expect.objectContaining({
+            id: 'console-users',
+            pageId: 'comlino.console.users',
+            title: '用户管理'
+          })
+        ])
+      })
+    )
+    await expect(host.page('comlino.console.users', context({ id: 'admin', kind: 'user' }))).resolves.toBeTruthy()
   })
 })
 

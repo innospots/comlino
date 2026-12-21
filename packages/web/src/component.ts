@@ -104,7 +104,10 @@ export function webComponent(options: WebComponentOptions = {}): ComlinoComponen
         // route declares; the registry is the single source of that contract.
         routeAccess: api,
         ...(config.config.web?.defaultLayout !== undefined ? { defaultLayout: config.config.web.defaultLayout } : {}),
-        ...(config.config.web?.loginPath !== undefined ? { loginPath: config.config.web.loginPath } : {})
+        ...(config.config.web?.loginPath !== undefined ? { loginPath: config.config.web.loginPath } : {}),
+        ...(config.config.web?.passwordChangePageId !== undefined
+          ? { passwordChangePageId: config.config.web.passwordChangePageId }
+          : {})
       })
       registerRuntimeEndpoints(api, host)
       const dispose = ctx.provide('web', host)

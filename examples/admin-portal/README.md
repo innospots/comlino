@@ -45,7 +45,7 @@ apps/admin/config/bootstrap/{roles.yaml,users.yaml}
 apps/portal/config/bootstrap/{roles.yaml,users.yaml}
 ```
 
-- Admin：平台角色 + system-scope 用户绑定；`administrator: true` 获得全部 Admin 资源。
+- Admin：平台角色 + system-scope 用户绑定；`administrator: true` 获得全部 Admin 资源；Bootstrap 新建的默认密码用户首次登录会进入 `/change-password` 强制改密，改密后需用新密码重新登录。Admin 的「平台管理 → 用户管理」支持新建运营用户（含角色分配）、随机/手动重置密码，并强制用户重新登录改密。
 - Portal：用户走注册流程并创建个人 Tenant；角色在每个用户的 Tenant 内创建并绑定。
 - 文件不存在时跳过；已有用户不覆盖密码；重复启动幂等。
 - Bootstrap fixture 用户默认 `enabled: false`，密码为 `CHANGE_ME_*` 占位值。需要本地演示时，

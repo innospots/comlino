@@ -103,6 +103,7 @@ users:
   - loginName: admin
     password: Admin12345
     roleCodes: [sys_admin]
+    requirePasswordChange: false
 `
   )
   return root

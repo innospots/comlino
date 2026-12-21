@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 3,
-  "versionId": "2026-12-15_01-session-scope",
+  "schemaVersion": 4,
+  "versionId": "2026-12-21_01-password-change-required",
   "generatedBy": "scripts/generate-db-schema.mjs",
   "dialects": [
     "sqlite",
@@ -9,17 +9,17 @@
   ],
   "files": {
     "sqlite": {
-      "ddl/001_console_schema.sql": "sha256:bccda35c1b7708fee2b6a5c0e455173d767f2dc121757bbdd8191ce1217510af",
+      "ddl/001_console_schema.sql": "sha256:51f4409784ab43a380382b97315546344e752e1a3782129581736299011704d4",
       "ddl/002_framework_migration.sql": "sha256:a481fc90e3d9dc92ec8c210b9982b2eb918b2501ffee40523c5cac88b6778626",
       "dml/001_console_seed.sql": "sha256:4f720b604bd6b37e47eb90470559ab2cfbe0a7111df2b9e5937b4e7e50ec1d3d"
     },
     "mysql": {
-      "ddl/001_console_schema.sql": "sha256:a86e2ebfe9da3d8917a086e51c8b77ec52a6c74a59ce990a807939c694508fff",
+      "ddl/001_console_schema.sql": "sha256:6500608f47c00035c77c5ba6512aaef00406909b179cc93daf2ea4e662c5e868",
       "ddl/002_framework_migration.sql": "sha256:c8aa12b3765d141ccc6533f842c6d6151fc5cbe76058cb29e6ce0a9c53aee239",
       "dml/001_console_seed.sql": "sha256:9ba013552631473720f7a97527a55a53f099b3413040f228a20af21d8df47aad"
     },
     "postgresql": {
-      "ddl/001_console_schema.sql": "sha256:74936f2dfd9942437949de053ee6c42c280fd9efd0058447cd1a15f1bd8a7985",
+      "ddl/001_console_schema.sql": "sha256:b6ae729d964caea8db6f3037ebd598403092b6875b51631118f578d9154e6d7b",
       "ddl/002_framework_migration.sql": "sha256:c893a9f8a642fc4efbf25c7b3a2282a3de0094e3327953a1e8a4b835e6fc3cbc",
       "dml/001_console_seed.sql": "sha256:ccb2b44b36b0681e5b9a6a4f6835afd79cf405009c63253c24467a6047d3c84e"
     }

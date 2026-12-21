@@ -48,6 +48,12 @@ export interface AdminBootstrapUser {
   password: string
   roleCodes?: ReadonlyArray<string>
   securityRealm?: string
+  /**
+   * Mark a newly created user as requiring a password change on first login.
+   * Defaults to true for bootstrap default passwords; set false only for
+   * controlled automation/test fixtures.
+   */
+  requirePasswordChange?: boolean
 }
 
 export interface AdminBootstrapFiles {
@@ -162,12 +168,15 @@ export async function bootstrapAdmin(
     let userId = existingUser?.userId
     if (!userId) {
       try {
-        const created = await identity.register({
-          username,
-          password: user.password,
-          ...(user.displayName !== undefined ? { displayName: user.displayName } : {}),
-          ...(user.email !== undefined ? { email: user.email } : {})
-        })
+        const created = await identity.register(
+          {
+            username,
+            password: user.password,
+            ...(user.displayName !== undefined ? { displayName: user.displayName } : {}),
+            ...(user.email !== undefined ? { email: user.email } : {})
+          },
+          { passwordChangeRequired: user.requirePasswordChange !== false }
+        )
         userId = created.id
       } catch (error) {
         // Concurrent/previous startup: treat an existing username as idempotent.

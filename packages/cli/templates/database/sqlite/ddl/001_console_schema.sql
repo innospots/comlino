@@ -35,7 +35,7 @@ create table `adm_session` (`session_id` text not null primary key, `created_at`
 create index `adm_session_user_id_index` on `adm_session` (`user_id`);
 create unique index `adm_session_session_hash_unique` on `adm_session` (`session_hash`);
 
-create table `adm_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null);
+create table `adm_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null, `password_change_required` integer not null default false);
 create index `adm_user_application_id_index` on `adm_user` (`application_id`);
 create unique index `adm_user_application_id_username_normalized_unique` on `adm_user` (`application_id`, `username_normalized`);
 
@@ -89,7 +89,7 @@ create table `ptl_session` (`session_id` text not null primary key, `created_at`
 create index `ptl_session_user_id_index` on `ptl_session` (`user_id`);
 create unique index `ptl_session_session_hash_unique` on `ptl_session` (`session_hash`);
 
-create table `ptl_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null);
+create table `ptl_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null, `password_change_required` integer not null default false);
 create index `ptl_user_application_id_index` on `ptl_user` (`application_id`);
 create unique index `ptl_user_application_id_username_normalized_unique` on `ptl_user` (`application_id`, `username_normalized`);
 

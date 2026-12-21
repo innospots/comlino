@@ -13,6 +13,8 @@
 import type { PactorHttpHooks } from '@pactor-app/app'
 import { withCsrfHeader } from '@comlino/ui-modules'
 
+const PASSWORD_CHANGE_PATH = '/change-password'
+
 interface ComlinoEnvelope {
   success?: unknown
   code?: unknown
@@ -28,6 +30,14 @@ function isComlinoEnvelope(value: unknown): value is ComlinoEnvelope & { success
   )
 }
 
+/** Restricted sessions are redirected to the password-change page on refusal. */
+function redirectToPasswordChange(): void {
+  if (typeof window === 'undefined') return
+  if (window.location.pathname !== PASSWORD_CHANGE_PATH) {
+    window.location.replace(PASSWORD_CHANGE_PATH)
+  }
+}
+
 export function createComlinoHttpAdapter(): PactorHttpHooks {
   return {
     request<T extends { headers?: Record<string, string> }>(config: T): T {
@@ -41,6 +51,7 @@ export function createComlinoHttpAdapter(): PactorHttpHooks {
       const message =
         typeof data.message === 'string' && data.message.trim() ? data.message : '请求失败'
       const code = typeof data.code === 'string' ? data.code : 'UNKNOWN'
+      if (code === 'AUTH.PASSWORD_CHANGE_REQUIRED') redirectToPasswordChange()
       throw new Error(`${message} (${code})`)
     }
   }

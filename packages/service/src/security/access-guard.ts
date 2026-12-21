@@ -26,6 +26,7 @@ import {
   type RequestContext,
   type Scope,
   type ScopeType,
+  type SessionRestriction,
   type VerifiedDataScope
 } from '@comlino/base'
 import type { AccessPolicy, RouteDefinition } from '../api/index.js'
@@ -91,6 +92,8 @@ export interface AuthenticatedIdentity {
   session?: {
     id: string
     dataScope: DataScope
+    /** Restrictions enforced by the HTTP adapter before scope/authorization. */
+    restrictions?: ReadonlyArray<SessionRestriction>
   }
 }
 
