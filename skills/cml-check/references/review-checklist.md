@@ -66,6 +66,8 @@ coverage checklist, not a substitute for reading the code.
 - unknown keys and plaintext secrets rejected;
 - test/prod SQLite guard;
 - production cookie/HMR/CORS guards;
+- `security.cookie.names` overrides resolve distinct valid names with defaults preserved;
+  session/CSRF/scope parsing, runtime-config response and client helpers agree;
 - `dataDir` and config paths resolved consistently;
 - unsupported security providers fail with a clear message.
 

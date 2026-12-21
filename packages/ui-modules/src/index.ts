@@ -18,6 +18,14 @@ export {
   type MergedModuleExtensions,
   type ModuleExtensionBundle
 } from './extensions.js'
+export {
+  DEFAULT_COOKIE_NAMES,
+  configureCookieNames,
+  getCookieNames,
+  loadRuntimeCookieNames,
+  type CookieNameOverrides,
+  type CookieNames
+} from './cookies.js'
 export { CSRF_COOKIE, CSRF_HEADER, readCsrfToken, withCsrfHeader } from './csrf.js'
 export {
   PROJECT_COOKIE,

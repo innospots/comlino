@@ -51,9 +51,11 @@ base <- core <- service <- console <- admin / portal
   `scopeVersion`; cookies mirror the selection for UI and legacy callers. URL query scope
   parameters are ignored. Session scope changes increment `scopeVersion` and audit
   `SCOPE_SELECTED`; denied ownership checks audit `SCOPE_DENIED`.
-- Console request-level tenant/workspace/project data uses `DataRepository` with a
-  branded `VerifiedDataScope`; identity/IAM/settings/audit and other global tables use
-  explicit boundary filters and never receive tenant conditions.
+- Identity reads the configured session cookie (`security.cookie.names.session`, default
+  `comlino_session`) and CSRF cookie names; realm endpoints receive the same resolved
+  `CookiePolicy.names`. Console request-level tenant/workspace/project data uses
+  `DataRepository` with a branded `VerifiedDataScope`; identity/IAM/settings/audit and
+  other global tables use explicit boundary filters and never receive tenant conditions.
 - Login chooses the sole ACTIVE tenant membership when exactly one exists; otherwise
   session data scope is `none`. Switching validates membership/parent chain first and
   writes session + returned cookies together; failure leaves both unchanged.

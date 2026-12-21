@@ -19,7 +19,8 @@ import {
   type Scope
 } from '@comlino/base'
 import type { RequestContext } from '@comlino/base'
-import { PROJECT_COOKIE, TENANT_COOKIE, WORKSPACE_COOKIE, parseCookieHeader } from './scope-cookies.js'
+import { parseCookieHeader } from './scope-cookies.js'
+import { resolveCookieNames, type CookieNameOverrides } from './session-cookies.js'
 
 /**
  * Untrusted scope selector inputs.
@@ -33,6 +34,8 @@ import { PROJECT_COOKIE, TENANT_COOKIE, WORKSPACE_COOKIE, parseCookieHeader } fr
 export interface ScopeSelectorInput {
   /** `cookie` header; the selected scope cookies live here. */
   cookieHeader?: string
+  /** Optional cookie-name overrides; defaults mirror `security.cookie.names`. */
+  cookieNames?: CookieNameOverrides
   /** `x-comlino-scope` JSON or compact `tenant:t1` value. */
   scopeHeader?: string
   tenantHeader?: string
@@ -112,19 +115,20 @@ export function parseScopeSelector(input: ScopeSelectorInput): Scope {
   // Cookies are the normal path: the switch endpoint writes them, and the client
   // never has to attach a selector to each request.
   const cookies = parseCookieHeader(input.cookieHeader)
+  const names = resolveCookieNames(input.cookieNames)
   const fromCookie = (name: string): string | undefined => {
     const value = cookies[name]
     return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
   }
   const tenantId =
     input.tenantHeader ??
-    usableCookieId(fromCookie(TENANT_COOKIE))
+    usableCookieId(fromCookie(names.tenant))
   const workspaceId =
     input.workspaceHeader ??
-    usableCookieId(fromCookie(WORKSPACE_COOKIE))
+    usableCookieId(fromCookie(names.workspace))
   const projectId =
     input.projectHeader ??
-    usableCookieId(fromCookie(PROJECT_COOKIE))
+    usableCookieId(fromCookie(names.project))
   if (projectId && workspaceId && tenantId) return parseScope({ type: 'project', tenantId, workspaceId, projectId })
   // A project id without a workspace cannot form a scope; ignore it rather than
   // fail the request, since the tenant/workspace pair is still usable.

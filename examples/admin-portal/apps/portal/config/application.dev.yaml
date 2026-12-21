@@ -45,7 +45,16 @@ security:
   defaultPolicy: deny
   requireAccessDeclaration: true
   csrf: true
-  cookie: {secure: false, httpOnly: true, sameSite: lax}
+  cookie:
+    secure: false
+    httpOnly: true
+    sameSite: lax
+    names:
+      session: ptl_session
+      csrf: ptl_csrf
+      tenant: ptl_tenant
+      workspace: ptl_workspace
+      project: ptl_project
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: PORTAL_AUTH_KEY
   masking: true

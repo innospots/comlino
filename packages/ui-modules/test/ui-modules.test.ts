@@ -9,10 +9,14 @@ import {
   mergeModuleExtensions,
   CSRF_COOKIE,
   CSRF_HEADER,
+  DEFAULT_COOKIE_NAMES,
   PROJECT_COOKIE,
   SCOPE_ENDPOINT,
   TENANT_COOKIE,
   WORKSPACE_COOKIE,
+  configureCookieNames,
+  getCookieNames,
+  loadRuntimeCookieNames,
   readCookie,
   readCsrfToken,
   switchScope,
@@ -700,6 +704,44 @@ describe('CSRF client helper', () => {
     expect(result.headers[CSRF_HEADER]).toBe('a=b')
     expect(JSON.stringify(request)).toBe(original)
   })
+
+  it('uses configured cookie names and bootstraps them from runtime config', async () => {
+    const originalFetch = globalThis.fetch
+    try {
+      expect(getCookieNames()).toEqual(DEFAULT_COOKIE_NAMES)
+      configureCookieNames({ csrf: 'admin_csrf', tenant: 'admin_tenant' })
+      expect(getCookieNames()).toEqual({
+        ...DEFAULT_COOKIE_NAMES,
+        csrf: 'admin_csrf',
+        tenant: 'admin_tenant'
+      })
+      expect(readCsrfToken('admin_csrf=tok; comlino_csrf=stale')).toBe('tok')
+      expect(withCsrfHeader({ headers: {} }, 'admin_csrf=tok').headers).toEqual({ [CSRF_HEADER]: 'tok' })
+      // Explicit name still wins over the module-level configuration.
+      expect(readCsrfToken('other=tok', 'other')).toBe('tok')
+
+      globalThis.fetch = (async () => new Response(JSON.stringify({
+        cookieNames: {
+          session: 'app_session',
+          csrf: 'app_csrf',
+          tenant: 'app_tenant',
+          workspace: 'app_workspace',
+          project: 'app_project'
+        }
+      }), { status: 200 })) as unknown as typeof fetch
+      expect(await loadRuntimeCookieNames()).toEqual({
+        session: 'app_session',
+        csrf: 'app_csrf',
+        tenant: 'app_tenant',
+        workspace: 'app_workspace',
+        project: 'app_project'
+      })
+      expect(readCsrfToken('app_csrf=next; admin_csrf=old')).toBe('next')
+    } finally {
+      globalThis.fetch = originalFetch
+      configureCookieNames()
+    }
+  })
 })
 
 describe('scope switching client helper', () => {
@@ -735,6 +777,28 @@ describe('scope switching client helper', () => {
     expect(seen?.init.credentials).toBe('include')
     expect(JSON.parse(String(seen?.init.body))).toEqual({ tenantId: 't1' })
     expect((seen?.init.headers as Record<string, string>)[CSRF_HEADER]).toBe('tok')
+  })
+
+  it('reads a custom CSRF cookie name when switching scope', async () => {
+    let headers: Record<string, string> | undefined
+    const fakeFetch = (async (_url: string, init: RequestInit) => {
+      headers = init.headers as Record<string, string>
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: { scope: { type: 'tenant', tenantId: 't1' } } })
+      } as unknown as Response
+    }) as unknown as typeof fetch
+    try {
+      configureCookieNames({ csrf: 'app_csrf' })
+      await switchScope(
+        { tenantId: 't1' },
+        { fetch: fakeFetch, cookieHeader: 'app_csrf=custom-token; comlino_csrf=old' }
+      )
+      expect(headers?.[CSRF_HEADER]).toBe('custom-token')
+    } finally {
+      configureCookieNames()
+    }
   })
 
   it('reports a refused selection instead of throwing', async () => {

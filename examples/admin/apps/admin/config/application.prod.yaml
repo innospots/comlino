@@ -43,7 +43,16 @@ security:
   defaultPolicy: deny
   requireAccessDeclaration: true
   csrf: true
-  cookie: {secure: true, httpOnly: true, sameSite: lax}
+  cookie:
+    secure: true
+    httpOnly: true
+    sameSite: lax
+    names:
+      session: admin_session
+      csrf: admin_csrf
+      tenant: admin_tenant
+      workspace: admin_workspace
+      project: admin_project
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: ADMIN_AUTH_KEY
   masking: true

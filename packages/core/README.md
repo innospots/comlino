@@ -364,11 +364,28 @@ security:
   defaultPolicy: deny
   requireAccessDeclaration: true
   csrf: true
-  cookie: { secure: false, httpOnly: true, sameSite: lax }
+  cookie:
+    secure: false
+    httpOnly: true
+    sameSite: lax
+    # 可选：覆盖登录/CSRF/作用域 cookie 名称；省略项使用默认
+    names:
+      session: admin_session
+      csrf: admin_csrf
+      tenant: admin_tenant
+      workspace: admin_workspace
+      project: admin_project
   keyProvider: { type: environment, reference: COMLINO_MASTER_KEY }
   authKeyRef: PORTAL_AUTH_KEY
   masking: true
 ```
+
+`security.cookie.names` 的五个键均可省略，未配置时分别回退到
+`comlino_session`、`comlino_csrf`、`comlino_tenant`、`comlino_workspace`、
+`comlino_project`。名称必须匹配 `[A-Za-z0-9][A-Za-z0-9_.-]{0,63}` 且解析后互不重复；
+同主机不同端口的多个服务应配置不同名称（浏览器 Cookie 不区分端口）。运行时通过公开
+端点 `GET /api/runtime-config` 下发解析后的 `cookieNames`，浏览器端由
+`@comlino/ui-modules` 的 `loadRuntimeCookieNames()` 读取。
 
 `${ENV_VAR}` 缺失会直接失败；test/prod 禁止 SQLite；生产开启 HMR、Cookie 非 Secure、CORS
 credentials + wildcard 都会拒绝启动。

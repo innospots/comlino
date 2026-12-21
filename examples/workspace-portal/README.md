@@ -77,7 +77,7 @@ examples/workspace-portal/
 Workspace 管理接口是 tenant scope，而模块笔记/报表是 workspace scope（端点声明
 `dataScope: { require: 'workspace', workspaceMembership: true }`）。前端 shell 会在
 访问 `/demo/workspaces/:workspaceId/...` 时先调用 `POST /api/auth/scope`，把服务端
-session 数据域更新为该 workspace 并同步 `comlino_workspace` cookie 镜像。
+session 数据域更新为该 workspace 并同步 `ws_workspace` cookie 镜像。
 
 ## 全栈模块
 
@@ -142,9 +142,9 @@ curl -s -c cookies.txt -H 'content-type: application/json' \
   http://127.0.0.1:8104/api/auth/login
 
 # 每个写请求都要回显 CSRF token（cookie 认证的双提交）
-CSRF=$(awk '$6=="comlino_csrf"{print $7}' cookies.txt)
+CSRF=$(awk '$6=="ws_csrf"{print $7}' cookies.txt)
 
-# 1) 让服务端记住租户选择（写入 session，并返回 comlino_tenant cookie 镜像）
+# 1) 让服务端记住租户选择（写入 session，并返回 ws_tenant cookie 镜像）
 curl -s -b cookies.txt -c cookies.txt \
   -H "x-comlino-csrf: $CSRF" -H 'content-type: application/json' \
   -d '{"tenantId":"<tenant>"}' \
@@ -218,13 +218,13 @@ Tenant 内创建/绑定。
 
 ```text
 POST /api/auth/register            -> 首个用户自动创建/加入固定 Tenant
-POST /api/auth/login               -> Set-Cookie: comlino_session, comlino_csrf
+POST /api/auth/login               -> Set-Cookie: ws_session, ws_csrf
 GET  /api/tenants                  -> 调用方可见的 tenant
-POST /api/auth/scope {tenantId}    -> 更新 session 并返回 Set-Cookie: comlino_tenant 镜像
+POST /api/auth/scope {tenantId}    -> 更新 session 并返回 Set-Cookie: ws_tenant 镜像
 POST /api/workspaces               -> 由服务端 session 数据域定位 tenant
 GET  /api/workspaces
 POST /api/auth/scope {tenantId, workspaceId}
-                                   -> Set-Cookie: comlino_workspace
+                                   -> Set-Cookie: ws_workspace
 GET  /api/modules/example.workspace.demo/notes   -> 由服务端 session 数据域定位 scope
 ```
 

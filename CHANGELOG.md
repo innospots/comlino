@@ -2,6 +2,27 @@
 
 本文件记录 Comlino 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [0.3.2] - 2026-12-21
+
+### 新增
+
+- 默认数据库脚本改为版本化管理：`schemas/database/latest/` 保存由 ORM 生成的三种数据库方言全量快照与 `manifest.json`，`schemas/database/versions/<YYYY-MM-DD>_<NN>-<slug>/` 保存只追加的三方言增量升级脚本与校验和，`versions/index.json` 汇总连续 `schemaVersion` 和校验和；`pnpm schema:generate` 会校验历史版本不可变并同步 CLI 数据库模板。
+- 支持通过 `security.cookie.names` 配置登录会话、CSRF 与作用域 cookie 名称
+  （`session` / `csrf` / `tenant` / `workspace` / `project`）；未配置的项沿用
+  `comlino_*` 默认值，非法名称或解析后重复会在配置加载时被拒绝，便于同主机不同端口的
+  多个服务隔离 cookie。
+- 新增公开端点 `GET /api/runtime-config` 返回解析后的 `cookieNames`；`@comlino/ui-modules`
+  新增 `loadRuntimeCookieNames()`、`configureCookieNames()`、`getCookieNames()` 与
+  `DEFAULT_COOKIE_NAMES`，CSRF/作用域辅助函数自动使用运行时配置的名称，CLI 生成模板与
+  示例前端入口在渲染前加载该配置。
+- 新增数据库 Schema 版本管理规范文档，并同步到 `cml-check`、`cml-dev`、`cml-scaffold` 技能及 `AGENTS.md`。
+
+### 变更
+
+- 各示例分别配置短前缀 Cookie 名称：`admin_*`、`adm_*`、`ptl_*`、`multi_*`、`proj_*`、`ws_*`，避免同主机不同端口部署时互相覆盖登录态；示例客户端统一使用 `ui-modules` 的 Cookie 辅助函数，示例 README 与端到端测试同步更新。
+- `examples/admin-portal` 打包部署产物目录由 `release/` 改为 `distribution/`，打包的 `.tgz` 输出到该目录并由 `.gitignore` 忽略。
+- 根工程、全部 `@comlino/*` 发布包与 CLI 版本同步升级为 `0.3.2`。
+
 ## [0.3.1] - 2026-12-19
 
 ### 变更

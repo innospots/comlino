@@ -42,7 +42,9 @@ second runtime kernel.
   and npm specs with lifecycle scripts disabled. `prod` rejects unsigned installs and
   development local links. `apply` never migrates/activates/restarts.
 - `build` runs Vite client and server TypeScript builds and validates the module fingerprint;
-  `release` produces per-realm tgz + SHA-256.
+  `release` produces per-realm tgz + SHA-256. Local example deployment packages are written
+  to `distribution/` (for example `examples/admin-portal/distribution/*.tgz`) and stay
+  git-ignored; never commit packed tarballs.
 - `--json` keeps stdout machine-readable; errors go to stderr with stable exit codes.
 - Do not leave dead commands, unused dependencies, nonexistent package dirs or stale
   template references.
@@ -69,4 +71,5 @@ invalid input, and extension lifecycle; live DB commands require an environment.
 - [ ] Production extension paths require signed/immutable artifacts.
 - [ ] Generated schema templates include `manifest.json` and match `schemas/database/latest/`.
 - [ ] DB and child-process resources are closed.
+- [ ] Local example deployment output stays in git-ignored `distribution/`; no packed tgz committed.
 - [ ] README commands, defaults and current boundaries match code.

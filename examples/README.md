@@ -8,7 +8,7 @@ repository workspace but keep the same `apps/<realm>` + `packages/` shape.
 |---|---|---|
 | `minimal` | Cordis-only minimal application | none |
 | `admin` | Admin-only operations realm | 8100 |
-| `admin-portal` | Admin + Portal shells sharing a database; business packages (core/portal/admin) and optional bootstrap/release | 8101 / 8102 |
+| `admin-portal` | Admin + Portal shells sharing a database; business packages (core/portal/admin) and optional bootstrap/distribution | 8101 / 8102 |
 | `multi-tenant-portal` | API-focused multi-tenant portal (no Vite client): create/join tenants, workspace + project | 8103 |
 | `workspace-portal` | Single fixed tenant with workspace, project disabled | 8104 |
 | `project-portal` | Single fixed tenant with workspace + project | 8105 |
@@ -83,8 +83,8 @@ pnpm typecheck
   tenant creation endpoint is disabled.
 - **Multi-tenant**: `tenantMode: multi`; users create tenants and select one with
   `POST /api/auth/scope`, which persists the selection on the server-side session and
-  mirrors it to the `comlino_tenant` cookie; workspace and project selections narrow it
-  further the same way. URL query scope parameters are ignored.
+  mirrors it to the configured `multi_tenant` cookie; workspace and project
+  selections narrow it further the same way. URL query scope parameters are ignored.
 - **Workspace**: fixed single tenant with workspace capability; no project routes/tables.
 - **Project**: fixed single tenant with workspace **and** project capability; project
   routes require an active workspace.

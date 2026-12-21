@@ -10,13 +10,7 @@
  * project-in-workspace through `ScopeAccessHandler`, then updates session and
  * mirror cookies together. URL query parameters never select scope.
  */
-import {
-  PROJECT_COOKIE,
-  TENANT_COOKIE,
-  WORKSPACE_COOKIE,
-  readCookie,
-  switchScope
-} from '@comlino/ui-modules'
+import { getCookieNames, readCookie, switchScope } from '@comlino/ui-modules'
 
 /** The selection this realm resolved, mirrored in module state for diagnostics. */
 let currentTenant: string | undefined
@@ -73,7 +67,7 @@ export async function resolveActiveScope(): Promise<void> {
   const tenant = firstActive(tenants)
   if (!tenant) return
 
-  if (readCookie(TENANT_COOKIE) !== tenant.id) {
+  if (readCookie(getCookieNames().tenant) !== tenant.id) {
     // Switching tenant clears workspace/project: a child id from another tenant
     // must never survive into the next request.
     if (!(await switchScope({ tenantId: tenant.id })).ok) return
@@ -84,7 +78,7 @@ export async function resolveActiveScope(): Promise<void> {
   const workspace = firstActive(workspaces)
   if (!workspace) return
 
-  if (readCookie(WORKSPACE_COOKIE) !== workspace.id) {
+  if (readCookie(getCookieNames().workspace) !== workspace.id) {
     if (!(await switchScope({ tenantId: tenant.id, workspaceId: workspace.id })).ok) return
   }
   currentWorkspace = workspace.id
@@ -95,7 +89,7 @@ export async function resolveActiveScope(): Promise<void> {
   const project = firstActive(projects)
   if (!project) return
 
-  if (readCookie(PROJECT_COOKIE) !== project.id) {
+  if (readCookie(getCookieNames().project) !== project.id) {
     await switchScope({ tenantId: tenant.id, workspaceId: workspace.id, projectId: project.id })
   }
   currentProject = project.id

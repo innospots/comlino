@@ -1,18 +1,8 @@
 import React, { useState } from 'react'
+import { readCsrfToken } from '@comlino/ui-modules'
 
 interface MultiTenantAuthProps {
   mode?: 'login' | 'register'
-}
-
-function readCsrfToken(): string | undefined {
-  if (typeof document === 'undefined') return undefined
-  for (const part of document.cookie.split(';')) {
-    const trimmed = part.trim()
-    if (trimmed.startsWith('comlino_csrf=')) {
-      return decodeURIComponent(trimmed.slice('comlino_csrf='.length))
-    }
-  }
-  return undefined
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {

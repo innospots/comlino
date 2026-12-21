@@ -12,8 +12,8 @@ Pactor 前端壳和全栈示例扩展 `packages/demo`（企业产品领域 + 租
 - 切换企业会同时更新服务端 session 记录和浏览器 cookie；
 - 退出后重新登录：优先从 `comlino_last_tenant` cookie 恢复最近访问的企业并直接进入；
   没有该 cookie（或不属于该企业）时进入“选择企业”页面；
-- 登录后 session 表保存当前 `tenant_id` 和 `scope_version`，手改 `comlino_tenant`
-  cookie 不会改变数据范围。
+- 登录后 session 表保存当前 `tenant_id` 和 `scope_version`，手改配置的
+  `multi_tenant` cookie 不会改变数据范围。
 
 ## 结构
 
@@ -87,8 +87,12 @@ POST /api/modules/example.multi-tenant.demo/products
 
 ## Cookie 与 Session
 
-- `comlino_session`：登录会话（HttpOnly）；
-- `comlino_tenant`：当前企业 cookie（服务端 session 为准，cookie 只是镜像）；
+示例通过 `security.cookie.names` 配置了独立前缀：
+
+- `multi_session`：登录会话（HttpOnly）；
+- `multi_csrf`：CSRF token；
+- `multi_tenant` / `multi_workspace` /
+  `multi_project`：当前数据域 cookie（服务端 session 为准，cookie 只是镜像）；
 - `comlino_last_tenant`：浏览器记住的最近访问企业提示，退出登录不会清除，用于重新登录后
   直接进入；服务端仍会调用切换接口重新校验成员关系。
 

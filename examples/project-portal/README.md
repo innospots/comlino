@@ -104,7 +104,7 @@ curl -s -c cookies.txt -H 'content-type: application/json' \
   -d '{"username":"<user>","password":"<password>"}' \
   http://127.0.0.1:8105/api/auth/login
 
-CSRF=$(awk '$6=="comlino_csrf"{print $7}' cookies.txt)
+CSRF=$(awk '$6=="proj_csrf"{print $7}' cookies.txt)
 
 # 1) 选中 tenant
 curl -s -b cookies.txt -c cookies.txt \
@@ -138,7 +138,7 @@ curl -s -b cookies.txt -c cookies.txt \
 curl -s -b cookies.txt http://127.0.0.1:8105/api/modules/example.project.demo/tasks
 ```
 
-数据域保存在服务端 session，cookie（`comlino_tenant`/`comlino_workspace`/`comlino_project`）
+数据域保存在服务端 session，cookie（`proj_tenant`/`proj_workspace`/`proj_project`）
 只是显示镜像：刷新与链接自动沿用同一 session 数据域，URL query 参数被忽略，手改 cookie
 不会改变数据域。脚本化调用仍可用 `x-comlino-tenant` 等 header（默认
 `security.scopeHeaders: any`；设为 `service-only` 时仅 service/system 身份生效）。
@@ -186,17 +186,17 @@ Tenant 内创建/绑定。
 
 ```text
 POST /api/auth/register            -> 首个用户自动创建固定 Tenant
-POST /api/auth/login               -> Set-Cookie: comlino_session, comlino_csrf
+POST /api/auth/login               -> Set-Cookie: proj_session, proj_csrf
 GET  /api/tenants
-POST /api/auth/scope {tenantId}    -> Set-Cookie: comlino_tenant
+POST /api/auth/scope {tenantId}    -> Set-Cookie: proj_tenant
 POST /api/workspaces
 GET  /api/workspaces
 POST /api/auth/scope {tenantId, workspaceId}
-                                   -> Set-Cookie: comlino_workspace
+                                   -> Set-Cookie: proj_workspace
 POST /api/workspaces/:id/projects
 GET  /api/workspaces/:id/projects
 POST /api/auth/scope {tenantId, workspaceId, projectId}
-                                   -> Set-Cookie: comlino_project
+                                   -> Set-Cookie: proj_project
 GET  /api/modules/example.project.demo/tasks   -> 由服务端 session 数据域定位 scope
 ```
 

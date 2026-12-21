@@ -1,4 +1,5 @@
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
+import type { ConfigService } from '@comlino/core/config'
 import type { SecurityService } from '@comlino/core/security'
 import type { AuditService } from '../audit/service/audit.service.js'
 import { IdentityService } from './service/identity.service.js'
@@ -18,6 +19,7 @@ export function createIdentityComponent(options: ConsoleComponentOptions, capabi
     id: 'console.identity',
     provides: ['identity'],
     inject: [
+      'config',
       'database',
       'security',
       'audit',
@@ -25,6 +27,7 @@ export function createIdentityComponent(options: ConsoleComponentOptions, capabi
       ...(capabilities.tenantProfile ? ['tenantProfiles'] : [])
     ],
     apply(ctx) {
+      const config = ctx.get('config') as ConfigService
       const audit = ctx.get('audit') as AuditService
       const security = ctx.get('security') as SecurityService
       const tenants = ctx.get('tenants') as TenantService
@@ -35,6 +38,9 @@ export function createIdentityComponent(options: ConsoleComponentOptions, capabi
           entities: options.entities.identity,
           passwords: security.passwords,
           tokens: security.tokens,
+          ...(config.config.security?.cookie?.names !== undefined
+            ? { cookieNames: config.config.security.cookie.names }
+            : {}),
           onUserReady: async (user) => {
             const provisioned = await tenants.provisionUser({
               userId: user.id,

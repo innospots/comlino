@@ -12,31 +12,36 @@
  * so a cookie naming an unreachable tenant never grants access.
  */
 import type { Scope } from '@comlino/base'
-import { serializeCookie } from './session-cookies.js'
+import {
+  DEFAULT_COOKIE_NAMES,
+  resolveCookieNames,
+  serializeCookie,
+  type CookiePolicy
+} from './session-cookies.js'
 
-/** Cookie carrying the selected tenant id. */
-export const TENANT_COOKIE = 'comlino_tenant'
-/** Cookie carrying the selected workspace id. */
-export const WORKSPACE_COOKIE = 'comlino_workspace'
-/** Cookie carrying the selected project id. */
-export const PROJECT_COOKIE = 'comlino_project'
+/** Default cookie carrying the selected tenant id. */
+export const TENANT_COOKIE = DEFAULT_COOKIE_NAMES.tenant
+/** Default cookie carrying the selected workspace id. */
+export const WORKSPACE_COOKIE = DEFAULT_COOKIE_NAMES.workspace
+/** Default cookie carrying the selected project id. */
+export const PROJECT_COOKIE = DEFAULT_COOKIE_NAMES.project
 
 /** Attributes applied to every scope cookie. */
-export interface ScopeCookieOptions {
-  /** `Path=/` so every page and API sees the same selection. */
-  path?: string
+export interface ScopeCookieOptions extends CookiePolicy {
   /** Lifetime in seconds; omit for a session cookie. */
   maxAge?: number
-  /** `Secure` is required in production; mirrors the session cookie. */
-  secure?: boolean
-  /** `SameSite` matching the session cookie policy. */
-  sameSite?: 'lax' | 'strict' | 'none'
 }
 
 // Same serializer as the session cookies: one policy for every cookie the
 // framework sets, so none of them can drift to weaker attributes.
-const serialize = (name: string, value: string, options: ScopeCookieOptions): string =>
-  serializeCookie(name, value, options)
+function serializeScopeCookie(
+  name: string,
+  value: string,
+  options: ScopeCookieOptions
+): string {
+  const { names: _names, ...attributes } = options
+  return serializeCookie(name, value, attributes)
+}
 
 /**
  * Cookies describing a selected scope.
@@ -45,16 +50,21 @@ const serialize = (name: string, value: string, options: ScopeCookieOptions): st
  * tenant cannot leave a stale workspace cookie behind.
  */
 export function scopeCookies(scope: Scope, options: ScopeCookieOptions = {}): string[] {
+  const names = resolveCookieNames(options.names)
   const tenantId = 'tenantId' in scope ? scope.tenantId : undefined
   const workspaceId = scope.type === 'workspace' || scope.type === 'project' ? scope.workspaceId : undefined
   const projectId = scope.type === 'project' ? scope.projectId : undefined
   const cleared = { ...options, maxAge: 0 }
   return [
-    tenantId !== undefined ? serialize(TENANT_COOKIE, tenantId, options) : serialize(TENANT_COOKIE, '', cleared),
+    tenantId !== undefined
+      ? serializeScopeCookie(names.tenant, tenantId, options)
+      : serializeScopeCookie(names.tenant, '', cleared),
     workspaceId !== undefined
-      ? serialize(WORKSPACE_COOKIE, workspaceId, options)
-      : serialize(WORKSPACE_COOKIE, '', cleared),
-    projectId !== undefined ? serialize(PROJECT_COOKIE, projectId, options) : serialize(PROJECT_COOKIE, '', cleared)
+      ? serializeScopeCookie(names.workspace, workspaceId, options)
+      : serializeScopeCookie(names.workspace, '', cleared),
+    projectId !== undefined
+      ? serializeScopeCookie(names.project, projectId, options)
+      : serializeScopeCookie(names.project, '', cleared)
   ]
 }
 

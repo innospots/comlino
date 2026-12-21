@@ -31,7 +31,17 @@ import { withLogContext, type LoggingService } from '@comlino/core/logging'
 import type { I18nService } from '@comlino/core/i18n'
 import type { ReadinessService } from '@comlino/core/runtime'
 import { ApiRegistry, type RouteDefinition } from '../api/index.js'
-import { createRequestContext, headerValue, parseScopeSelector, resolveRequestId, resolveTraceId, scopeCookies } from '../context/index.js'
+import {
+  cookiePolicyFromConfig,
+  createRequestContext,
+  headerValue,
+  parseScopeSelector,
+  resolveCookieNames,
+  resolveRequestId,
+  resolveTraceId,
+  scopeCookies,
+  type CookieNames
+} from '../context/index.js'
 import {
   AccessGuard,
   AnonymousAuthProvider,
@@ -150,12 +160,14 @@ export class HttpServer {
   private readonly declared = new Set<string>()
   private readonly staticPrefix?: string
   private readonly assetPrefixes: string[]
+  private readonly cookieNames: CookieNames
 
   constructor(private readonly options: HttpServerOptions) {
     this.staticPrefix = options.static
       ? (options.static.prefix ?? '/').replace(/\/+$/, '') || '/'
       : undefined
     this.assetPrefixes = (options.assets ?? []).map((asset) => normalizeAssetPrefix(asset.prefix))
+    this.cookieNames = resolveCookieNames(options.config.config.security?.cookie?.names)
     this.app = Fastify({
       logger: false,
       bodyLimit: options.bodyLimit ?? 1024 * 1024,
@@ -364,6 +376,17 @@ export class HttpServer {
   }
 
   private registerSystemRoutes(): void {
+    // Public client bootstrap config. Cookie names are not secrets (they appear in
+    // Set-Cookie anyway); browsers fetch this before the first request so custom
+    // `security.cookie.names` are honored by the CSRF/scope helpers.
+    this.options.api.registerSystem({
+      id: 'system.runtime.config',
+      method: 'GET',
+      path: '/api/runtime-config',
+      access: { type: 'public' },
+      responseMode: 'native',
+      handler: () => ({ cookieNames: this.cookieNames })
+    })
     this.options.api.registerSystem({
       id: 'system.health.live',
       method: 'GET',
@@ -450,6 +473,7 @@ export class HttpServer {
       // selector parsing covers token/legacy flows. Cookies remain a mirror and
       // URL query parameters are never consulted.
       cookieHeader: headerValue(request.headers, 'cookie'),
+      cookieNames: this.cookieNames,
       ...(allowHeaderScope
         ? {
             scopeHeader: headerValue(request.headers, 'x-comlino-scope'),
@@ -552,13 +576,10 @@ export class HttpServer {
             },
             'SCOPE_STALE cookie resynced from session'
           )
-          const cookie = this.options.config.config.security?.cookie
+          const cookie = cookiePolicyFromConfig(this.options.config.config.security?.cookie)
           reply.header(
             'set-cookie',
-            scopeCookies(sessionScope, {
-              secure: cookie?.secure ?? false,
-              sameSite: cookie?.sameSite ?? 'lax'
-            })
+            scopeCookies(sessionScope, cookie)
           )
         }
       }

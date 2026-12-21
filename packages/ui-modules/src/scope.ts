@@ -11,6 +11,7 @@
  * re-checks ownership before writing, and every later request re-validates
  * authorization and data scope. URL query parameters are never used.
  */
+import { DEFAULT_COOKIE_NAMES } from './cookies.js'
 import { withCsrfHeader } from './csrf.js'
 
 /** Server route that validates a selection and rewrites the scope cookies. */
@@ -41,7 +42,13 @@ export type SwitchScopeResult =
  */
 export async function switchScope(
   selection: ScopeSelection,
-  options: { endpoint?: string; fetch?: typeof fetch; cookieHeader?: string } = {}
+  options: {
+    endpoint?: string
+    fetch?: typeof fetch
+    cookieHeader?: string
+    /** Override the CSRF cookie name; defaults to the configured runtime name. */
+    csrfCookieName?: string
+  } = {}
 ): Promise<SwitchScopeResult> {
   const doFetch = options.fetch ?? fetch
   const request = withCsrfHeader(
@@ -53,7 +60,8 @@ export async function switchScope(
       cache: 'no-store' as RequestCache,
       body: JSON.stringify(selection)
     },
-    options.cookieHeader
+    options.cookieHeader,
+    options.csrfCookieName
   )
   let response: Response
   try {
@@ -102,9 +110,9 @@ export function readCookie(name: string, cookieHeader?: string): string | undefi
   return undefined
 }
 
-/** Cookie carrying the selected tenant id (mirrors the server constant). */
-export const TENANT_COOKIE = 'comlino_tenant'
-/** Cookie carrying the selected workspace id. */
-export const WORKSPACE_COOKIE = 'comlino_workspace'
-/** Cookie carrying the selected project id. */
-export const PROJECT_COOKIE = 'comlino_project'
+/** Default cookie carrying the selected tenant id (mirrors the server default). */
+export const TENANT_COOKIE = DEFAULT_COOKIE_NAMES.tenant
+/** Default cookie carrying the selected workspace id. */
+export const WORKSPACE_COOKIE = DEFAULT_COOKIE_NAMES.workspace
+/** Default cookie carrying the selected project id. */
+export const PROJECT_COOKIE = DEFAULT_COOKIE_NAMES.project

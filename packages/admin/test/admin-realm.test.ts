@@ -1019,6 +1019,8 @@ describe('route access declarations', () => {
     // Idempotent logout: an expired session must still be able to clear its
     // cookies, and revoking an unknown token is a no-op.
     'POST /api/auth/logout',
+    // Public client bootstrap: exposes only configured cookie names (not secrets).
+    'GET /api/runtime-config',
     // Liveness/readiness for the orchestrator; they expose no business data.
     'GET /health/live',
     'GET /health/ready'

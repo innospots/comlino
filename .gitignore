@@ -63,3 +63,4 @@ examples/*/data/*
 examples/*/logs/
 examples/*/extensions/*
 !examples/*/extensions/.gitkeep
+examples/*/distribution/

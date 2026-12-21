@@ -3,6 +3,7 @@ import { consoleContributionSource, createConsoleComponents, resolveConsoleCapab
 import type { ConfigService } from '@comlino/core/config'
 import type { ComlinoComponentDefinition, ContributionSnapshot, ResourceCatalogDeclaration } from '@comlino/core/runtime'
 import type { ApiRegistry } from '@comlino/service'
+import { cookiePolicyFromConfig } from '@comlino/service/context'
 import { adminRealmEntities } from './entities.js'
 import { registerAuditEndpoints } from './audit/endpoint/register-audit-endpoints.js'
 import { registerDictionaryEndpoints } from './dictionary/endpoint/register-dictionary-endpoints.js'
@@ -47,10 +48,7 @@ export function createAdminComponents(options: Omit<ConsoleComponentOptions, 're
       const api = ctx.get('api') as ApiRegistry
       const snapshot = options.snapshot ?? ctx.get('contributions') as ContributionSnapshot
       const config = ctx.get('config') as ConfigService
-      const cookie = {
-        secure: config.config.security?.cookie?.secure ?? false,
-        sameSite: config.config.security?.cookie?.sameSite ?? 'lax'
-      }
+      const cookie = cookiePolicyFromConfig(config.config.security?.cookie)
       registerAuditEndpoints(api, ctx.get('audit') as AuditService)
       registerDictionaryEndpoints(api, ctx.get('dictionaries') as DictionaryService)
       registerIamEndpoints(api, ctx.get('iam') as IamService, snapshot.resources, snapshot.resourceCatalogs)

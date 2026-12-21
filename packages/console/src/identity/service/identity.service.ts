@@ -23,7 +23,16 @@ import type { DatabaseService, BoundaryRepository } from '@comlino/core/database
 import type { FilterQuery } from '@mikro-orm/core'
 import type { PasswordHasher } from '@comlino/core/security'
 import type { TokenService } from '@comlino/core/security'
-import { ScopeAccessHandler, type AuthProvider, type AuthenticationRequest, type AuthenticatedIdentity } from '@comlino/service'
+import {
+  ScopeAccessHandler,
+  parseCookieHeader,
+  resolveCookieNames,
+  type AuthProvider,
+  type AuthenticationRequest,
+  type AuthenticatedIdentity,
+  type CookieNameOverrides,
+  type CookieNames
+} from '@comlino/service'
 import type { IdentityEntitySet } from '../domain/types/index.js'
 import type { UserBase, CredentialBase, SessionBase } from '../domain/entity/index.js'
 import { MembershipEntity, TenantRecord } from '../../tenant/domain/entity/index.js'
@@ -58,6 +67,8 @@ export interface IdentityServiceOptions {
   passwords: PasswordHasher
   tokens: TokenService
   sessionTtlMs?: number
+  /** Optional cookie-name overrides; defaults preserve `comlino_*` names. */
+  cookieNames?: CookieNameOverrides
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
   /** Called after registration/login; used for personal/single tenant provisioning. */
   onUserReady?: (user: SafeUser) => void | Promise<void>
@@ -158,12 +169,14 @@ export class IdentityService {
   private readonly credentials: BoundaryRepository<CredentialBase>
   private readonly sessions: BoundaryRepository<SessionBase>
   private readonly memberships: BoundaryRepository<MembershipEntity>
+  private readonly cookieNames: CookieNames
   readonly authProvider: AuthProvider
   readonly scopeAccessHandler: ScopeAccessHandler
 
   constructor(options: IdentityServiceOptions, db: DatabaseService) {
     this.options = options
     this.db = db
+    this.cookieNames = resolveCookieNames(options.cookieNames)
     this.users = db.boundaryRepository(options.entities.user, { applicationId: options.applicationId })
     this.credentials = db.boundaryRepository(options.entities.credential, { applicationId: options.applicationId })
     this.sessions = db.boundaryRepository(options.entities.session, {})
@@ -419,7 +432,7 @@ export class IdentityService {
     const bearer = (Array.isArray(authorization) ? authorization[0] : authorization)?.replace(/^Bearer\s+/i, '')
     const cookie = request.headers.cookie
     const cookieValue = Array.isArray(cookie) ? cookie[0] : cookie
-    const sessionFromCookie = cookieValue?.split(';').map((part) => part.trim()).find((part) => part.startsWith('comlino_session='))?.split('=')[1]
+    const sessionFromCookie = parseCookieHeader(cookieValue)[this.cookieNames.session]
     const token = bearer ?? sessionFromCookie
     if (!token) return undefined
     const digest = this.options.tokens.digestToken(token)
@@ -567,11 +580,7 @@ export class IdentityService {
     if (header('authorization')) return true
 
     const cookieValue = header('cookie')
-    const sessionToken = cookieValue
-      ?.split(';')
-      .map((part) => part.trim())
-      .find((part) => part.startsWith('comlino_session='))
-      ?.slice('comlino_session='.length)
+    const sessionToken = parseCookieHeader(cookieValue)[this.cookieNames.session]
     if (!sessionToken) return true
 
     const session = await this.sessions.findOne({ sessionHash: this.options.tokens.digestToken(sessionToken) })

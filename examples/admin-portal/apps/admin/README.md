@@ -230,7 +230,8 @@ fixture 用户默认 disabled；本地演示请在 bootstrap/users.yaml 替换�
   guard 重定向的目标），并用只含 `PageOutlet` 的 `login` 布局避免套后台外壳。
 - 应用自己**不再**声明 `pages/login.page.yaml`：同一个 id / path 只能声明一次，
   重复声明会让加载器启动时报 `Duplicate sitemap entry`。
-- 登录接口：`POST /api/auth/login`，返回 token/csrfToken 并设置 `comlino_session`。
+- 登录接口：`POST /api/auth/login`，返回 token/csrfToken 并设置 `adm_session`
+  （由 `security.cookie.names.session` 配置）。
 - Admin 请求不依赖 Portal 的租户数据域；运营接口使用 system scope 授权，跨租户查询走显式全局/边界仓库，数据域路由声明 `dataScope`。
 - Admin 不共享 Portal 的用户、Token、Session 或 Auth Key。
 - 首次管理员由 `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` 创建。
@@ -265,7 +266,7 @@ pnpm start
 
 - Portal 和 Admin 共享 `data/application.db`；不要在两个 app 同时执行 `createSchema`
   以外的 schema 破坏性操作。
-- 两个 app 都在同一 host 时使用同名 `comlino_session` Cookie；本地同时登录建议
-  Admin 用 `localhost:8101`，Portal 用 `127.0.0.1:8102`。
+- Admin 与 Portal 已分别配置 `adm_*` / `ptl_*` 的 `security.cookie.names`；
+  同一 host 不同端口同时登录不会互相覆盖 Cookie。
 - SQLite 并发写入有限；同时登录/写入可能遇到 `database is locked`。
 - `/tenants`、`/admin/users` 等 console/admin 页面需要在 `sitemap.yaml` 有菜单项才能路由。

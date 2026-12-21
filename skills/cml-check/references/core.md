@@ -96,6 +96,8 @@ base YAML -> profile overlay -> ${ENV} interpolation -> env overrides
 - Plaintext secret values are rejected; use `${ENV_VAR}` or a secret reference.
 - SQLite is rejected for `test` and `prod`.
 - Production requires Secure cookies and rejects HMR.
+- `security.cookie.names` optionally overrides the five framework cookie names; omitted
+  keys use defaults and resolved names must be distinct valid cookie tokens.
 - `credentials: true` plus wildcard CORS origins is rejected.
 - `ConfigService.dataDir` must reflect the loader's resolved data directory;
   `core.storage` uses it.

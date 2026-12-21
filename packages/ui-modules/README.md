@@ -23,7 +23,7 @@
 
 | 入口 | 运行环境 | 内容 |
 |---|---|---|
-| `@comlino/ui-modules` | **浏览器安全**（无 Node 内建） | `mergeModuleExtensions()` |
+| `@comlino/ui-modules` | **浏览器安全**（无 Node 内建） | `mergeModuleExtensions()`、CSRF/作用域 cookie 辅助 |
 | `@comlino/ui-modules/vite` | Node | `comlinoModules()` Vite 插件、`generateModulesCode()`、`readConfiguredModules()` |
 | `@comlino/ui-modules/discover` | Node | `discoverFrontendModules()` |
 | `@comlino/ui-modules/layout` | 两侧皆可 | 默认 admin 布局 DSL 文档 |
@@ -113,7 +113,33 @@ window.addEventListener(SCOPE_CHANGED_EVENT, () => {
 `switchScope()` 调用 `POST /api/auth/scope`（自动带 CSRF 头），服务端先校验归属，再
 更新权威 session 数据域并返回镜像 cookie；成功后派发 `comlino:scope-changed` 事件。
 `SCOPE_ENDPOINT`、`TENANT_COOKIE` / `WORKSPACE_COOKIE` / `PROJECT_COOKIE` 常量同样从
-根入口导出。浏览器数据域以服务端 session 为准，不要手改 cookie 或把 scope 放进 URL。
+根入口导出（它们是默认名称）。浏览器数据域以服务端 session 为准，不要手改 cookie 或把
+scope 放进 URL。
+
+### 3.4 可配置 Cookie 名称（浏览器安全）
+
+服务端 `security.cookie.names` 可覆盖 `session`/`csrf`/`tenant`/`workspace`/`project`
+五类 cookie 名称，省略项使用默认 `comlino_*`。浏览器入口应在渲染前加载服务端解析结果：
+
+```tsx
+// src/web/main.tsx
+import { loadRuntimeCookieNames } from '@comlino/ui-modules'
+
+void loadRuntimeCookieNames().finally(() => {
+  createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+})
+```
+
+`loadRuntimeCookieNames()` 读取公开端点 `GET /api/runtime-config` 的 `cookieNames` 并写入
+当前客户端运行时；失败时保留当前/默认名称。相关 API：
+
+- `configureCookieNames(overrides?)` / `getCookieNames()` / `DEFAULT_COOKIE_NAMES`；
+- `readCsrfToken(cookieHeader?, cookieName?)`、`withCsrfHeader(request, cookieHeader?, cookieName?)`：
+  默认读取当前配置的 CSRF cookie 名称，也支持显式传入名称；
+- `switchScope(selection, options)` 自动使用当前 CSRF 名称，可用 `options.csrfCookieName` 覆盖。
+
+读取作用域镜像 cookie 时使用 `getCookieNames().tenant` / `.workspace` / `.project`，不要
+写死默认常量。
 
 ---
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Build self-contained release tarballs, one per realm.
+ * Build self-contained distribution tarballs, one per realm.
  *
- * A release package contains:
+ * Output: `distribution/<name>.tgz` (ignored by git).
+ * A distribution package contains:
  *   apps/<realm>/        built server + web + config + shell YAML
  *   extensions/          only the artifacts enabled for that realm
  *   packages/            framework/example package dists needed by node resolution
@@ -29,7 +30,7 @@ import { parse } from 'yaml'
 
 const projectRoot = join(import.meta.dirname, '..')
 const repoRoot = join(projectRoot, '..', '..')
-const releaseRoot = join(projectRoot, 'release')
+const distributionRoot = join(projectRoot, 'distribution')
 const requested = process.argv.slice(2).filter((value) => value === 'portal' || value === 'admin')
 const realms = requested.length > 0 ? requested : ['portal', 'admin']
 
@@ -139,7 +140,7 @@ function releaseRealm(realm) {
   }
 
   const name = `admin-portal-${realm}-${appPackage.version}`
-  const staging = join(releaseRoot, `.staging-${realm}`)
+  const staging = join(distributionRoot, `.staging-${realm}`)
   rmSync(staging, { recursive: true, force: true })
   mkdirSync(staging, { recursive: true })
 
@@ -265,8 +266,8 @@ runtime-only node_modules tree (build/client tooling is pruned). Logs go to \`lo
 `
   )
 
-  mkdirSync(releaseRoot, { recursive: true })
-  const output = join(releaseRoot, `${name}.tgz`)
+  mkdirSync(distributionRoot, { recursive: true })
+  const output = join(distributionRoot, `${name}.tgz`)
   execFileSync('tar', ['-czf', output, '-C', staging, '.'], { stdio: 'inherit' })
   rmSync(staging, { recursive: true, force: true })
   const size = execFileSync('du', ['-sh', output], { encoding: 'utf8' }).trim()

@@ -6,15 +6,28 @@
  * per endpoint, which silently downgraded a session cookie to `SameSite=Lax`
  * without `Secure` even when the configuration demanded otherwise.
  *
+ * Cookie names default to the historical `comlino_*` keys and may be overridden
+ * via `security.cookie.names` so applications sharing a hostname on different
+ * ports (cookies are not port-scoped) do not overwrite each other's login state.
+ *
  * `set-cookie` cannot be folded into one comma-separated header (RFC 6265); every
  * function here returns one string per cookie, and the HTTP adapter emits one
  * header per string.
  */
+import {
+  DEFAULT_COOKIE_NAMES,
+  resolveCookieNames,
+  type CookieNameOverrides,
+  type CookieNames
+} from '@comlino/core/config'
+
+export { DEFAULT_COOKIE_NAMES, resolveCookieNames }
+export type { CookieNameOverrides, CookieNames }
 
 /** Cookie holding the session token; `httpOnly`, so scripts cannot read it. */
-export const SESSION_COOKIE = 'comlino_session'
+export const SESSION_COOKIE = DEFAULT_COOKIE_NAMES.session
 /** Cookie holding the CSRF token; readable by scripts by design (double submit). */
-export const CSRF_COOKIE = 'comlino_csrf'
+export const CSRF_COOKIE = DEFAULT_COOKIE_NAMES.csrf
 
 /** Deployment cookie policy; mirrors `security.cookie`. */
 export interface CookiePolicy {
@@ -24,14 +37,46 @@ export interface CookiePolicy {
   sameSite?: 'lax' | 'strict' | 'none'
   /** `Path` attribute; defaults to `/`. */
   path?: string
+  /** Optional per-cookie name overrides; omitted names use framework defaults. */
+  names?: CookieNameOverrides
 }
 
 /** Attributes specific to one cookie. */
-export interface CookieAttributes extends CookiePolicy {
+export interface CookieAttributes {
+  /** `Secure` attribute. Required in production. */
+  secure?: boolean
+  /** `SameSite` attribute; defaults to `Lax`. */
+  sameSite?: 'lax' | 'strict' | 'none'
+  /** `Path` attribute; defaults to `/`. */
+  path?: string
   /** Lifetime in seconds; omit for a session cookie, `0` to delete. */
   maxAge?: number
   /** Sets `HttpOnly`, so page scripts cannot read the value. */
   httpOnly?: boolean
+}
+
+/** Build the transport policy from `security.cookie` configuration. */
+export function cookiePolicyFromConfig(
+  cookie:
+    | {
+        secure?: boolean
+        sameSite?: 'lax' | 'strict' | 'none'
+        path?: string
+        names?: CookieNameOverrides
+      }
+    | undefined
+): CookiePolicy {
+  return {
+    secure: cookie?.secure ?? false,
+    sameSite: cookie?.sameSite ?? 'lax',
+    ...(cookie?.path !== undefined ? { path: cookie.path } : {}),
+    ...(cookie?.names !== undefined ? { names: cookie.names } : {})
+  }
+}
+
+function attributesOf(policy: CookiePolicy): CookieAttributes {
+  const { names: _names, ...attributes } = policy
+  return attributes
 }
 
 function sameSiteValue(value: CookiePolicy['sameSite']): string {
@@ -70,13 +115,16 @@ export function sessionCookies(
   input: { token: string; csrfToken: string; maxAge: number },
   policy: CookiePolicy = {}
 ): string[] {
+  const names = resolveCookieNames(policy.names)
+  const attributes = attributesOf(policy)
   return [
-    serializeCookie(SESSION_COOKIE, input.token, { ...policy, maxAge: input.maxAge, httpOnly: true }),
-    serializeCookie(CSRF_COOKIE, input.csrfToken, { ...policy, maxAge: input.maxAge })
+    serializeCookie(names.session, input.token, { ...attributes, maxAge: input.maxAge, httpOnly: true }),
+    serializeCookie(names.csrf, input.csrfToken, { ...attributes, maxAge: input.maxAge })
   ]
 }
 
 /** Cookies that delete a name; used on logout so the browser drops the value. */
 export function clearedCookies(names: ReadonlyArray<string>, policy: CookiePolicy = {}): string[] {
-  return names.map((name) => serializeCookie(name, '', { ...policy, maxAge: 0 }))
+  const attributes = attributesOf(policy)
+  return names.map((name) => serializeCookie(name, '', { ...attributes, maxAge: 0 }))
 }

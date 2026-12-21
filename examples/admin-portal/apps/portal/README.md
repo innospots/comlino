@@ -220,11 +220,12 @@ fixture 用户默认 disabled；本地演示请在 bootstrap/users.yaml 替换�
 ## 7. 登录与身份
 
 - 登录页：`src/server/yaml/pages/login.page.yaml`，路由 `/login`，使用 Pactor Login block。
-- 登录接口：`POST /api/auth/login`，返回 token/csrfToken、`dataScope` 并设置 `comlino_session`。
+- 登录接口：`POST /api/auth/login`，返回 token/csrfToken、`dataScope` 并设置
+  `ptl_session`（由 `security.cookie.names.session` 配置）。
 - 注册：`POST /api/auth/register`，自动创建个人 Tenant。
 - `src/web/host/tenant.ts` 在挂载 sitemap 前解析当前租户，并调用
   `POST /api/auth/scope` 让服务端把选择写入 session 数据域（权威）并下发
-  `comlino_tenant` cookie 镜像。之后 `/api/sitemap`、`/api/pages/:id` 和模块接口由
+  `ptl_tenant` cookie 镜像。之后 `/api/sitemap`、`/api/pages/:id` 和模块接口由
   服务端 session 数据域定位 scope，URL query 参数与手改 cookie 不改变数据域。
 - Portal 缺少 tenant（未登录或没有成员关系）时数据域为 `none`（fail closed），权限为空，
   菜单被过滤，页面回落到公开页，而不是报错。
@@ -259,7 +260,7 @@ pnpm start
 ## 10. 本地注意事项
 
 - Portal 和 Admin 共享 `data/application.db`；Identity 表分离（`ptl_*` / `adm_*`）。
-- 两个 app 都在同一 host 时使用同名 `comlino_session` Cookie；本地切换登录建议
-  Portal 用 `127.0.0.1:8102`，Admin 用 `localhost:8101`。
+- Admin 与 Portal 已分别配置 `adm_*` / `ptl_*` 的 `security.cookie.names`；
+  同一 host 不同端口同时登录不会互相覆盖 Cookie。
 - SQLite 写入并发有限；同时登录/写入可能遇到 `database is locked`，重试或使用 MySQL。
 - `scripts/dev.mjs` 先启动 Portal、ready 后再启动 Admin，避免共享库建表竞争。

@@ -1,4 +1,5 @@
 /** Browser API helpers for the multi-tenant example pages. */
+import { readCsrfToken } from '@comlino/ui-modules'
 
 export const LAST_TENANT_COOKIE = 'comlino_last_tenant'
 
@@ -23,17 +24,6 @@ export interface MemberRow {
   userId: string
   status: string
   joinedAt: string
-}
-
-function readCsrfToken(): string | undefined {
-  if (typeof document === 'undefined') return undefined
-  for (const part of document.cookie.split(';')) {
-    const trimmed = part.trim()
-    if (trimmed.startsWith('comlino_csrf=')) {
-      return decodeURIComponent(trimmed.slice('comlino_csrf='.length))
-    }
-  }
-  return undefined
 }
 
 export function readLastTenant(): string | undefined {

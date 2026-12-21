@@ -28,6 +28,10 @@ pnpm dev               # 8101 admin / 8102 portal
 - Portal: http://127.0.0.1:8102
 - Admin: http://127.0.0.1:8101 ，Swagger: http://127.0.0.1:8101/docs
 
+两个 app 运行在同一主机不同端口，而浏览器 Cookie 不区分端口。示例分别配置
+`adm_*` 与 `ptl_*` 的 `security.cookie.names`，避免登录态、CSRF 与作用域 cookie
+互相覆盖；自定义部署同样按服务配置 `security.cookie.names`，省略项回退 `comlino_*` 默认值。
+
 Admin 首次启动时，`BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD` 会创建一次
 super-admin。没有内置弱密码账号。
 
@@ -207,10 +211,12 @@ pnpm release:admin
 产物：
 
 ```text
-release/
+distribution/
 ├── admin-portal-portal-0.1.0.tgz
 └── admin-portal-admin-0.1.0.tgz
 ```
+
+`distribution/` 是本地打包部署目录，已在 `.gitignore` 中忽略，不提交到仓库。
 
 每个包是一个独立的、可解包运行的服务目录：
 
@@ -242,10 +248,10 @@ COMLINO_PROFILE=dev ./scripts/service.sh start
 ```
 
 `scripts/service.sh` 是 POSIX sh 封装，可在 macOS、Linux、WSL 和 Git Bash 中使用；
-脚本会自动定位 release 目录、检查 Node 版本，并转发到 `scripts/service.mjs`。原生
+脚本会自动定位 distribution 目录、检查 Node 版本，并转发到 `scripts/service.mjs`。原生
 Windows 可直接运行 `node scripts/service.mjs start|stop|restart|status`。
 
-release 包只内置运行时 node_modules（已剔除 TypeScript/Vite/Vitest/esbuild/rolldown/
+发布包只内置运行时 node_modules（已剔除 TypeScript/Vite/Vitest/esbuild/rolldown/
 React/Pactor client 等构建期依赖，并删除 sourcemap），当前 tgz 约 73MB，解包约 276MB；
 其中绝大部分是 MikroORM/Fastify/Pino/数据库驱动和原生 `better-sqlite3`。生产镜像通常
 会把 node_modules 作为独立层缓存；这里保留自包含是为了“解包即可运行”。

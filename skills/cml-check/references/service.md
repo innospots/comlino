@@ -85,7 +85,9 @@ ports are anonymous authentication + deny authorization.
 
 - Incoming request/trace ids are reused only when they match the strict pattern.
 - Scope selectors resolve from explicit `x-comlino-scope` / per-id headers, then scope
-  cookies; URL query parameters are always ignored.
+  cookies; URL query parameters are always ignored. Cookie names default to `comlino_*`
+  and are overridden by `security.cookie.names` (partial; omitted keys fall back);
+  `GET /api/runtime-config` exposes the resolved `cookieNames` for the browser helpers.
 - For cookie-authenticated browser sessions, the server-side session `dataScope` is
   authoritative and cookies are only a UI mirror; a mismatch logs `SCOPE_STALE` and
   rewrites the cookies. Legacy sessions (`scope_version < 0`) fall back to the selector

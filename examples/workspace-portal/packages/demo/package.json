@@ -33,6 +33,7 @@
     "@comlino/console": "workspace:*",
     "@comlino/core": "workspace:*",
     "@comlino/service": "workspace:*",
+    "@comlino/ui-modules": "workspace:*",
     "@mikro-orm/decorators": "^7.2.13",
     "cordis": "4.0.0-rc.14"
   },

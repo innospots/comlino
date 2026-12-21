@@ -1,8 +1,8 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ConfigError, ConfigService, deepMerge, expandEnv, loadApplicationConfig } from '@comlino/core/config'
+import { ConfigError, ConfigService, applicationSchema, deepMerge, expandEnv, loadApplicationConfig } from '@comlino/core/config'
 
 const roots: string[] = []
 async function makeRoot(): Promise<string> {
@@ -125,6 +125,51 @@ describe('configuration', () => {
       env: { NODE_ENV: 'production', COMLINO_MASTER_KEY: 'x' }
     })
     expect(config.application.profile).toBe('dev')
+  })
+
+  it('keeps the runtime application schema and published JSON schema in sync', async () => {
+    const published = JSON.parse(
+      await readFile(join(process.cwd(), 'schemas', 'config', 'application.schema.json'), 'utf8')
+    ) as unknown
+    expect(published).toEqual(applicationSchema)
+  })
+
+  it('accepts partial cookie-name overrides and rejects invalid or colliding names', async () => {
+    const cookieLine = 'cookie: {secure: false, httpOnly: true, sameSite: lax}'
+    const withNames = (names: string) => base.replace(
+      cookieLine,
+      `cookie:\n    secure: false\n    httpOnly: true\n    sameSite: lax\n    names:\n${names}`
+    )
+
+    const root = await makeRoot()
+    await writeFile(
+      join(root, 'config', 'application.dev.yaml'),
+      withNames('      session: admin_session\n      csrf: admin_csrf')
+    )
+    const config = await loadApplicationConfig({
+      root,
+      profile: 'dev',
+      env: { ...process.env, COMLINO_MASTER_KEY: 'x' }
+    })
+    expect(config.security?.cookie.names).toEqual({ session: 'admin_session', csrf: 'admin_csrf' })
+
+    const invalid = await makeRoot()
+    await writeFile(
+      join(invalid, 'config', 'application.dev.yaml'),
+      withNames('      session: "bad name"')
+    )
+    await expect(loadApplicationConfig({ root: invalid, profile: 'dev' })).rejects.toThrow(
+      /Invalid application configuration/
+    )
+
+    const duplicate = await makeRoot()
+    await writeFile(
+      join(duplicate, 'config', 'application.dev.yaml'),
+      withNames('      session: comlino_csrf')
+    )
+    await expect(loadApplicationConfig({ root: duplicate, profile: 'dev' })).rejects.toThrow(
+      /distinct cookie names/
+    )
   })
 
   it('applies profile overlays and environment overrides', async () => {

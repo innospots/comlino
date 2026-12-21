@@ -90,6 +90,11 @@ Reference: [console](../cml-check/references/console.md),
   verified selection after fallback.
 - `security.scopeHeaders: 'service-only'` ignores `x-comlino-*` scope headers for user
   principals; default `any` is compatibility-only.
+- Cookie names default to `comlino_session`/`comlino_csrf`/`comlino_tenant`/
+  `comlino_workspace`/`comlino_project`; same-host different-port deployments override
+  `security.cookie.names` per service (omitted keys default). Server/session parsing and
+  browser helpers must use the resolved names exposed by `/api/runtime-config` and
+  `loadRuntimeCookieNames()`; never hard-code default names in new code.
 - Default deny; explicit DENY wins; scope/binding validity is rechecked. IAM does not
   generate tenant row predicates; entity data scope is enforced by repositories.
 - Portal role/grant/binding/user operations filter by tenant.

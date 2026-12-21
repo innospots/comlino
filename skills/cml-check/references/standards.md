@@ -60,6 +60,11 @@ base <- core <- service <- console <- admin / portal
   `tenantId` / `workspaceId` / `projectId` and `scopeVersion`; scope cookies are only a
   mirror and URL query parameters never select scope. Legacy sessions fall back once and
   commit the verified selection.
+- Cookie names default to `comlino_session` / `comlino_csrf` / `comlino_tenant` /
+  `comlino_workspace` / `comlino_project`. Multi-service deployments sharing a hostname
+  across ports (cookies ignore ports) configure distinct `security.cookie.names`; code
+  must resolve names through the cookie helpers/runtime config, never hard-code them.
+  Session/CSRF/scope helpers and the browser `loadRuntimeCookieNames()` must stay in sync.
 - Portal with no selected data scope resolves to `none` (fail closed); non-Portal realms
   default to `system`. `security.scopeHeaders: 'service-only'` disallows scope headers for
   user principals.
@@ -156,6 +161,8 @@ never edit published versions or hand-edit `latest/`/CLI templates.
   Admin roles system-scoped; Portal roles tenant-scoped. Idempotent, no password overwrite.
 - `comlino release` produces per-realm tgz + SHA-256; production deployment packages add
   vendored runtime dependencies, SBOM/signature and `scripts/service.sh`/`service.mjs`.
+- Local packaging/deployment output uses `distribution/` and is git-ignored (`*.tgz`,
+  `distribution/`); packed tarballs are build artifacts and must not be committed.
 
 ## Composition presets
 

@@ -12,6 +12,7 @@ import addFormatsImport from 'ajv-formats'
 import { parse as parseYaml } from 'yaml'
 import type { Realm } from '@comlino/base'
 import { applicationSchema } from './application.schema.js'
+import { resolveCookieNames, type CookieNameOverrides } from './cookie-names.js'
 
 /** Supported deployment profiles. `unit` is for isolated tests; test/prod reject SQLite. */
 export type AppProfile = 'dev' | 'unit' | 'test' | 'prod'
@@ -98,7 +99,13 @@ export interface ApplicationConfig {
     defaultPolicy: 'deny'
     requireAccessDeclaration: true
     csrf: boolean
-    cookie: { secure: boolean; httpOnly: true; sameSite: 'lax' | 'strict' | 'none' }
+    cookie: {
+      secure: boolean
+      httpOnly: true
+      sameSite: 'lax' | 'strict' | 'none'
+      /** Optional cookie-name overrides; omitted names use framework defaults. */
+      names?: CookieNameOverrides
+    }
     /** Header scope selectors are kept for compatibility by default; use 'service-only' to restrict them. */
     scopeHeaders?: 'any' | 'service-only'
     keyProvider: { type: 'environment'; reference: string }
@@ -391,6 +398,15 @@ export async function loadApplicationConfig(options: ConfigLoadOptions): Promise
   }
   if (profile === 'prod' && config.security && config.security.cookie.secure !== true) {
     throw new ConfigError('Production cookies must be Secure')
+  }
+  if (config.security?.cookie?.names) {
+    const resolved = resolveCookieNames(config.security.cookie.names)
+    if (new Set(Object.values(resolved)).size !== Object.keys(resolved).length) {
+      throw new ConfigError(
+        'security.cookie.names must resolve to distinct cookie names',
+        'security.cookie.names'
+      )
+    }
   }
   resolveDatabasePaths(config, root, dataDir)
   // Every path in `web` is declared relative to the application root but may

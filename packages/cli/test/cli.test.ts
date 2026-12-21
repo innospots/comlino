@@ -34,6 +34,8 @@ describe('cli scaffolding', () => {
     expect(existsSync(join(root, 'database', 'schema', 'mysql', 'ddl', '002_framework_migration.sql'))).toBe(true)
     expect(existsSync(join(root, 'database', 'schema', 'postgresql', 'dml', '001_console_seed.sql'))).toBe(true)
     expect(existsSync(join(root, 'database', 'schema', 'manifest.json'))).toBe(true)
+    const clientMain = await readFile(join(root, 'apps', 'portal', 'src', 'web', 'main.tsx'), 'utf8')
+    expect(clientMain).toContain('loadRuntimeCookieNames')
     const app = await readFile(join(root, 'apps', 'portal', 'src', 'server', 'app.ts'), 'utf8')
     expect(app).toContain('createPortalPreset')
     expect(app).toContain("applicationId: config.application.id")

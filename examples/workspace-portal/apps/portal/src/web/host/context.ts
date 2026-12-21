@@ -10,12 +10,7 @@
  * `ScopeAccessHandler` re-validates membership/parent chains before persistence
  * or data access, and URL query parameters never select scope.
  */
-import {
-  TENANT_COOKIE,
-  WORKSPACE_COOKIE,
-  readCookie,
-  switchScope
-} from '@comlino/ui-modules'
+import { getCookieNames, readCookie, switchScope } from '@comlino/ui-modules'
 
 /** The selection this realm resolved, mirrored in module state for diagnostics. */
 let currentTenant: string | undefined
@@ -124,7 +119,7 @@ export async function resolveActiveScope(): Promise<void> {
   const tenant = firstActive(tenants)
   if (!tenant) return
 
-  if (readCookie(TENANT_COOKIE) !== tenant.id) {
+  if (readCookie(getCookieNames().tenant) !== tenant.id) {
     // Selecting the tenant also clears any workspace/project from another tenant,
     // so the next read cannot be authorized by a stale parent.
     if (!(await switchScope({ tenantId: tenant.id })).ok) return
@@ -133,7 +128,7 @@ export async function resolveActiveScope(): Promise<void> {
 
   const workspaces = await fetchJson<Array<{ id: string; status: string }>>('/api/workspaces')
   const pathWorkspaceId = workspaceIdFromPath()
-  const cookieWorkspaceId = readCookie(WORKSPACE_COOKIE)
+  const cookieWorkspaceId = readCookie(getCookieNames().workspace)
   const workspace =
     (pathWorkspaceId !== undefined
       ? (workspaces ?? []).find((row) => row.id === pathWorkspaceId) ?? { id: pathWorkspaceId, status: 'ACTIVE' }

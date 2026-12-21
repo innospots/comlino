@@ -48,7 +48,7 @@ async function call(
   const headers: Record<string, string> = { accept: 'application/json' }
   const cookie = [...jar.entries()].map(([name, value]) => `${name}=${value}`).join('; ')
   if (cookie !== '') headers.cookie = cookie
-  const csrf = jar.get('comlino_csrf')
+  const csrf = jar.get('ws_csrf')
   if (csrf && method !== 'GET' && method !== 'HEAD') headers['x-comlino-csrf'] = csrf
   if (body !== undefined) headers['content-type'] = 'application/json'
   const response = await http.inject({

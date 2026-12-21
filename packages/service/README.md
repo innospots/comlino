@@ -513,9 +513,14 @@ interface AuthProvider {
 Console Identity 默认支持（实现：`packages/console/src/identity/service/identity.service.ts`）：
 
 - `Authorization: Bearer <session-token>`
-- Cookie `comlino_session=<token>`
+- Cookie `<security.cookie.names.session>`（默认 `comlino_session`）`=<token>`
 
 认证优先级：`Authorization: Bearer` 先于 Cookie；无效 Bearer 不会回退到 Cookie。
+
+Cookie 名称由 `security.cookie.names` 的 `session`/`csrf`/`tenant`/`workspace`/`project`
+控制，未配置项使用 `comlino_*` 默认名称；名称格式不合法或解析后重复会让配置加载失败。
+`GET /api/runtime-config`（public、native）返回 `{ cookieNames }`，供浏览器端
+`@comlino/ui-modules` 的 `loadRuntimeCookieNames()` 在首次渲染前同步自定义名称。
 
 认证结果：
 
@@ -578,6 +583,9 @@ Scope 表示请求当前所处的位置（`none`/`system`/`platform`/`tenant`/`w
 Cookie: comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1
 ```
 
+（以上为默认名称；配置了 `security.cookie.names` 时使用对应 `tenant`/`workspace`/`project`
+名称，认证 cookie 与 CSRF cookie 名称同理。）
+
 修改选择通过唯一写入接口 `POST /api/auth/scope`：
 
 ```http
@@ -593,7 +601,8 @@ x-comlino-csrf: <comlino_csrf>
 - 成功后先持久化 session 字段并递增 `scope_version`，再返回新的镜像 `Set-Cookie`；
 - 响应体返回 `scope`、`dataScope`、`scopeVersion`；普通响应带 `x-comlino-scope-version`；
 - 请求体缺省的层级会被清除，从 project 切回 tenant 不会留下旧 workspace；
-- cookie 属性沿用 `security.cookie`（`Secure`、`SameSite`），与会话 cookie 同级；
+- cookie 属性沿用 `security.cookie`（`Secure`、`SameSite`），名称沿用
+  `security.cookie.names`（未配置项回退默认），与会话 cookie 同级；
 - 旧 session（`scope_version < 0`）首次访问带 `dataScope` 路由时可按 cookie 兜底校验，
   通过后写回 session。
 

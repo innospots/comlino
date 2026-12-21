@@ -35,6 +35,9 @@ adm_session                         ptl_session
 - Admin Token 不能访问 Portal；
 - Portal Token 不能访问 Admin；
 - 两端使用不同 `authKeyRef`；
+- 两端同主机不同端口部署时 Cookie 会共享（Cookie 不区分端口），应通过各自的
+  `security.cookie.names` 配置不同 `session`/`csrf`/`tenant`/`workspace`/`project`
+  名称；省略项使用 `comlino_*` 默认值；
 - 两端应使用不同数据库账号；
 - Admin 不通过 Portal HTTP 调用数据；
 - Admin 通过共享 Console 领域服务或 Console 中的共享 Portal 实体读取数据；

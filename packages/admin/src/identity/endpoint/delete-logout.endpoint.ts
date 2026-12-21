@@ -1,8 +1,7 @@
 import type { ApiRegistry } from '@comlino/service'
 import {
-  CSRF_COOKIE,
-  SESSION_COOKIE,
   clearedCookies,
+  resolveCookieNames,
   scopeCookies,
   type CookiePolicy
 } from '@comlino/service/context'
@@ -29,7 +28,8 @@ export function registerDeleteLogoutEndpoint(
     access: { type: 'public' },
     responseMode: 'native',
     handler: async (request) => {
-      const token = sessionTokenOf(request.headers)
+      const names = resolveCookieNames(cookiePolicy.names)
+      const token = sessionTokenOf(request.headers, cookiePolicy.names)
       if (token) await identity.logout(token)
       return {
         statusCode: 200,
@@ -37,7 +37,7 @@ export function registerDeleteLogoutEndpoint(
           // The selection is part of the session: leaving it behind would carry
           // one user's tenant into the next login on the same browser.
           'set-cookie': [
-            ...clearedCookies([SESSION_COOKIE, CSRF_COOKIE], cookiePolicy),
+            ...clearedCookies([names.session, names.csrf], cookiePolicy),
             ...scopeCookies({ type: 'system' }, { ...cookiePolicy, maxAge: 0 })
           ]
         },

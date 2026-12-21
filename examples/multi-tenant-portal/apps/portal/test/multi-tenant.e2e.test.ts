@@ -49,7 +49,7 @@ async function call(
   const headers: Record<string, string> = { accept: 'application/json', ...extraHeaders }
   const cookie = [...jar.entries()].map(([name, value]) => `${name}=${value}`).join('; ')
   if (cookie !== '') headers.cookie = cookie
-  const csrf = jar.get('comlino_csrf')
+  const csrf = jar.get('multi_csrf')
   if (csrf && method !== 'GET' && method !== 'HEAD') headers['x-comlino-csrf'] = csrf
   if (body !== undefined) headers['content-type'] = 'application/json'
   const response = await http.inject({
@@ -111,7 +111,7 @@ describe('multi-tenant portal example end-to-end', () => {
     })
     expect(loginAlice.statusCode).toBe(200)
     expect(loginAlice.json().data.dataScope).toEqual({ level: 'none', version: 0 })
-    expect(aliceJar.has('comlino_tenant')).toBe(false)
+    expect(aliceJar.has('multi_tenant')).toBe(false)
 
     const noTenants = await call(http, aliceJar, 'GET', '/api/tenants')
     expect(noTenants.json().data).toEqual([])
@@ -128,7 +128,7 @@ describe('multi-tenant portal example end-to-end', () => {
     expect(switchedA.statusCode).toBe(200)
     expect(switchedA.json().data.scope).toEqual({ type: 'tenant', tenantId: tenantA })
     expect(switchedA.json().data.dataScope).toMatchObject({ level: 'tenant', tenantId: tenantA })
-    expect(aliceJar.get('comlino_tenant')).toBe(tenantA)
+    expect(aliceJar.get('multi_tenant')).toBe(tenantA)
     expect(await sessionRow(app, aliceId)).toMatchObject({
       tenant_id: tenantA,
       workspace_id: null,
@@ -154,7 +154,7 @@ describe('multi-tenant portal example end-to-end', () => {
 
     const switchedB = await call(http, aliceJar, 'POST', '/api/auth/scope', { tenantId: tenantB })
     expect(switchedB.statusCode).toBe(200)
-    expect(aliceJar.get('comlino_tenant')).toBe(tenantB)
+    expect(aliceJar.get('multi_tenant')).toBe(tenantB)
     expect(await sessionRow(app, aliceId)).toMatchObject({
       tenant_id: tenantB,
       scope_version: 2
@@ -169,7 +169,7 @@ describe('multi-tenant portal example end-to-end', () => {
 
     // A forged scope cookie does not change the session-backed tenant.
     const forged = await call(http, aliceJar, 'GET', '/api/modules/example.multi-tenant.demo/products', undefined, {
-      cookie: `comlino_session=${aliceJar.get('comlino_session')}; comlino_tenant=${tenantA}`
+      cookie: `multi_session=${aliceJar.get('multi_session')}; multi_tenant=${tenantA}`
     })
     expect(forged.statusCode).toBe(200)
     expect(forged.json().data.map((row: { name: string }) => row.name)).toEqual(['Beta Credit API'])
@@ -222,8 +222,8 @@ describe('multi-tenant portal example end-to-end', () => {
     // Logout clears the session/scope cookies; a new login starts with no tenant.
     const logout = await call(http, aliceJar, 'POST', '/api/auth/logout')
     expect(logout.statusCode).toBe(200)
-    expect(aliceJar.has('comlino_session')).toBe(false)
-    expect(aliceJar.has('comlino_tenant')).toBe(false)
+    expect(aliceJar.has('multi_session')).toBe(false)
+    expect(aliceJar.has('multi_tenant')).toBe(false)
 
     const relogin = await call(http, aliceJar, 'POST', '/api/auth/login', {
       username: 'alice-mt',

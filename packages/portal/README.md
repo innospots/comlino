@@ -338,7 +338,7 @@ POST /api/auth/login
 Authorization: Bearer <token>
 ```
 
-或 Cookie `comlino_session`。
+或 Cookie `comlino_session`（默认名；可通过 `security.cookie.names.session` 覆盖）。
 
 ### 6.2 创建租户
 
@@ -377,6 +377,11 @@ x-comlino-csrf: <comlino_csrf>
 ```http
 Cookie: comlino_tenant=t1; comlino_workspace=w1; comlino_project=p1
 ```
+
+上述为默认名称；`security.cookie.names` 的 `session`/`csrf`/`tenant`/`workspace`/`project`
+可分别覆盖，省略项仍使用 `comlino_*` 默认值。Admin 与 Portal 部署在同一主机不同端口时
+Cookie 会共享（浏览器 Cookie 不区分端口），应为两端配置不同名称。浏览器入口通过
+`loadRuntimeCookieNames()` 从 `GET /api/runtime-config` 读取并应用这些名称。
 
 - 选择不放进 URL，`?tenantId=` 等查询参数永远不参与作用域解析；`comlino_tenant` 等
   cookie 只用于前端显示和旧会话兼容，手改 cookie 不会改变 session 数据域。

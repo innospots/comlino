@@ -1,4 +1,5 @@
 /** Browser API helpers for the workspace demo pages. */
+import { readCsrfToken } from '@comlino/ui-modules'
 
 export interface MeView {
   id: string
@@ -45,17 +46,6 @@ export const WORKSPACE_ROLES = [
   { value: 'workspace-member', label: '空间成员' },
   { value: 'workspace-viewer', label: '只读成员' }
 ] as const
-
-function readCsrfToken(): string | undefined {
-  if (typeof document === 'undefined') return undefined
-  for (const part of document.cookie.split(';')) {
-    const trimmed = part.trim()
-    if (trimmed.startsWith('comlino_csrf=')) {
-      return decodeURIComponent(trimmed.slice('comlino_csrf='.length))
-    }
-  }
-  return undefined
-}
 
 export async function apiRequest<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' }

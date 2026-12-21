@@ -3,10 +3,13 @@ import { createRoot } from 'react-dom/client'
 import '@pactor-app/ui/styles.css'
 import '@pactor-app/blocks/styles.css'
 import './styles.css'
+import { loadRuntimeCookieNames } from '@comlino/ui-modules'
 import { App } from './host/App'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-)
+void loadRuntimeCookieNames().finally(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>
+  )
+})

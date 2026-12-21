@@ -22,7 +22,7 @@ extensions/
 .plan.json
 .playwright-cli/
 
-# Release tarballs and local service state
-release/
+# Distribution tarballs and local service state
+distribution/
 .run/
 logs/

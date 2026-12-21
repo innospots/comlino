@@ -7,7 +7,12 @@ import { ADMIN_RESOURCE_ALIASES } from './resources.js'
  */
 import { AuthorizationError, NotFoundError, type AuthorizationContext, type RequestContext } from '@comlino/base'
 import type { RouteRequest } from '@comlino/service'
-import { headerValue } from '@comlino/service/context'
+import {
+  headerValue,
+  parseCookieHeader,
+  resolveCookieNames,
+  type CookieNameOverrides
+} from '@comlino/service/context'
 
 /** Authorization context; a resource route without one is a wiring bug. */
 export function authorizationOf(request: RouteRequest): AuthorizationContext {
@@ -30,17 +35,16 @@ export function queryOf(request: RouteRequest): Record<string, unknown> {
   return (request.query ?? {}) as Record<string, unknown>
 }
 
-/** Bearer token, or the session cookie value set at login. */
-export function sessionTokenOf(headers: Record<string, string | string[] | undefined>): string | undefined {
+/** Bearer token, or the configured session cookie value set at login. */
+export function sessionTokenOf(
+  headers: Record<string, string | string[] | undefined>,
+  cookieNames?: CookieNameOverrides
+): string | undefined {
   const authorization = headerValue(headers, 'authorization')
   const bearer = authorization?.replace(/^Bearer\s+/i, '')
   if (bearer) return bearer
-  const cookie = headerValue(headers, 'cookie')
-  return cookie
-    ?.split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith('comlino_session='))
-    ?.slice('comlino_session='.length)
+  const names = resolveCookieNames(cookieNames)
+  return parseCookieHeader(headerValue(headers, 'cookie'))[names.session]
 }
 
 /** Reject tenant mutations without a selected tenant or with a mismatched id. */

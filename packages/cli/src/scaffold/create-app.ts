@@ -189,14 +189,17 @@ const CLIENT_MAIN_TEMPLATE = `import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@pactor-app/ui/styles.css'
 import '@pactor-app/blocks/styles.css'
+import { loadRuntimeCookieNames } from '@comlino/ui-modules'
 import './styles.css'
 import { App } from './App.js'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-)
+void loadRuntimeCookieNames().finally(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>
+  )
+})
 `
 
 const CLIENT_APP_TEMPLATE = `import React, { useMemo, type ComponentProps } from 'react'
