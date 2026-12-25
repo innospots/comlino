@@ -73,7 +73,7 @@ export async function createAdminApp(options: AdminAppOptions = {}): Promise<Com
   const components: ComlinoComponentDefinition[] = [
     ...preset.components,
     ...deployment.components,
-    createOtpLogListenerComponent({ baseUrl })
+    createOtpLogListenerComponent({ baseUrl, resetPath: '/admin/reset-password' })
   ]
   return new ComlinoApplication({
     applicationId: config.application.id,

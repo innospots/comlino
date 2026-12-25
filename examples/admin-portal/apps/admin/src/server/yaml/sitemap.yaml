@@ -19,8 +19,8 @@ pages:
     path: /forgot-password
     title: 忘记密码
   - id: example-admin-reset-password
-    path: /reset-password
-    title: 重置密码
+    path: /admin/reset-password
+    title: 重置管理员密码
 
 menus:
   - id: home
@@ -49,8 +49,8 @@ menus:
   - id: reset-password
     type: page
     pageId: example-admin-reset-password
-    path: /reset-password
-    title: 重置密码
+    path: /admin/reset-password
+    title: 重置管理员密码
     layout: login
     hidden: true
 

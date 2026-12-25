@@ -83,7 +83,7 @@ export async function createPortalApp(options: PortalAppOptions = {}): Promise<C
   const components: ComlinoComponentDefinition[] = [
     ...preset.components,
     ...deployment.components,
-    createOtpLogListenerComponent({ baseUrl })
+    createOtpLogListenerComponent({ baseUrl, resetPath: '/reset-password' })
   ]
   return new ComlinoApplication({
     applicationId: config.application.id,

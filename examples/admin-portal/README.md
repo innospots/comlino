@@ -58,9 +58,13 @@ apps/portal/config/bootstrap/{roles.yaml,users.yaml}
 输出到服务端日志，前缀 `[otp-demo]`）：
 
 - Portal 登录页 `/login` 提供「注册账号」→ `/register`（邮箱 + 验证码 + 密码，验证码从服务端日志获取）
-  和「忘记密码？」→ `/forgot-password` → 日志中的 `/reset-password?email=...&code=...` 链接。
-- Admin 登录页 `/login` 提供「忘记密码？」→ `/forgot-password` → 日志中的重置链接；
-  Admin 账号由超级管理员在「平台管理 → 用户管理」创建（填写邮箱），不提供自助注册。
+  和「忘记密码？」→ `/forgot-password` → 日志中的 `/reset-password?email=...&code=...` 链接；
+  重置成功跳转到 Portal 登录页 `/login`。
+- Admin 登录页 `/login` 提供「忘记密码？」→ `/forgot-password` → 日志中的
+  `/admin/reset-password?email=...&code=...` 链接；Admin 账号由超级管理员在
+  「平台管理 → 用户管理」创建（填写邮箱），不提供自助注册；重置成功跳转到 Admin 登录页 `/login`。
+- Admin 与 Portal 使用各自独立的重置页面（`example-admin-reset-password` 挂在 `/admin/reset-password`，
+  `example-portal-reset-password` 挂在 `/reset-password`），页面文案与返回登录入口分别对应各自 realm。
 - 重置成功会撤销该用户全部会话，需使用新密码重新登录。
 - 生产环境请替换真实邮件/短信监听器，并关闭示例日志监听器。
 

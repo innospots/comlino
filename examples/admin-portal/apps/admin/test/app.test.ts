@@ -80,7 +80,7 @@ describe('admin shell sitemap', () => {
         expect.objectContaining({
           id: 'reset-password',
           pageId: 'example-admin-reset-password',
-          path: '/reset-password'
+          path: '/admin/reset-password'
         }),
         expect.objectContaining({
           id: 'change-password',

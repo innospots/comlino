@@ -5,6 +5,8 @@ import { IDENTITY_OTP_SEND_EVENT, type IdentityOtpSendPayload } from '@comlino/b
 export interface OtpLogListenerOptions {
   /** Base URL used to build the demo password-reset link. */
   baseUrl: string
+  /** Realm-specific password reset page path. */
+  resetPath: string
 }
 
 /**
@@ -23,7 +25,7 @@ export function createOtpLogListenerComponent(options: OtpLogListenerOptions): C
           const payload = event.payload
           const resetLink =
             payload.channel === 'email' && payload.purpose === 'password_reset'
-              ? `${options.baseUrl}/reset-password?email=${encodeURIComponent(payload.target)}&code=${encodeURIComponent(payload.code)}`
+              ? `${options.baseUrl}${options.resetPath}?email=${encodeURIComponent(payload.target)}&code=${encodeURIComponent(payload.code)}`
               : undefined
           console.log(
             `[otp-demo] realm=${payload.realm} purpose=${payload.purpose} channel=${payload.channel} target=${payload.target} code=${payload.code}${resetLink ? ` resetLink=${resetLink}` : ''}`
