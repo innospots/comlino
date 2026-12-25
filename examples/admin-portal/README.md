@@ -51,6 +51,19 @@ apps/portal/config/bootstrap/{roles.yaml,users.yaml}
 - Bootstrap fixture 用户默认 `enabled: false`，密码为 `CHANGE_ME_*` 占位值。需要本地演示时，
   替换为强密码并把对应文件改为 `enabled: true`；生产不要启用示例账号。
 
+## 忘记密码与注册演示
+
+示例在两个 app 中启用了 `security.otp.enabled: true`，并内置仅用于演示的
+`src/server/otp-log-listener.ts`（监听 `identity.otp.send` 事件，把验证码与密码重置链接
+输出到服务端日志，前缀 `[otp-demo]`）：
+
+- Portal 登录页 `/login` 提供「注册账号」→ `/register`（邮箱 + 验证码 + 密码，验证码从服务端日志获取）
+  和「忘记密码？」→ `/forgot-password` → 日志中的 `/reset-password?email=...&code=...` 链接。
+- Admin 登录页 `/login` 提供「忘记密码？」→ `/forgot-password` → 日志中的重置链接；
+  Admin 账号由超级管理员在「平台管理 → 用户管理」创建（填写邮箱），不提供自助注册。
+- 重置成功会撤销该用户全部会话，需使用新密码重新登录。
+- 生产环境请替换真实邮件/短信监听器，并关闭示例日志监听器。
+
 ## 包结构
 
 ### `@example/profile-core`

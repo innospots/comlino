@@ -47,7 +47,10 @@ describe('admin shell sitemap', () => {
     // The login page belongs to @comlino/ui-admin; the app must not redeclare it
     // or the loader rejects the duplicate path at startup.
     expect((await host.mergedSitemap(context(anonymous))).pages.map((page) => page.id)).toEqual([
-      'example-admin-home'
+      'example-admin-home',
+      'example-admin-login',
+      'example-admin-forgot-password',
+      'example-admin-reset-password'
     ])
   })
 
@@ -68,7 +71,17 @@ describe('admin shell sitemap', () => {
     )
     expect(sitemap.menus).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: 'login', pageId: 'comlino.admin.login', path: '/login' }),
+        expect.objectContaining({ id: 'login', pageId: 'example-admin-login', path: '/login' }),
+        expect.objectContaining({
+          id: 'forgot-password',
+          pageId: 'example-admin-forgot-password',
+          path: '/forgot-password'
+        }),
+        expect.objectContaining({
+          id: 'reset-password',
+          pageId: 'example-admin-reset-password',
+          path: '/reset-password'
+        }),
         expect.objectContaining({
           id: 'change-password',
           pageId: 'comlino.admin.change-password',
@@ -79,6 +92,8 @@ describe('admin shell sitemap', () => {
     expect(sitemap.menus.map((menu) => menu.id)).toEqual([
       'home',
       'login',
+      'forgot-password',
+      'reset-password',
       'change-password',
       'error-404',
       'error-forbidden',
@@ -86,7 +101,9 @@ describe('admin shell sitemap', () => {
     ])
     // Anonymous redirects land on /login, so the target must be fetchable
     // without a session; page authorization is independent of the sitemap.
-    await expect(host.page('comlino.admin.login', context(anonymous))).resolves.toBeTruthy()
+    await expect(host.page('example-admin-login', context(anonymous))).resolves.toBeTruthy()
+    await expect(host.page('example-admin-forgot-password', context(anonymous))).resolves.toBeTruthy()
+    await expect(host.page('example-admin-reset-password', context(anonymous))).resolves.toBeTruthy()
   })
 
   it('keeps the module page out of the admin shell until the module is installed', async () => {

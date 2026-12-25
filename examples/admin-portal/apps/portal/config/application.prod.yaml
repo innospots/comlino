@@ -60,6 +60,11 @@ security:
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: PORTAL_AUTH_KEY
   masking: true
+  otp:
+    enabled: true
+    ttlSeconds: 900
+    resendIntervalSeconds: 60
+    maxAttempts: 5
 extensionsRoot: ../../extensions
 extensionsFile: ../../config/extensions.portal.yaml
 lockFile: ../../config/extensions.portal.lock.yaml

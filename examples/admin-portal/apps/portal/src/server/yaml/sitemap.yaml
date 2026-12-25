@@ -10,6 +10,15 @@ pages:
   - id: example-portal-login
     path: /login
     title: 登录
+  - id: example-portal-register
+    path: /register
+    title: 注册
+  - id: example-portal-forgot-password
+    path: /forgot-password
+    title: 忘记密码
+  - id: example-portal-reset-password
+    path: /reset-password
+    title: 重置密码
 
 menus:
   - id: home
@@ -24,6 +33,30 @@ menus:
     pageId: example-portal-login
     path: /login
     title: 登录
+    layout: login
+    hidden: true
+
+  - id: register
+    type: page
+    pageId: example-portal-register
+    path: /register
+    title: 注册
+    layout: login
+    hidden: true
+
+  - id: forgot-password
+    type: page
+    pageId: example-portal-forgot-password
+    path: /forgot-password
+    title: 忘记密码
+    layout: login
+    hidden: true
+
+  - id: reset-password
+    type: page
+    pageId: example-portal-reset-password
+    path: /reset-password
+    title: 重置密码
     layout: login
     hidden: true
 

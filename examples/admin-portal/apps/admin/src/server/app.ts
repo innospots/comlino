@@ -5,6 +5,7 @@ import { createAdminPreset, type AdminPresetOptions } from '@comlino/admin'
 import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { loadDeployment, loadPackageResourceCatalogs } from '@comlino/extensions'
+import { createOtpLogListenerComponent } from './otp-log-listener.js'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 
 /**
@@ -68,7 +69,12 @@ export async function createAdminApp(options: AdminAppOptions = {}): Promise<Com
     ...(options.middleware !== undefined ? { middleware: options.middleware } : {})
   })
 
-  const components: ComlinoComponentDefinition[] = [...preset.components, ...deployment.components]
+  const baseUrl = `http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8101}`
+  const components: ComlinoComponentDefinition[] = [
+    ...preset.components,
+    ...deployment.components,
+    createOtpLogListenerComponent({ baseUrl })
+  ]
   return new ComlinoApplication({
     applicationId: config.application.id,
     realm: 'admin',

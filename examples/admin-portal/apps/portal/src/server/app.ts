@@ -5,6 +5,7 @@ import { loadApplicationConfig, ConfigService } from '@comlino/core/config'
 import { ComlinoApplication } from '@comlino/core/runtime'
 import { createPortalPreset, type PortalPresetOptions } from '@comlino/portal'
 import { loadDeployment, loadPackageResourceCatalogs } from '@comlino/extensions'
+import { createOtpLogListenerComponent } from './otp-log-listener.js'
 import type { ComlinoComponentDefinition } from '@comlino/core/runtime'
 
 /**
@@ -78,7 +79,12 @@ export async function createPortalApp(options: PortalAppOptions = {}): Promise<C
     ...(options.middleware !== undefined ? { middleware: options.middleware } : {})
   })
 
-  const components: ComlinoComponentDefinition[] = [...preset.components, ...deployment.components]
+  const baseUrl = `http://${config.server?.host ?? '127.0.0.1'}:${config.server?.port ?? 8102}`
+  const components: ComlinoComponentDefinition[] = [
+    ...preset.components,
+    ...deployment.components,
+    createOtpLogListenerComponent({ baseUrl })
+  ]
   return new ComlinoApplication({
     applicationId: config.application.id,
     realm: 'portal',

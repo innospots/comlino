@@ -31,11 +31,25 @@ body:
       title: 个人门户登录
       description: 使用你的账号登录，进入个人工作区。
     title: 登录
-    subtitle: 请输入账号与密码
+    subtitle: 请输入邮箱/用户名与密码
+    usernameLabel: 邮箱或用户名
+    usernamePlaceholder: 请输入邮箱或用户名
     submitText: 登 录
+    registerLink:
+      text: 注册账号
+    forgotLink:
+      text: 忘记密码？
     errorMessage: 用户名或密码错误
     errorVisible: ${state.loginFailed}
   events:
+    onRegisterClick:
+      - action: navigate
+        params:
+          to: /register
+    onForgotClick:
+      - action: navigate
+        params:
+          to: /forgot-password
     onSubmit:
       - action: setState
         params:

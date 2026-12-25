@@ -51,9 +51,18 @@ describe('portal shell sitemap', () => {
     const sitemap = await host.mergedSitemap(context(anonymous))
     expect(sitemap.pages.map((page) => page.id)).toEqual([
       'example-portal-home',
-      'example-portal-login'
+      'example-portal-login',
+      'example-portal-register',
+      'example-portal-forgot-password',
+      'example-portal-reset-password'
     ])
-    expect(sitemap.menus.map((menu) => menu.id)).toEqual(['home', 'login'])
+    expect(sitemap.menus.map((menu) => menu.id)).toEqual([
+      'home',
+      'login',
+      'register',
+      'forgot-password',
+      'reset-password'
+    ])
     expect(sitemap.user).toBeUndefined()
   })
 

@@ -58,6 +58,11 @@ security:
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: PORTAL_AUTH_KEY
   masking: true
+  otp:
+    enabled: true
+    ttlSeconds: 900
+    resendIntervalSeconds: 60
+    maxAttempts: 5
 # Extension state lives at the project root because `comlino extension install`
 # runs there, while the app runs from apps/portal.
 extensionsRoot: ../../extensions

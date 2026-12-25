@@ -59,6 +59,11 @@ security:
   keyProvider: {type: environment, reference: COMLINO_MASTER_KEY}
   authKeyRef: ADMIN_AUTH_KEY
   masking: true
+  otp:
+    enabled: true
+    ttlSeconds: 900
+    resendIntervalSeconds: 60
+    maxAttempts: 5
 extensionsRoot: ../../extensions
 extensionsFile: ../../config/extensions.admin.yaml
 lockFile: ../../config/extensions.admin.lock.yaml
