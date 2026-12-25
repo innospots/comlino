@@ -2,7 +2,7 @@
 
 本文件记录 Comlino 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
-## [Unreleased]
+## [0.5.0] - 2026-12-25
 
 ### 新增
 
@@ -20,11 +20,24 @@
 - **数据库**
   - 新增日期版本 `2026-12-25_01-identity-otp`（`schemaVersion` 5，三方言）：新增 `cm_otp`、`adm_user`/`ptl_user` 的 `phone_normalized` 与邮箱/手机号唯一索引。
 
+### 示例
+
+- `examples/admin-portal` 增加忘记密码与注册演示：
+  - Portal 登录页新增「注册账号」与「忘记密码？」入口：`/register` 使用邮箱 + 邮箱验证码 + 密码完成注册；`/forgot-password` 申请后从服务端日志打开 `/reset-password` 重置门户密码，成功后跳转 Portal 登录页 `/login`。
+  - Admin 提供独立的登录页与 `/forgot-password`、`/admin/reset-password` 重置管理员密码，成功后跳转 Admin 登录页 `/login`；Admin 不提供自助注册，账号仍由「用户管理」创建。
+  - 两个 app 新增演示用 `otp-log-listener`（监听 `identity.otp.send` 并输出 `[otp-demo]` 日志，含验证码与重置链接），并在示例配置中启用 `security.otp.enabled: true`。
+
+### 变更
+
+- 根工程、全部 `@comlino/*` 发布包与 CLI 版本同步升级为 `0.5.0`；示例扩展兼容范围与 `frameworkVersion` 同步更新为 `^0.5.0` / `0.5.0`。
+
 ### 升级说明
 
 - 已有数据库需执行对应方言的 `schemas/database/versions/2026-12-25_01-identity-otp/<dialect>/upgrade.sql`；全新安装的 `schemas/database/latest/` 与 CLI 模板已包含新结构。
 - 新版本增加邮箱/手机号唯一约束，升级前需清理重复的 `email_normalized` / `phone_normalized`（清理 SQL 见 `schemas/database/README.md`），否则升级会失败。
 - 部署方需安装监听 `identity.otp.send` 事件的扩展来完成真实邮件/短信下发。
+- 扩展的作者兼容范围需覆盖 `0.5.0`（如 `comlino: ^0.5.0`）；示例扩展已同步更新并重新生成 lock。
+- `examples/admin-portal` 内置的 `otp-log-listener` 会把验证码与重置链接输出到服务端日志，仅用于开发演示，生产环境应替换为真实邮件/短信监听器。
 
 ## [0.3.3] - 2026-12-21
 

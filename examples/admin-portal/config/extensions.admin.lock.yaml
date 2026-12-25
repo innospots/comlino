@@ -1,9 +1,9 @@
 schemaVersion: "1.0"
-revision: rev-ad7f8b11
+revision: rev-bc9fe701
 extensions:
   - id: example.profile.admin
     version: 0.1.0
-    digest: sha256:6c9943de31f9986510e997d83640f212b1e4504e75aec67ee78ca882f76d4581
+    digest: sha256:bf938ca5fc81191a7982ad9faf75aacae844adee7a9b88d285befcaa5ca88c41
     source:
       type: tgz
       uri: packages/profile-admin/example-profile-admin-0.1.0.tgz
@@ -13,7 +13,7 @@ extensions:
       example.profile.core: 0.1.0
   - id: example.profile.core
     version: 0.1.0
-    digest: sha256:804a8f02a01b77a76e5cff378128607388c46a491bda7d0be4ce7260d2824770
+    digest: sha256:8157a03914d067b93b8b8dec27cceb60a73e1f4004cc289eff5d639ba0e97ee7
     source:
       type: tgz
       uri: packages/profile-core/example-profile-core-0.1.0.tgz

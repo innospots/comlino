@@ -40,7 +40,7 @@ export async function createProjectPortalApp(
           root: appRoot,
           target: 'portal',
           database: config.database?.driver ?? 'sqlite',
-          frameworkVersion: '0.3.0',
+          frameworkVersion: '0.5.0',
           allowUnsigned: config.application.profile !== 'prod',
           ...(config.extensionsRoot !== undefined ? { storeRoot: config.extensionsRoot } : {}),
           ...(config.extensionsFile !== undefined ? { desiredPath: config.extensionsFile } : {}),
