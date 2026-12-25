@@ -1024,7 +1024,7 @@ describe('OtpService', () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => {
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
         delivered.push(event.payload)
       })
       const otp = new OtpService(
@@ -1062,7 +1062,7 @@ describe('OtpService', () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => {
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
         delivered.push(event.payload)
       })
       const otp = new OtpService(
@@ -1830,7 +1830,7 @@ describe('PasswordResetService', () => {
         db
       })
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
 
       await service.requestReset({ email: 'reset@example.com' })
       expect(delivered[0]?.channel).toBe('email')
@@ -2079,7 +2079,7 @@ describe('ContactBindingService', () => {
         db
       })
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
       await service.sendCode(principal, { email: 'bind@example.com' })
       expect(delivered[0]?.purpose).toBe('bind_email')
       await expect(service.bind(principal, { email: 'bind@example.com' })).rejects.toMatchObject({
@@ -2348,7 +2348,7 @@ describe('Portal identity OTP services', () => {
     const { app, db, events, identity, otp, passwords } = await startPortal(true)
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
       const registration = new PortalRegistrationService({
         applicationId: APP_ID, db, identity, otp, verificationEnabled: true
       })
@@ -2753,7 +2753,7 @@ describe('portal identity OTP endpoints', () => {
     const { app, server, events } = await startIdentityTestApp({ otp: { enabled: true } })
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      ;(events as EventBus).subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => {
+      ;(events as EventBus).subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
         delivered.push(event.payload)
       })
       const otp = await server.inject({ method: 'POST', url: '/api/auth/register/otp', payload: { email: 'http@example.com' } })
@@ -3154,7 +3154,7 @@ describe('Admin identity OTP', () => {
     const { app, server, events, identity } = await startAdmin(true)
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
       const admin = await identity.register({ username: 'admin-user', email: 'admin@example.com', password: 'correct horse battery' })
       const login = await server.inject({
         method: 'POST', url: '/api/auth/login',

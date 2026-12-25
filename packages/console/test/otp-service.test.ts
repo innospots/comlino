@@ -10,7 +10,7 @@ describe('OtpService', () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => {
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
         delivered.push(event.payload)
       })
       const otp = new OtpService(
@@ -48,7 +48,7 @@ describe('OtpService', () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => {
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
         delivered.push(event.payload)
       })
       const otp = new OtpService(
