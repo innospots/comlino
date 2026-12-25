@@ -13,7 +13,9 @@ export const ConsoleCodes = defineCodes('CONSOLE', {
   LAST_OWNER: { httpStatus: 409, messageKey: 'console.lastOwner' },
   INVALID_INVITATION: { httpStatus: 400, messageKey: 'console.invalidInvitation' },
   TENANT_DISABLED: { httpStatus: 403, messageKey: 'console.tenantDisabled' },
-  PASSWORD_UNCHANGED: { httpStatus: 422, messageKey: 'console.passwordUnchanged' }
+  PASSWORD_UNCHANGED: { httpStatus: 422, messageKey: 'console.passwordUnchanged' },
+  OTP_REQUIRED: { httpStatus: 400, messageKey: 'console.otpRequired' },
+  OTP_INVALID: { httpStatus: 400, messageKey: 'console.otpInvalid' }
 })
 
 
@@ -25,6 +27,8 @@ export const CONSOLE_MESSAGES: Record<string, Record<string, string>> = {
     'console.invalidInvitation': '邀请无效或已过期',
     'console.tenantDisabled': '租户已停用',
     'console.passwordUnchanged': '新密码不能与当前密码相同',
+    'console.otpRequired': '请先完成验证码校验',
+    'console.otpInvalid': '验证码无效或已过期',
     'console.nav.home': '首页',
     'console.nav.iam': '角色与权限',
     'console.nav.tenants': '租户',
@@ -38,6 +42,8 @@ export const CONSOLE_MESSAGES: Record<string, Record<string, string>> = {
     'console.invalidInvitation': 'Invitation is invalid or expired',
     'console.tenantDisabled': 'Tenant is disabled',
     'console.passwordUnchanged': 'The new password must differ from the current password',
+    'console.otpRequired': 'Verification code is required',
+    'console.otpInvalid': 'The verification code is invalid or has expired',
     'console.nav.home': 'Home',
     'console.nav.iam': 'Roles & permissions',
     'console.nav.tenants': 'Tenants',
