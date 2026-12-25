@@ -4,13 +4,13 @@
 
 **Goal:** 在 Comlino 中实现按功能拆分的通用 OTP 服务组、可配置的注册与联系方式绑定校验，以及基于邮箱或手机号的忘记密码重置；console 只提供基础公共能力，portal 与 admin 各自提供专属实现。
 
-**Architecture:** `@comlino/base` 定义 `identity.otp.send` 事件契约；`@comlino/console` 提供 `OtpEntity`/`OtpRepository`、三个按功能拆分的 OTP 服务（`OtpSendService` / `OtpQueryService` / `OtpVerifyService`）、`IdentityRegistrationService` 与 `safe-user.mapper`、按功能拆分的重置模板（`PasswordResetRequestService` / `PasswordResetConfirmService`）和绑定模板（`ContactCodeService` / `ContactBindService`，通过 Target 端口解耦 realm）；`@comlino/portal` 与 `@comlino/admin` 各自提供仓储、小粒度专属服务、端点与组件装配。OTP 发送只通过现有进程内 `domainEvents` 发布事件，真实邮件/短信由外部扩展监听实现。
+**Architecture:** `@comlino/base` 定义 `identity.otp.send` 事件契约；`@comlino/console` 提供 `OtpEntity`/`OtpRepository`、独立新 service `OtpService`、`IdentityRegistrationService` 与 `safe-user.mapper`、通用 `PasswordResetService` 和 `ContactBindingService`（通过 Target 端口解耦 realm）；`@comlino/portal` 与 `@comlino/admin` 各自提供仓储、按能力划分的专属服务（Portal 3 个、Admin 2 个）、端点与组件装配。OTP 发送只通过现有进程内 `domainEvents` 发布事件，真实邮件/短信由外部扩展监听实现。
 
 **Tech Stack:** TypeScript (ESM, NodeNext, `.js` 相对导入)、Cordis、MikroORM、Vitest、`@comlino/core` config/database/security/events、默认库三方言 schema 版本管理。
 
 **Spec:** `docs/superpowers/specs/2026-12-25-identity-password-reset-design.md`
 
-**服务拆分原则：** 每个 service 只承担一个功能；发送/查询/校验分离；密码重置申请与确认分离；绑定验证码发送与绑定确认分离；基础注册从 `IdentityService` 拆到 `IdentityRegistrationService`；realm 服务只做薄封装或 realm 注册策略，不合并成一个大 service。
+**服务拆分原则：** 按业务能力划分 service，而不是按单个方法拆分：OTP 一个独立 `OtpService`（不并入 `IdentityService`）；密码重置一个 `PasswordResetService`（申请 + 确认）；联系方式绑定一个 `ContactBindingService`（发码 + 绑定）；基础注册拆到 `IdentityRegistrationService`；Portal 提供 3 个能力服务、Admin 提供 2 个能力服务，不把整个模块塞进一个 service，也不为每个方法单独建 service。
 
 ---
 
@@ -24,30 +24,23 @@
 - `packages/console/src/identity/domain/mapper/safe-user.mapper.ts`
 - `packages/console/src/identity/repository/otp.repository.ts`
 - `packages/console/src/identity/service/identity-service-context.ts`
-- `packages/console/src/identity/service/otp-send.service.ts`（`OtpSendService`）
-- `packages/console/src/identity/service/otp-query.service.ts`（`OtpQueryService`）
-- `packages/console/src/identity/service/otp-verify.service.ts`（`OtpVerifyService`）
+- `packages/console/src/identity/service/otp.service.ts`（`OtpService`）
 - `packages/console/src/identity/service/identity-registration.service.ts`（`IdentityRegistrationService`）
-- `packages/console/src/identity/service/password-reset-request.service.ts`（`PasswordResetRequestService`）
-- `packages/console/src/identity/service/password-reset-confirm.service.ts`（`PasswordResetConfirmService`）
-- `packages/console/src/identity/service/contact-code.service.ts`（`ContactCodeService`）
-- `packages/console/src/identity/service/contact-bind.service.ts`（`ContactBindService`）
+- `packages/console/src/identity/service/password-reset.service.ts`（`PasswordResetService`）
+- `packages/console/src/identity/service/contact-binding.service.ts`（`ContactBindingService`）
 
 新建（portal）：
 
 - `packages/portal/src/identity/repository/{portal-registration.repository.ts,portal-contact-binding.repository.ts,portal-password-reset.repository.ts}`
-- `packages/portal/src/identity/service/portal-registration-otp.service.ts`（`PortalRegistrationOtpService`）
 - `packages/portal/src/identity/service/portal-registration.service.ts`（`PortalRegistrationService`）
-- `packages/portal/src/identity/service/portal-contact-code.service.ts`（`PortalContactCodeService`）
-- `packages/portal/src/identity/service/portal-contact-bind.service.ts`（`PortalContactBindService`）
-- `packages/portal/src/identity/service/portal-password-reset-request.service.ts`（`PortalPasswordResetRequestService`）
-- `packages/portal/src/identity/service/portal-password-reset-confirm.service.ts`（`PortalPasswordResetConfirmService`）
+- `packages/portal/src/identity/service/portal-contact-binding.service.ts`（`PortalContactBindingService`）
+- `packages/portal/src/identity/service/portal-password-reset.service.ts`（`PortalPasswordResetService`）
 - `packages/portal/src/identity/endpoint/request-registration-otp.endpoint.ts`、`request-contact-otp.endpoint.ts`、`bind-contact.endpoint.ts`、`request-password-reset.endpoint.ts`、`reset-password-by-code.endpoint.ts`
 
 新建（admin）：
 
 - `packages/admin/src/identity/repository/{admin-contact-binding.repository.ts,admin-password-reset.repository.ts}`
-- `packages/admin/src/identity/service/{admin-contact-code,admin-contact-bind,admin-password-reset-request,admin-password-reset-confirm}.service.ts`
+- `packages/admin/src/identity/service/{admin-contact-binding,admin-password-reset}.service.ts`
 - `packages/admin/src/identity/endpoint/{request-contact-otp,bind-contact,request-password-reset,reset-password-by-code}.endpoint.ts`
 
 新建（schema/tests）：`schemas/database/versions/2026-12-25_01-identity-otp/**` 及各任务列出测试文件。
@@ -1006,27 +999,27 @@ git commit -m "feat(console): add OTP repository and test harness"
 
 ---
 
-### Task 7: OTP 通用服务组（发送 / 查询 / 校验分离）
+### Task 7: 独立通用 `OtpService`
 
 **Files:**
-- Create: `packages/console/src/identity/service/otp-send.service.ts`、`otp-query.service.ts`、`otp-verify.service.ts`
+- Create: `packages/console/src/identity/service/otp.service.ts`
 - Modify: `packages/console/src/identity/index.ts`
-- Test: `packages/console/test/otp-services.test.ts`
+- Test: `packages/console/test/otp-service.test.ts`
+
+说明：`OtpService` 是独立的新 service（`service/otp.service.ts`），封装发送/查询/校验/消费/作废，不并入 `IdentityService` 或其他现有 service。
 
 - [ ] **Step 1: 写失败测试**
 
 ```ts
-// packages/console/test/otp-services.test.ts
+// packages/console/test/otp-service.test.ts
 import { describe, expect, it } from 'vitest'
 import type { DomainEvent, IdentityOtpSendPayload } from '@comlino/base'
 import { IDENTITY_OTP_SEND_EVENT } from '@comlino/base'
 import { OtpRepository } from '../src/identity/repository/otp.repository.js'
-import { OtpQueryService } from '../src/identity/service/otp-query.service.js'
-import { OtpSendService } from '../src/identity/service/otp-send.service.js'
-import { OtpVerifyService } from '../src/identity/service/otp-verify.service.js'
+import { OtpService } from '../src/identity/service/otp.service.js'
 import { startIdentityTestApp } from './support/identity-test-app.js'
 
-describe('OTP services', () => {
+describe('OtpService', () => {
   it('sends email and sms codes, stores only digests, and publishes events', async () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
@@ -1034,15 +1027,13 @@ describe('OTP services', () => {
       events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => {
         delivered.push(event.payload)
       })
-      const sender = new OtpSendService(
+      const otp = new OtpService(
         { applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined },
         db,
         tokens,
         events
       )
-      const query = new OtpQueryService({ applicationId: 'identity-test-app', realm: 'portal' }, db)
-
-      const email = await sender.sendOtp({ purpose: 'register', channel: 'email', target: 'User@Example.com' })
+      const email = await otp.sendOtp({ purpose: 'register', channel: 'email', target: 'User@Example.com' })
       expect(email.issued).toBe(true)
       expect(delivered).toHaveLength(1)
       expect(delivered[0]?.target).toBe('user@example.com')
@@ -1052,16 +1043,14 @@ describe('OTP services', () => {
         realm: 'portal', purpose: 'register', channel: 'email', target: 'user@example.com'
       })
       expect(stored?.codeHash).not.toBe(delivered[0]?.code)
-
       expect(
-        await sender.sendOtp({ purpose: 'register', channel: 'email', target: 'user@example.com' })
+        await otp.sendOtp({ purpose: 'register', channel: 'email', target: 'user@example.com' })
       ).toEqual({ issued: false, reason: 'throttled' })
 
-      const sms = await sender.sendOtp({ purpose: 'password_reset', channel: 'sms', target: '138 0000 0000' })
+      const sms = await otp.sendOtp({ purpose: 'password_reset', channel: 'sms', target: '138 0000 0000' })
       expect(sms.issued).toBe(true)
       expect(delivered[1]?.code).toMatch(/^\d{6}$/)
-
-      const summary = await query.queryOtp({ purpose: 'register', channel: 'email', target: 'user@example.com' })
+      const summary = await otp.queryOtp({ purpose: 'register', channel: 'email', target: 'user@example.com' })
       expect(summary?.otpId).toBe(delivered[0]?.otpId)
       expect(summary).not.toHaveProperty('codeHash')
     } finally {
@@ -1069,47 +1058,42 @@ describe('OTP services', () => {
     }
   })
 
-  it('verifies, locks after max failed attempts, consumes once and revokes active codes', async () => {
+  it('verifies codes, locks after max failed attempts, consumes once and revokes active codes', async () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
       const delivered: IdentityOtpSendPayload[] = []
       events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => {
         delivered.push(event.payload)
       })
-      const sender = new OtpSendService(
-        { applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined },
+      const otp = new OtpService(
+        { applicationId: 'identity-test-app', realm: 'portal', maxAttempts: 3, onDeliveryError: () => undefined },
         db,
         tokens,
         events
       )
-      const verifier = new OtpVerifyService(
-        { applicationId: 'identity-test-app', realm: 'portal', maxAttempts: 3 },
-        db,
-        tokens
-      )
-      await sender.sendOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', userId: 'usr_1' })
+      await otp.sendOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', userId: 'usr_1' })
       const code = delivered[0]!.code
       for (let index = 0; index < 3; index += 1) {
         expect(
-          await verifier.verifyOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', code: 'wrong' })
+          await otp.verifyOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', code: 'wrong' })
         ).toBeUndefined()
       }
       expect(
-        await verifier.verifyOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', code })
+        await otp.verifyOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', code })
       ).toBeUndefined()
 
-      await sender.sendOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', userId: 'usr_1' })
+      await otp.sendOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', userId: 'usr_1' })
       const second = delivered[1]!
       expect(
-        await verifier.verifyOtp({ purpose: 'password_reset', channel: 'email', target: 'bind@example.com', code: second.code })
+        await otp.verifyOtp({ purpose: 'password_reset', channel: 'email', target: 'bind@example.com', code: second.code })
       ).toBeUndefined()
-      const verified = await verifier.verifyOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', code: second.code })
+      const verified = await otp.verifyOtp({ purpose: 'bind_email', channel: 'email', target: 'bind@example.com', code: second.code })
       expect(verified?.otpId).toBe(second.otpId)
-      expect(await verifier.consumeOtp(verified!.otpId)).toBe(true)
-      expect(await verifier.consumeOtp(verified!.otpId)).toBe(false)
+      expect(await otp.consumeOtp(verified!.otpId)).toBe(true)
+      expect(await otp.consumeOtp(verified!.otpId)).toBe(false)
 
-      await sender.sendOtp({ purpose: 'password_reset', channel: 'sms', target: '13800000001', userId: 'usr_1' })
-      expect(await verifier.revokeActive({ purpose: 'password_reset', userId: 'usr_1' })).toBe(1)
+      await otp.sendOtp({ purpose: 'password_reset', channel: 'sms', target: '13800000001', userId: 'usr_1' })
+      expect(await otp.revokeActive({ purpose: 'password_reset', userId: 'usr_1' })).toBe(1)
     } finally {
       await app.stop()
     }
@@ -1119,13 +1103,13 @@ describe('OTP services', () => {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `pnpm vitest run packages/console/test/otp-services.test.ts`
-Expected: FAIL（三个服务不存在）。
+Run: `pnpm vitest run packages/console/test/otp-service.test.ts`
+Expected: FAIL（`OtpService` 不存在）。
 
-- [ ] **Step 3: 实现三个独立服务**
+- [ ] **Step 3: 实现独立 `OtpService`**
 
 ```ts
-// packages/console/src/identity/service/otp-send.service.ts
+// packages/console/src/identity/service/otp.service.ts
 import { randomInt, randomUUID } from 'node:crypto'
 import type {
   DomainEvent,
@@ -1138,7 +1122,7 @@ import { IDENTITY_OTP_SEND_EVENT } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import type { EventBus } from '@comlino/core/events'
 import type { TokenService } from '@comlino/core/security'
-import { OTP_RESEND_INTERVAL_MS, normalizeEmail, normalizePhone } from '../domain/constant/identity.constants.js'
+import { MAX_OTP_ATTEMPTS, OTP_RESEND_INTERVAL_MS, normalizeEmail, normalizePhone } from '../domain/constant/identity.constants.js'
 import { OtpRepository } from '../repository/otp.repository.js'
 import { identityServiceContext } from './identity-service-context.js'
 
@@ -1154,20 +1138,74 @@ export type SendOtpResult =
   | { issued: true; otpId: string; expiresAt: Date }
   | { issued: false; reason: 'throttled' }
 
-export interface OtpSendServiceOptions {
+export interface VerifyOtpInput {
+  realm?: IdentityOtpRealm
+  purpose: IdentityOtpPurpose
+  channel: IdentityOtpChannel
+  target: string
+  code: string
+}
+
+export interface VerifiedOtp {
+  otpId: string
+  userId?: string
+  target: string
+  expiresAt: Date
+}
+
+export interface OtpQuery {
+  realm?: IdentityOtpRealm
+  purpose: IdentityOtpPurpose
+  channel: IdentityOtpChannel
+  target: string
+}
+
+export interface OtpSummary {
+  otpId: string
+  realm: IdentityOtpRealm
+  purpose: IdentityOtpPurpose
+  channel: IdentityOtpChannel
+  target: string
+  status: 'ACTIVE' | 'CONSUMED' | 'REVOKED'
+  attempts: number
+  expiresAt: Date
+  createdAt: Date
+}
+
+export interface RevokeActiveInput {
+  realm?: IdentityOtpRealm
+  purpose: IdentityOtpPurpose
+  channel?: IdentityOtpChannel
+  target?: string
+  userId?: string
+}
+
+export interface OtpServiceOptions {
   applicationId: string
   realm: 'admin' | 'portal'
+  /** Defaults to 15 minutes. */
   ttlMs?: number
+  /** Defaults to 60 seconds. */
   resendIntervalMs?: number
+  /** Defaults to 5. */
+  maxAttempts?: number
   onDeliveryError?: (error: unknown, info: { otpId?: string; purpose: IdentityOtpPurpose; channel: IdentityOtpChannel }) => void
 }
 
-/** Creates OTP records (digest only) and publishes identity.otp.send events. */
-export class OtpSendService {
+function normalizeTarget(channel: IdentityOtpChannel, target: string): string {
+  return channel === 'email' ? normalizeEmail(target) : normalizePhone(target)
+}
+
+function smsCode(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, '0')
+}
+
+/** Dedicated generic OTP service: send/query/verify/consume/revoke. Not part of IdentityService. */
+export class OtpService {
   private readonly repository: OtpRepository
 
   constructor(
-    private readonly options: OtpSendServiceOptions,
+    private readonly options: OtpServiceOptions,
     private readonly db: DatabaseService,
     private readonly tokens: TokenService,
     private readonly events: EventBus
@@ -1175,30 +1213,40 @@ export class OtpSendService {
     this.repository = new OtpRepository(db, options.applicationId)
   }
 
+  private get ttlMs(): number {
+    return this.options.ttlMs ?? 15 * 60 * 1000
+  }
+
+  private get resendIntervalMs(): number {
+    return this.options.resendIntervalMs ?? OTP_RESEND_INTERVAL_MS
+  }
+
+  private get maxAttempts(): number {
+    return this.options.maxAttempts ?? MAX_OTP_ATTEMPTS
+  }
+
   async sendOtp(input: SendOtpInput): Promise<SendOtpResult> {
-    const target = input.channel === 'email' ? normalizeEmail(input.target) : normalizePhone(input.target)
+    const target = normalizeTarget(input.channel, input.target)
     const realm = this.options.realm
     const recent = await this.repository.findActiveByTarget({
       realm, purpose: input.purpose, channel: input.channel, target
     })
-    const resendIntervalMs = this.options.resendIntervalMs ?? OTP_RESEND_INTERVAL_MS
-    if (recent && recent.createdAt.getTime() + resendIntervalMs > Date.now()) {
+    if (recent && recent.createdAt.getTime() + this.resendIntervalMs > Date.now()) {
       return { issued: false, reason: 'throttled' }
     }
-    const ttlMs = this.options.ttlMs ?? 15 * 60 * 1000
     const now = new Date()
     let code: string
     let codeHash: string
     let expiresAt: Date
     if (input.channel === 'email') {
-      const pair = this.tokens.createToken(ttlMs, now)
+      const pair = this.tokens.createToken(this.ttlMs, now)
       code = pair.token
       codeHash = pair.digest
       expiresAt = pair.expiresAt
     } else {
-      code = String(randomInt(0, 1_000_000)).padStart(6, '0')
+      code = smsCode()
       codeHash = this.tokens.digestToken(code)
-      expiresAt = new Date(now.getTime() + ttlMs)
+      expiresAt = new Date(now.getTime() + this.ttlMs)
     }
     const created = await this.db.transaction(identityServiceContext(this.options.applicationId, realm), async () => {
       await this.repository.revokeActiveByTarget({
@@ -1245,55 +1293,13 @@ export class OtpSendService {
     }
     return { issued: true, otpId: created.otpId, expiresAt: created.expiresAt }
   }
-}
-```
-
-```ts
-// packages/console/src/identity/service/otp-query.service.ts
-import type { IdentityOtpChannel, IdentityOtpPurpose, IdentityOtpRealm } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
-import { normalizeEmail, normalizePhone } from '../domain/constant/identity.constants.js'
-import { OtpRepository } from '../repository/otp.repository.js'
-
-export interface OtpQuery {
-  realm?: IdentityOtpRealm
-  purpose: IdentityOtpPurpose
-  channel: IdentityOtpChannel
-  target: string
-}
-
-export interface OtpSummary {
-  otpId: string
-  realm: IdentityOtpRealm
-  purpose: IdentityOtpPurpose
-  channel: IdentityOtpChannel
-  target: string
-  status: 'ACTIVE' | 'CONSUMED' | 'REVOKED'
-  attempts: number
-  expiresAt: Date
-  createdAt: Date
-}
-
-export interface OtpQueryServiceOptions {
-  applicationId: string
-  realm: 'admin' | 'portal'
-}
-
-/** Read-only queries for active OTP metadata (never returns code or hash). */
-export class OtpQueryService {
-  private readonly repository: OtpRepository
-
-  constructor(private readonly options: OtpQueryServiceOptions, db: DatabaseService) {
-    this.repository = new OtpRepository(db, options.applicationId)
-  }
 
   async queryOtp(filter: OtpQuery): Promise<OtpSummary | undefined> {
-    const target = filter.channel === 'email' ? normalizeEmail(filter.target) : normalizePhone(filter.target)
     const row = await this.repository.findActiveByTarget({
       realm: filter.realm ?? this.options.realm,
       purpose: filter.purpose,
       channel: filter.channel,
-      target
+      target: normalizeTarget(filter.channel, filter.target)
     })
     if (!row) return undefined
     return {
@@ -1308,71 +1314,18 @@ export class OtpQueryService {
       createdAt: row.createdAt
     }
   }
-}
-```
-
-```ts
-// packages/console/src/identity/service/otp-verify.service.ts
-import type { IdentityOtpChannel, IdentityOtpPurpose, IdentityOtpRealm } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
-import type { TokenService } from '@comlino/core/security'
-import { MAX_OTP_ATTEMPTS, normalizeEmail, normalizePhone } from '../domain/constant/identity.constants.js'
-import { OtpRepository } from '../repository/otp.repository.js'
-import { identityServiceContext } from './identity-service-context.js'
-
-export interface VerifyOtpInput {
-  realm?: IdentityOtpRealm
-  purpose: IdentityOtpPurpose
-  channel: IdentityOtpChannel
-  target: string
-  code: string
-}
-
-export interface VerifiedOtp {
-  otpId: string
-  userId?: string
-  target: string
-  expiresAt: Date
-}
-
-export interface RevokeActiveInput {
-  realm?: IdentityOtpRealm
-  purpose: IdentityOtpPurpose
-  channel?: IdentityOtpChannel
-  target?: string
-  userId?: string
-}
-
-export interface OtpVerifyServiceOptions {
-  applicationId: string
-  realm: 'admin' | 'portal'
-  maxAttempts?: number
-}
-
-/** Verifies, consumes and revokes OTP codes with attempt locking. */
-export class OtpVerifyService {
-  private readonly repository: OtpRepository
-
-  constructor(
-    private readonly options: OtpVerifyServiceOptions,
-    private readonly db: DatabaseService,
-    private readonly tokens: TokenService
-  ) {
-    this.repository = new OtpRepository(db, options.applicationId)
-  }
 
   async verifyOtp(input: VerifyOtpInput): Promise<VerifiedOtp | undefined> {
     const realm = input.realm ?? this.options.realm
-    const target = input.channel === 'email' ? normalizeEmail(input.target) : normalizePhone(input.target)
+    const target = normalizeTarget(input.channel, input.target)
     const row = await this.repository.findActiveByTarget({
       realm, purpose: input.purpose, channel: input.channel, target
     })
     if (!row) return undefined
-    const maxAttempts = this.options.maxAttempts ?? MAX_OTP_ATTEMPTS
-    if (row.expiresAt.getTime() <= Date.now() || row.attempts >= maxAttempts) return undefined
+    if (row.expiresAt.getTime() <= Date.now() || row.attempts >= this.maxAttempts) return undefined
     if (!this.tokens.verifyToken(input.code, row.codeHash)) {
       const attempts = await this.repository.incrementAttempts(row.otpId)
-      if (attempts >= maxAttempts) await this.repository.markRevoked(row.otpId)
+      if (attempts >= this.maxAttempts) await this.repository.markRevoked(row.otpId)
       return undefined
     }
     return {
@@ -1404,26 +1357,28 @@ export class OtpVerifyService {
     if (input.channel === undefined || input.target === undefined) {
       throw new Error('revokeActive requires userId or channel + target')
     }
-    const target = input.channel === 'email' ? normalizeEmail(input.target) : normalizePhone(input.target)
     return this.repository.revokeActiveByTarget({
-      realm, purpose: input.purpose, channel: input.channel, target
+      realm,
+      purpose: input.purpose,
+      channel: input.channel,
+      target: normalizeTarget(input.channel, input.target)
     })
   }
 }
 ```
 
-`packages/console/src/identity/index.ts` 导出三个服务。
+`packages/console/src/identity/index.ts` 增加 `export * from './service/otp.service.js'`。
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `pnpm vitest run packages/console/test/otp-services.test.ts`
+Run: `pnpm vitest run packages/console/test/otp-service.test.ts`
 Expected: PASS。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add packages/console/src/identity/service/otp-send.service.ts packages/console/src/identity/service/otp-query.service.ts packages/console/src/identity/service/otp-verify.service.ts packages/console/src/identity/index.ts packages/console/test/otp-services.test.ts
-git commit -m "feat(console): split generic OTP services by function"
+git add packages/console/src/identity/service/otp.service.ts packages/console/src/identity/index.ts packages/console/test/otp-service.test.ts
+git commit -m "feat(console): add dedicated generic OtpService"
 ```
 
 ---
@@ -1448,9 +1403,7 @@ describe('IdentityService base extensions', () => {
     const { app } = await startIdentityTestApp({ otp: { enabled: true } })
     try {
       const identity = app.ctx.get('identity') as IdentityService
-      expect(app.ctx.get('identityOtpSender')).toBeDefined()
-      expect(app.ctx.get('identityOtpQuery')).toBeDefined()
-      expect(app.ctx.get('identityOtpVerify')).toBeDefined()
+      expect(app.ctx.get('identityOtp')).toBeDefined()
       const byEmail = await identity.register({ email: 'Email.User@Example.com', password: 'correct horse battery' })
       expect(byEmail.username).toBe('email.user@example.com')
       expect(byEmail.contactBindingRequired).toBe(true)
@@ -1769,24 +1722,22 @@ export type { RegistrationInput } from './identity-registration.service.js'
 toSafeUser(user, { verificationEnabled: this.options.verificationEnabled === true })
 ```
 
-- [ ] **Step 5: 组件装配提供三个 OTP 服务**
+- [ ] **Step 5: 组件装配提供独立 `OtpService`**
 
 `packages/console/src/identity/component.ts`：
-- 导入 `EventBus`、`OtpSendService`、`OtpQueryService`、`OtpVerifyService`。
+- 导入 `EventBus`、`OtpService`。
 - `declare module 'cordis'` 增加：
 
 ```ts
-    identityOtpSender: OtpSendService
-    identityOtpQuery: OtpQueryService
-    identityOtpVerify: OtpVerifyService
+    identityOtp: OtpService
 ```
 
-- 组件 `provides` 改为 `['identity', 'identityOtpSender', 'identityOtpQuery', 'identityOtpVerify']`，`inject` 增加 `'domainEvents'`。
-- `apply` 中：
+- 组件 `provides` 改为 `['identity', 'identityOtp']`，`inject` 增加 `'domainEvents'`。
+- `apply` 中创建**一个**独立 `OtpService` 并提供：
 
 ```ts
       const otpConfig = config.config.security?.otp
-      const sender = new OtpSendService(
+      const otp = new OtpService(
         {
           applicationId: options.applicationId,
           realm: options.realm,
@@ -1794,6 +1745,7 @@ toSafeUser(user, { verificationEnabled: this.options.verificationEnabled === tru
           ...(otpConfig?.resendIntervalSeconds !== undefined
             ? { resendIntervalMs: otpConfig.resendIntervalSeconds * 1000 }
             : {}),
+          ...(otpConfig?.maxAttempts !== undefined ? { maxAttempts: otpConfig.maxAttempts } : {}),
           onDeliveryError: (error) => {
             console.warn('[identity.otp.send] delivery failed', error)
           }
@@ -1802,30 +1754,15 @@ toSafeUser(user, { verificationEnabled: this.options.verificationEnabled === tru
         security.tokens,
         ctx.get('domainEvents') as EventBus
       )
-      const query = new OtpQueryService(
-        { applicationId: options.applicationId, realm: options.realm },
-        getDb(ctx)
-      )
-      const verify = new OtpVerifyService(
-        {
-          applicationId: options.applicationId,
-          realm: options.realm,
-          ...(otpConfig?.maxAttempts !== undefined ? { maxAttempts: otpConfig.maxAttempts } : {})
-        },
-        getDb(ctx),
-        security.tokens
-      )
-      const disposeSender = ctx.provide('identityOtpSender', sender)
-      const disposeQuery = ctx.provide('identityOtpQuery', query)
-      const disposeVerify = ctx.provide('identityOtpVerify', verify)
+      const disposeOtp = ctx.provide('identityOtp', otp)
 ```
 
-- `IdentityService` 选项传入 `verificationEnabled: otpConfig?.enabled === true`；return 中释放四个 disposer。
-- `packages/console/src/identity/index.ts` 导出新文件：`domain/mapper/safe-user.mapper.js`、`domain/types/safe-user.types.js`、`service/identity-registration.service.js`；`packages/console/src/index.ts` 确保导出 `./identity/index.js`（去重后保留单一导出）。
+- `IdentityService` 选项传入 `verificationEnabled: otpConfig?.enabled === true`；return 中释放 `identity` 与 `otp` 两个 disposer。
+- `packages/console/src/identity/index.ts` 导出所有新增文件：`domain/mapper/safe-user.mapper.js`、`domain/types/safe-user.types.js`、`domain/constant/identity.constants.js`、`domain/entity/index.js`、`repository/otp.repository.js`、`service/identity-service-context.js`、`service/otp.service.js`、`service/identity-registration.service.js`、`service/password-reset.service.js`、`service/contact-binding.service.js`；`packages/console/src/index.ts` 通过 `export * from './identity/index.js'`（去重既有导出）对外提供这些符号。
 
 - [ ] **Step 6: 运行测试与回归**
 
-Run: `pnpm vitest run packages/console/test/identity-base.test.ts packages/console/test/otp-services.test.ts packages/console/test/otp-repository.test.ts`
+Run: `pnpm vitest run packages/console/test/identity-base.test.ts packages/console/test/otp-service.test.ts packages/console/test/otp-repository.test.ts`
 Expected: PASS。
 
 Run: `pnpm vitest run packages/console/test packages/portal/test`
@@ -1840,77 +1777,78 @@ git commit -m "refactor(console): split identity registration service and wire O
 
 ---
 
-### Task 9: 通用重置模板拆分为申请 / 确认两个服务
+### Task 9: 通用 `PasswordResetService`（申请 + 确认）
 
 **Files:**
-- Create: `packages/console/src/identity/service/password-reset-request.service.ts`、`password-reset-confirm.service.ts`
+- Create: `packages/console/src/identity/service/password-reset.service.ts`
 - Modify: `packages/console/src/identity/index.ts`
-- Test: `packages/console/test/password-reset-services.test.ts`
+- Test: `packages/console/test/password-reset-service.test.ts`
 
 - [ ] **Step 1: 写失败测试**
 
 ```ts
-// packages/console/test/password-reset-services.test.ts
+// packages/console/test/password-reset-service.test.ts
 import { describe, expect, it } from 'vitest'
 import type { DomainEvent, IdentityOtpSendPayload } from '@comlino/base'
 import { IDENTITY_OTP_SEND_EVENT } from '@comlino/base'
 import type { SecurityService } from '@comlino/core/security'
-import { OtpSendService } from '../src/identity/service/otp-send.service.js'
-import { OtpVerifyService } from '../src/identity/service/otp-verify.service.js'
-import { PasswordResetConfirmService } from '../src/identity/service/password-reset-confirm.service.js'
-import { PasswordResetRequestService } from '../src/identity/service/password-reset-request.service.js'
+import { OtpService } from '../src/identity/service/otp.service.js'
+import { PasswordResetService, type PasswordResetTarget } from '../src/identity/service/password-reset.service.js'
 import { startIdentityTestApp } from './support/identity-test-app.js'
 
-describe('password reset services', () => {
+describe('PasswordResetService', () => {
   it('requests and confirms resets through email and phone channels', async () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
       const security = app.ctx.get('security') as SecurityService
-      const sender = new OtpSendService({ applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined }, db, tokens, events)
-      const verifier = new OtpVerifyService({ applicationId: 'identity-test-app', realm: 'portal' }, db, tokens)
+      const otp = new OtpService(
+        { applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined },
+        db,
+        tokens,
+        events
+      )
       const user = await app.ctx.get('identity').register({
         username: 'reset-user', email: 'reset@example.com', phone: '13800000002', password: 'old password 123'
       })
       let currentHash = (await security.passwords.hash('old password 123')).hash
       let applied = 0
-      const requestService = new PasswordResetRequestService({
-        applicationId: 'identity-test-app',
-        realm: 'portal',
-        sender,
-        target: {
-          findActiveUserByEmail: async (email) => (email === 'reset@example.com' ? { userId: user.id, email } : undefined),
-          findActiveUserByPhone: async (phone) => (phone === '13800000002' ? { userId: user.id, phone } : undefined)
+      const target: PasswordResetTarget = {
+        findActiveUserByEmail: async (email) => (email === 'reset@example.com' ? { userId: user.id, email } : undefined),
+        findActiveUserByPhone: async (phone) => (phone === '13800000002' ? { userId: user.id, phone } : undefined),
+        findActiveUserById: async (userId) => (userId === user.id ? { userId, passwordHash: currentHash } : undefined),
+        applyPasswordReset: async ({ passwordHash }) => {
+          currentHash = passwordHash
+          applied += 1
         }
-      })
-      const confirmService = new PasswordResetConfirmService({
+      }
+      const service = new PasswordResetService({
         applicationId: 'identity-test-app',
         realm: 'portal',
-        verifier,
-        target: {
-          findActiveUserById: async (userId) => (userId === user.id ? { userId, passwordHash: currentHash } : undefined),
-          applyPasswordReset: async ({ passwordHash }) => {
-            currentHash = passwordHash
-            applied += 1
-          }
-        },
+        otp,
+        target,
         passwords: security.passwords,
         db
       })
       const delivered: IdentityOtpSendPayload[] = []
       events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
 
-      await requestService.requestReset({ email: 'reset@example.com' })
+      await service.requestReset({ email: 'reset@example.com' })
       expect(delivered[0]?.channel).toBe('email')
       await expect(
-        confirmService.resetPassword({ email: 'reset@example.com', code: 'bad-code', newPassword: 'new password 456' })
+        service.resetPassword({ email: 'reset@example.com', code: 'bad-code', newPassword: 'new password 456' })
       ).rejects.toMatchObject({ status: { code: 'CONSOLE.OTP_INVALID' } })
-      await confirmService.resetPassword({
+      await service.resetPassword({
         email: 'reset@example.com', code: delivered[0]!.code, newPassword: 'new password 456'
       })
       expect(applied).toBe(1)
       expect(await security.passwords.verify(currentHash, 'new password 456')).toBe(true)
+      await expect(
+        service.resetPassword({
+          email: 'reset@example.com', code: delivered[0]!.code, newPassword: 'another password 789'
+        })
+      ).rejects.toMatchObject({ status: { code: 'CONSOLE.OTP_INVALID' } })
 
-      await requestService.requestReset({ phone: '13800000002' })
+      await service.requestReset({ phone: '13800000002' })
       expect(delivered[1]?.channel).toBe('sms')
       expect(delivered[1]?.code).toMatch(/^\d{6}$/)
     } finally {
@@ -1921,15 +1859,25 @@ describe('password reset services', () => {
   it('stays silent for unknown identifiers and requires exactly one identifier', async () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
-      const sender = new OtpSendService({ applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined }, db, tokens, events)
-      const service = new PasswordResetRequestService({
+      const security = app.ctx.get('security') as SecurityService
+      const otp = new OtpService(
+        { applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined },
+        db,
+        tokens,
+        events
+      )
+      const service = new PasswordResetService({
         applicationId: 'identity-test-app',
         realm: 'portal',
-        sender,
+        otp,
         target: {
           findActiveUserByEmail: async () => undefined,
-          findActiveUserByPhone: async () => undefined
-        }
+          findActiveUserByPhone: async () => undefined,
+          findActiveUserById: async () => undefined,
+          applyPasswordReset: async () => undefined
+        },
+        passwords: security.passwords,
+        db
       })
       await expect(service.requestReset({ email: 'nobody@example.com' })).resolves.toBeUndefined()
       await expect(service.requestReset({ email: 'a@b.co', phone: '13800000000' })).rejects.toMatchObject({
@@ -1947,47 +1895,51 @@ describe('password reset services', () => {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `pnpm vitest run packages/console/test/password-reset-services.test.ts`
+Run: `pnpm vitest run packages/console/test/password-reset-service.test.ts`
 Expected: FAIL。
 
-- [ ] **Step 3: 实现两个服务**
+- [ ] **Step 3: 实现 `PasswordResetService`**
 
 ```ts
-// packages/console/src/identity/service/password-reset-request.service.ts
+// packages/console/src/identity/service/password-reset.service.ts
+import { BusinessError, CommonCodes, ValidationError } from '@comlino/base'
+import type { DatabaseService } from '@comlino/core/database'
+import type { PasswordHasher } from '@comlino/core/security'
+import { ConsoleCodes } from '../../shared/domain/constant/console.constants.js'
 import { parseContactIdentifier } from '../domain/constant/identity.constants.js'
 import type { IdentityAuditEvent } from './identity.service.js'
-import type { OtpSendService } from './otp-send.service.js'
+import type { OtpService } from './otp.service.js'
+import { identityServiceContext } from './identity-service-context.js'
 
-export interface PasswordResetRequestTarget {
+export interface PasswordResetTarget {
   findActiveUserByEmail(email: string): Promise<{ userId: string; email: string } | undefined>
   findActiveUserByPhone(phone: string): Promise<{ userId: string; phone: string } | undefined>
+  findActiveUserById(userId: string): Promise<{ userId: string; passwordHash: string } | undefined>
+  applyPasswordReset(input: { userId: string; passwordHash: string }): Promise<void>
 }
 
-export interface PasswordResetRequestServiceOptions {
+export interface PasswordResetServiceOptions {
   applicationId: string
   realm: 'admin' | 'portal'
-  sender: OtpSendService
-  target: PasswordResetRequestTarget
+  otp: OtpService
+  target: PasswordResetTarget
+  passwords: PasswordHasher
+  db: DatabaseService
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
 }
 
-/** Forgot-password request step: resolve the user and send a reset code. */
-export class PasswordResetRequestService {
-  constructor(private readonly options: PasswordResetRequestServiceOptions) {}
+/** Forgot-password flow: request a code and confirm the new password. */
+export class PasswordResetService {
+  constructor(private readonly options: PasswordResetServiceOptions) {}
 
-  async requestReset(input: {
-    email?: string
-    phone?: string
-    ip?: string
-    userAgent?: string
-  }): Promise<void> {
+  async requestReset(input: { email?: string; phone?: string; ip?: string; userAgent?: string }): Promise<void> {
     const { channel, target } = parseContactIdentifier(input)
     const user =
       channel === 'email'
         ? await this.options.target.findActiveUserByEmail(target)
         : await this.options.target.findActiveUserByPhone(target)
     if (!user) return
-    const sent = await this.options.sender.sendOtp({
+    const sent = await this.options.otp.sendOtp({
       purpose: 'password_reset',
       channel,
       target,
@@ -2004,38 +1956,6 @@ export class PasswordResetRequestService {
       ...(input.userAgent !== undefined ? { userAgent: input.userAgent } : {})
     })
   }
-}
-```
-
-```ts
-// packages/console/src/identity/service/password-reset-confirm.service.ts
-import { BusinessError, CommonCodes, ValidationError } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
-import type { PasswordHasher } from '@comlino/core/security'
-import { ConsoleCodes } from '../../shared/domain/constant/console.constants.js'
-import { parseContactIdentifier } from '../domain/constant/identity.constants.js'
-import type { IdentityAuditEvent } from './identity.service.js'
-import type { OtpVerifyService } from './otp-verify.service.js'
-import { identityServiceContext } from './identity-service-context.js'
-
-export interface PasswordResetConfirmTarget {
-  findActiveUserById(userId: string): Promise<{ userId: string; passwordHash: string } | undefined>
-  applyPasswordReset(input: { userId: string; passwordHash: string }): Promise<void>
-}
-
-export interface PasswordResetConfirmServiceOptions {
-  applicationId: string
-  realm: 'admin' | 'portal'
-  verifier: OtpVerifyService
-  target: PasswordResetConfirmTarget
-  passwords: PasswordHasher
-  db: DatabaseService
-  onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
-}
-
-/** Forgot-password completion step: verify code, rotate password, revoke sessions. */
-export class PasswordResetConfirmService {
-  constructor(private readonly options: PasswordResetConfirmServiceOptions) {}
 
   async resetPassword(input: {
     email?: string
@@ -2054,7 +1974,7 @@ export class PasswordResetConfirmService {
         CommonCodes.VALIDATION_FAILED
       )
     }
-    const verified = await this.options.verifier.verifyOtp({
+    const verified = await this.options.otp.verifyOtp({
       realm: this.options.realm,
       purpose: 'password_reset',
       channel,
@@ -2071,11 +1991,11 @@ export class PasswordResetConfirmService {
     await this.options.db.transaction(
       identityServiceContext(this.options.applicationId, this.options.realm),
       async () => {
-        if (!(await this.options.verifier.consumeOtp(verified.otpId))) {
+        if (!(await this.options.otp.consumeOtp(verified.otpId))) {
           throw new BusinessError(ConsoleCodes.OTP_INVALID, { field: 'code' })
         }
         await this.options.target.applyPasswordReset({ userId: user.userId, passwordHash: hash.hash })
-        await this.options.verifier.revokeActive({
+        await this.options.otp.revokeActive({
           realm: this.options.realm,
           purpose: 'password_reset',
           userId: user.userId
@@ -2095,74 +2015,80 @@ export class PasswordResetConfirmService {
 }
 ```
 
-`packages/console/src/identity/index.ts` 导出两个服务。
+`packages/console/src/identity/index.ts` 导出 `password-reset.service.js`。
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `pnpm vitest run packages/console/test/password-reset-services.test.ts`
+Run: `pnpm vitest run packages/console/test/password-reset-service.test.ts`
 Expected: PASS。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add packages/console/src/identity/service/password-reset-request.service.ts packages/console/src/identity/service/password-reset-confirm.service.ts packages/console/src/identity/index.ts packages/console/test/password-reset-services.test.ts
-git commit -m "feat(console): split password reset request and confirm services"
+git add packages/console/src/identity/service/password-reset.service.ts packages/console/src/identity/index.ts packages/console/test/password-reset-service.test.ts
+git commit -m "feat(console): add PasswordResetService"
 ```
 
 ---
 
-### Task 10: 通用绑定模板拆分为发送 / 确认两个服务
+### Task 10: 通用 `ContactBindingService`（发送验证码 + 绑定）
 
 **Files:**
-- Create: `packages/console/src/identity/service/contact-code.service.ts`、`contact-bind.service.ts`
+- Create: `packages/console/src/identity/service/contact-binding.service.ts`
 - Modify: `packages/console/src/identity/index.ts`
-- Test: `packages/console/test/contact-binding-services.test.ts`
+- Test: `packages/console/test/contact-binding-service.test.ts`
 
 - [ ] **Step 1: 写失败测试**
 
 ```ts
-// packages/console/test/contact-binding-services.test.ts
+// packages/console/test/contact-binding-service.test.ts
 import { describe, expect, it } from 'vitest'
 import type { DomainEvent, IdentityOtpSendPayload, Principal } from '@comlino/base'
 import { IDENTITY_OTP_SEND_EVENT } from '@comlino/base'
-import { OtpSendService } from '../src/identity/service/otp-send.service.js'
-import { OtpVerifyService } from '../src/identity/service/otp-verify.service.js'
-import { ContactBindService } from '../src/identity/service/contact-bind.service.js'
-import { ContactCodeService } from '../src/identity/service/contact-code.service.js'
+import { OtpService } from '../src/identity/service/otp.service.js'
+import { ContactBindingService, type ContactBindingTarget } from '../src/identity/service/contact-binding.service.js'
 import { startIdentityTestApp } from './support/identity-test-app.js'
 
 const principal: Principal = { id: 'usr_1', kind: 'user', realm: 'portal' }
 
-describe('contact binding services', () => {
+describe('ContactBindingService', () => {
   it('requires a valid code when verification is enabled and updates the contact', async () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
-      const sender = new OtpSendService({ applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined }, db, tokens, events)
-      const verifier = new OtpVerifyService({ applicationId: 'identity-test-app', realm: 'portal' }, db, tokens)
+      const otp = new OtpService(
+        { applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined },
+        db,
+        tokens,
+        events
+      )
       const user: { userId: string; email?: string; phone?: string } = { userId: 'usr_1' }
-      const target = {
-        findActiveUserById: async (userId: string) => (userId === 'usr_1' ? { ...user } : undefined),
+      const target: ContactBindingTarget = {
+        findActiveUserById: async (userId) => (userId === 'usr_1' ? { ...user } : undefined),
         isContactTaken: async () => false,
-        updateContact: async ({ channel, target: value }: { channel: 'email' | 'sms'; target: string }) => {
+        updateContact: async ({ channel, target: value }) => {
           if (channel === 'email') user.email = value
           else user.phone = value
         }
       }
-      const codeService = new ContactCodeService({ applicationId: 'identity-test-app', realm: 'portal', sender, target })
-      const bindService = new ContactBindService({
-        applicationId: 'identity-test-app', realm: 'portal', verifier, target, verificationEnabled: true, db
+      const service = new ContactBindingService({
+        applicationId: 'identity-test-app',
+        realm: 'portal',
+        otp,
+        target,
+        verificationEnabled: true,
+        db
       })
       const delivered: IdentityOtpSendPayload[] = []
       events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
-      await codeService.sendCode(principal, { email: 'bind@example.com' })
+      await service.sendCode(principal, { email: 'bind@example.com' })
       expect(delivered[0]?.purpose).toBe('bind_email')
-      await expect(bindService.bind(principal, { email: 'bind@example.com' })).rejects.toMatchObject({
+      await expect(service.bind(principal, { email: 'bind@example.com' })).rejects.toMatchObject({
         status: { code: 'CONSOLE.OTP_REQUIRED' }
       })
       await expect(
-        bindService.bind(principal, { email: 'bind@example.com', code: 'wrong' })
+        service.bind(principal, { email: 'bind@example.com', code: 'wrong' })
       ).rejects.toMatchObject({ status: { code: 'CONSOLE.OTP_INVALID' } })
-      expect(await bindService.bind(principal, { email: 'bind@example.com', code: delivered[0]!.code })).toEqual({ bound: true })
+      expect(await service.bind(principal, { email: 'bind@example.com', code: delivered[0]!.code })).toEqual({ bound: true })
       expect(user.email).toBe('bind@example.com')
     } finally {
       await app.stop()
@@ -2172,12 +2098,17 @@ describe('contact binding services', () => {
   it('allows binding without code when verification is disabled', async () => {
     const { app, db, events, tokens } = await startIdentityTestApp()
     try {
-      const verifier = new OtpVerifyService({ applicationId: 'identity-test-app', realm: 'portal' }, db, tokens)
+      const otp = new OtpService(
+        { applicationId: 'identity-test-app', realm: 'portal', onDeliveryError: () => undefined },
+        db,
+        tokens,
+        events
+      )
       const user: { userId: string; phone?: string } = { userId: 'usr_1' }
-      const bindService = new ContactBindService({
+      const service = new ContactBindingService({
         applicationId: 'identity-test-app',
         realm: 'portal',
-        verifier,
+        otp,
         target: {
           findActiveUserById: async () => ({ userId: 'usr_1', ...(user.phone ? { phone: user.phone } : {}) }),
           isContactTaken: async () => false,
@@ -2188,7 +2119,7 @@ describe('contact binding services', () => {
         verificationEnabled: false,
         db
       })
-      expect(await bindService.bind(principal, { phone: '13800000004' })).toEqual({ bound: true })
+      expect(await service.bind(principal, { phone: '13800000004' })).toEqual({ bound: true })
       expect(user.phone).toBe('13800000004')
     } finally {
       await app.stop()
@@ -2199,17 +2130,26 @@ describe('contact binding services', () => {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `pnpm vitest run packages/console/test/contact-binding-services.test.ts`
+Run: `pnpm vitest run packages/console/test/contact-binding-service.test.ts`
 Expected: FAIL。
 
-- [ ] **Step 3: 实现两个服务**
+- [ ] **Step 3: 实现 `ContactBindingService`**
 
 ```ts
-// packages/console/src/identity/service/contact-code.service.ts
-import { ConflictError, NotFoundError, type IdentityOtpChannel, type Principal } from '@comlino/base'
+// packages/console/src/identity/service/contact-binding.service.ts
+import {
+  BusinessError,
+  ConflictError,
+  NotFoundError,
+  type IdentityOtpChannel,
+  type Principal
+} from '@comlino/base'
+import type { DatabaseService } from '@comlino/core/database'
+import { ConsoleCodes } from '../../shared/domain/constant/console.constants.js'
 import { parseContactIdentifier } from '../domain/constant/identity.constants.js'
 import type { IdentityAuditEvent } from './identity.service.js'
-import type { OtpSendService } from './otp-send.service.js'
+import type { OtpService, VerifiedOtp } from './otp.service.js'
+import { identityServiceContext } from './identity-service-context.js'
 
 export interface ContactBindingTarget {
   findActiveUserById(userId: string): Promise<{ userId: string; email?: string; phone?: string } | undefined>
@@ -2217,22 +2157,25 @@ export interface ContactBindingTarget {
   updateContact(input: { userId: string; channel: IdentityOtpChannel; target: string }): Promise<void>
 }
 
-export interface ContactCodeServiceOptions {
+export interface ContactBindingServiceOptions {
   applicationId: string
   realm: 'admin' | 'portal'
-  sender: OtpSendService
+  otp: OtpService
   target: ContactBindingTarget
+  verificationEnabled: boolean
+  db: DatabaseService
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
 }
 
-/** Sends verification codes for binding an email or phone to a logged-in user. */
-export class ContactCodeService {
-  constructor(private readonly options: ContactCodeServiceOptions) {}
+function bindPurpose(channel: IdentityOtpChannel): 'bind_email' | 'bind_phone' {
+  return channel === 'email' ? 'bind_email' : 'bind_phone'
+}
 
-  async sendCode(
-    principal: Principal,
-    input: { email?: string; phone?: string }
-  ): Promise<{ accepted: true }> {
+/** Contact binding flow: send a verification code and bind after verification. */
+export class ContactBindingService {
+  constructor(private readonly options: ContactBindingServiceOptions) {}
+
+  async sendCode(principal: Principal, input: { email?: string; phone?: string }): Promise<{ accepted: true }> {
     const { channel, target } = parseContactIdentifier(input)
     const user = await this.options.target.findActiveUserById(principal.id)
     if (!user) throw new NotFoundError()
@@ -2241,8 +2184,8 @@ export class ContactCodeService {
     if (await this.options.target.isContactTaken({ channel, target, userId: principal.id })) {
       throw new ConflictError(undefined, { field })
     }
-    const sent = await this.options.sender.sendOtp({
-      purpose: channel === 'email' ? 'bind_email' : 'bind_phone',
+    const sent = await this.options.otp.sendOtp({
+      purpose: bindPurpose(channel),
       channel,
       target,
       userId: principal.id
@@ -2258,43 +2201,6 @@ export class ContactCodeService {
     }
     return { accepted: true }
   }
-}
-```
-
-```ts
-// packages/console/src/identity/service/contact-bind.service.ts
-import {
-  BusinessError,
-  ConflictError,
-  NotFoundError,
-  type IdentityOtpChannel,
-  type Principal
-} from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
-import { ConsoleCodes } from '../../shared/domain/constant/console.constants.js'
-import { parseContactIdentifier } from '../domain/constant/identity.constants.js'
-import type { ContactBindingTarget } from './contact-code.service.js'
-import type { IdentityAuditEvent } from './identity.service.js'
-import type { OtpVerifyService, VerifiedOtp } from './otp-verify.service.js'
-import { identityServiceContext } from './identity-service-context.js'
-
-export interface ContactBindServiceOptions {
-  applicationId: string
-  realm: 'admin' | 'portal'
-  verifier: OtpVerifyService
-  target: ContactBindingTarget
-  verificationEnabled: boolean
-  db: DatabaseService
-  onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
-}
-
-function bindPurpose(channel: IdentityOtpChannel): 'bind_email' | 'bind_phone' {
-  return channel === 'email' ? 'bind_email' : 'bind_phone'
-}
-
-/** Verifies a binding code (when required) and updates the user's contact. */
-export class ContactBindService {
-  constructor(private readonly options: ContactBindServiceOptions) {}
 
   async bind(
     principal: Principal,
@@ -2311,12 +2217,12 @@ export class ContactBindService {
     let verified: VerifiedOtp | undefined
     if (this.options.verificationEnabled) {
       if (!input.code) throw new BusinessError(ConsoleCodes.OTP_REQUIRED, { field: 'code' })
-      verified = await this.options.verifier.verifyOtp({
+      verified = await this.options.otp.verifyOtp({
         realm: this.options.realm, purpose, channel, target, code: input.code
       })
       if (!verified) throw new BusinessError(ConsoleCodes.OTP_INVALID, { field: 'code' })
     } else if (input.code) {
-      verified = await this.options.verifier.verifyOtp({
+      verified = await this.options.otp.verifyOtp({
         realm: this.options.realm, purpose, channel, target, code: input.code
       })
       if (!verified) throw new BusinessError(ConsoleCodes.OTP_INVALID, { field: 'code' })
@@ -2324,7 +2230,7 @@ export class ContactBindService {
     await this.options.db.transaction(
       identityServiceContext(this.options.applicationId, this.options.realm),
       async () => {
-        if (verified && !(await this.options.verifier.consumeOtp(verified.otpId))) {
+        if (verified && !(await this.options.otp.consumeOtp(verified.otpId))) {
           throw new BusinessError(ConsoleCodes.OTP_INVALID, { field: 'code' })
         }
         await this.options.target.updateContact({ userId: principal.id, channel, target })
@@ -2344,27 +2250,27 @@ export class ContactBindService {
 }
 ```
 
-`packages/console/src/identity/index.ts` 导出两个服务与 `ContactBindingTarget`。
+`packages/console/src/identity/index.ts` 导出 `contact-binding.service.js`。
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `pnpm vitest run packages/console/test/contact-binding-services.test.ts`
+Run: `pnpm vitest run packages/console/test/contact-binding-service.test.ts`
 Expected: PASS。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add packages/console/src/identity/service/contact-code.service.ts packages/console/src/identity/service/contact-bind.service.ts packages/console/src/identity/index.ts packages/console/test/contact-binding-services.test.ts
-git commit -m "feat(console): split contact code and bind services"
+git add packages/console/src/identity/service/contact-binding.service.ts packages/console/src/identity/index.ts packages/console/test/contact-binding-service.test.ts
+git commit -m "feat(console): add ContactBindingService"
 ```
 
 ---
 
-### Task 11: Portal 专属仓储与小粒度服务
+### Task 11: Portal 专属仓储与服务（3 个服务）
 
 **Files:**
 - Create: `packages/portal/src/identity/repository/{portal-registration.repository.ts,portal-contact-binding.repository.ts,portal-password-reset.repository.ts}`
-- Create: `packages/portal/src/identity/service/{portal-registration-otp.service.ts,portal-registration.service.ts,portal-contact-code.service.ts,portal-contact-bind.service.ts,portal-password-reset-request.service.ts,portal-password-reset-confirm.service.ts}`
+- Create: `packages/portal/src/identity/service/{portal-registration.service.ts,portal-contact-binding.service.ts,portal-password-reset.service.ts}`
 - Test: `packages/portal/test/identity-otp-services.test.ts`
 
 - [ ] **Step 1: 写失败测试**
@@ -2382,17 +2288,10 @@ import type { EventBus } from '@comlino/core/events'
 import type { SecurityService } from '@comlino/core/security'
 import { IDENTITY_OTP_SEND_EVENT, type DomainEvent, type IdentityOtpSendPayload } from '@comlino/base'
 import { createPortalPreset } from '@comlino/portal'
-import type {
-  IdentityService,
-  OtpSendService,
-  OtpVerifyService
-} from '@comlino/console'
-import { PortalRegistrationOtpService } from '../src/identity/service/portal-registration-otp.service.js'
+import type { IdentityService, OtpService } from '@comlino/console'
 import { PortalRegistrationService } from '../src/identity/service/portal-registration.service.js'
-import { PortalContactCodeService } from '../src/identity/service/portal-contact-code.service.js'
-import { PortalContactBindService } from '../src/identity/service/portal-contact-bind.service.js'
-import { PortalPasswordResetRequestService } from '../src/identity/service/portal-password-reset-request.service.js'
-import { PortalPasswordResetConfirmService } from '../src/identity/service/portal-password-reset-confirm.service.js'
+import { PortalContactBindingService } from '../src/identity/service/portal-contact-binding.service.js'
+import { PortalPasswordResetService } from '../src/identity/service/portal-password-reset.service.js'
 
 const dirs: string[] = []
 const KEY = Buffer.alloc(32, 51).toString('base64')
@@ -2439,49 +2338,45 @@ async function startPortal(verificationEnabled: boolean) {
     db: app.ctx.get('database') as DatabaseService,
     events: app.ctx.get('domainEvents') as EventBus,
     identity: app.ctx.get('identity') as IdentityService,
-    sender: app.ctx.get('identityOtpSender') as OtpSendService,
-    verifier: app.ctx.get('identityOtpVerify') as OtpVerifyService,
+    otp: app.ctx.get('identityOtp') as OtpService,
     passwords: security.passwords
   }
 }
 
 describe('Portal identity OTP services', () => {
   it('registers with email verification, binds contacts and resets password', async () => {
-    const { app, db, events, identity, sender, verifier, passwords } = await startPortal(true)
+    const { app, db, events, identity, otp, passwords } = await startPortal(true)
     try {
       const delivered: IdentityOtpSendPayload[] = []
       events.subscribe<DomainEvent<IdentityOtpSendPayload>>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
-      const registrationOtp = new PortalRegistrationOtpService({ applicationId: APP_ID, db, sender })
       const registration = new PortalRegistrationService({
-        applicationId: APP_ID, db, identity, verifier, verificationEnabled: true
+        applicationId: APP_ID, db, identity, otp, verificationEnabled: true
       })
-      await registrationOtp.requestOtp({ email: 'new@example.com' })
+      await registration.requestOtp({ email: 'new@example.com' })
       expect(delivered[0]?.purpose).toBe('register')
       const user = await registration.register({
         email: 'new@example.com', password: 'correct horse battery', code: delivered[0]!.code
       })
       expect(user.contactBindingRequired).toBe(true)
 
-      const contactCode = new PortalContactCodeService({ applicationId: APP_ID, db, sender })
-      const contactBind = new PortalContactBindService({
-        applicationId: APP_ID, db, verifier, verificationEnabled: true
+      const contactBinding = new PortalContactBindingService({
+        applicationId: APP_ID, db, otp, verificationEnabled: true
       })
       const principal = { id: user.id, kind: 'user' as const, realm: 'portal' as const }
-      await contactCode.sendCode(principal, { phone: '13800000010' })
+      await contactBinding.sendCode(principal, { phone: '13800000010' })
       const bindEvent = delivered.at(-1)!
       expect(bindEvent.purpose).toBe('bind_phone')
-      await contactBind.bind(principal, { phone: '13800000010', code: bindEvent.code })
+      await contactBinding.bind(principal, { phone: '13800000010', code: bindEvent.code })
       const profile = await identity.me(principal)
       expect(profile.phone).toBe('13800000010')
       expect(profile.contactBindingRequired).toBe(false)
 
-      const resetRequest = new PortalPasswordResetRequestService({ applicationId: APP_ID, db, sender })
-      const resetConfirm = new PortalPasswordResetConfirmService({
-        applicationId: APP_ID, db, verifier, passwords
+      const passwordReset = new PortalPasswordResetService({
+        applicationId: APP_ID, db, otp, passwords
       })
-      await resetRequest.requestReset({ phone: '13800000010' })
+      await passwordReset.requestReset({ phone: '13800000010' })
       const resetEvent = delivered.at(-1)!
-      await resetConfirm.resetPassword({
+      await passwordReset.resetPassword({
         phone: '13800000010', code: resetEvent.code, newPassword: 'new password 456'
       })
       await expect(
@@ -2494,15 +2389,14 @@ describe('Portal identity OTP services', () => {
   })
 
   it('requires exactly one identifier and rejects taken registration targets', async () => {
-    const { app, db, identity, sender, verifier } = await startPortal(true)
+    const { app, db, identity, otp } = await startPortal(true)
     try {
-      const registrationOtp = new PortalRegistrationOtpService({ applicationId: APP_ID, db, sender })
       const registration = new PortalRegistrationService({
-        applicationId: APP_ID, db, identity, verifier, verificationEnabled: true
+        applicationId: APP_ID, db, identity, otp, verificationEnabled: true
       })
-      await expect(registrationOtp.requestOtp({})).rejects.toMatchObject({ status: { code: 'COMMON.VALIDATION_FAILED' } })
+      await expect(registration.requestOtp({})).rejects.toMatchObject({ status: { code: 'COMMON.VALIDATION_FAILED' } })
       await identity.register({ email: 'taken@example.com', password: 'correct horse battery' })
-      await expect(registrationOtp.requestOtp({ email: 'taken@example.com' })).rejects.toMatchObject({ args: { field: 'email' } })
+      await expect(registration.requestOtp({ email: 'taken@example.com' })).rejects.toMatchObject({ args: { field: 'email' } })
       await expect(
         registration.register({ email: 'fresh@example.com', password: 'correct horse battery' })
       ).rejects.toMatchObject({ status: { code: 'CONSOLE.OTP_REQUIRED' } })
@@ -2589,16 +2483,12 @@ export class PortalContactBindingRepository implements ContactBindingTarget {
 // packages/portal/src/identity/repository/portal-password-reset.repository.ts
 import { NotFoundError } from '@comlino/base'
 import type { BoundaryRepository, DatabaseService } from '@comlino/core/database'
-import {
-  PortalUserEntity,
-  type PasswordResetConfirmTarget,
-  type PasswordResetRequestTarget
-} from '@comlino/console'
+import { PortalUserEntity, type PasswordResetTarget } from '@comlino/console'
 import { PortalCredentialEntity } from '../domain/entity/portal-credential.entity.js'
 import { PortalSessionEntity } from '../domain/entity/portal-session.entity.js'
 
 /** Portal realm password reset target backed by ptl_* tables. */
-export class PortalPasswordResetRepository implements PasswordResetRequestTarget, PasswordResetConfirmTarget {
+export class PortalPasswordResetRepository implements PasswordResetTarget {
   private readonly users: BoundaryRepository<PortalUserEntity>
   private readonly credentials: BoundaryRepository<PortalCredentialEntity>
   private readonly sessions: BoundaryRepository<PortalSessionEntity>
@@ -2643,31 +2533,37 @@ export class PortalPasswordResetRepository implements PasswordResetRequestTarget
 }
 ```
 
-- [ ] **Step 4: 实现 6 个 Portal 小服务**
+- [ ] **Step 4: 实现 3 个 Portal 服务**
 
 ```ts
-// packages/portal/src/identity/service/portal-registration-otp.service.ts
-import { ConflictError } from '@comlino/base'
+// packages/portal/src/identity/service/portal-registration.service.ts
+import { BusinessError, CommonCodes, ConflictError, ValidationError } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
 import {
+  ConsoleCodes,
   type IdentityAuditEvent,
-  type OtpSendService,
+  type IdentityService,
+  type OtpService,
+  type RegistrationInput,
+  identityServiceContext,
   parseContactIdentifier
 } from '@comlino/console'
 import { PortalRegistrationRepository } from '../repository/portal-registration.repository.js'
 
-export interface PortalRegistrationOtpServiceOptions {
+export interface PortalRegistrationServiceOptions {
   applicationId: string
   db: DatabaseService
-  sender: OtpSendService
+  identity: IdentityService
+  otp: OtpService
+  verificationEnabled: boolean
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
 }
 
-/** Portal self-registration OTP request policy. */
-export class PortalRegistrationOtpService {
+/** Portal self-registration: OTP request and verified registration. */
+export class PortalRegistrationService {
   private readonly repository: PortalRegistrationRepository
 
-  constructor(private readonly options: PortalRegistrationOtpServiceOptions) {
+  constructor(private readonly options: PortalRegistrationServiceOptions) {
     this.repository = new PortalRegistrationRepository(options.db, options.applicationId)
   }
 
@@ -2676,7 +2572,7 @@ export class PortalRegistrationOtpService {
     if (await this.repository.isIdentifierTaken({ channel, target })) {
       throw new ConflictError(undefined, { field: channel === 'email' ? 'email' : 'phone' })
     }
-    const sent = await this.options.sender.sendOtp({ purpose: 'register', channel, target })
+    const sent = await this.options.otp.sendOtp({ purpose: 'register', channel, target })
     if (sent.issued) {
       await this.options.onAudit?.({
         action: 'REGISTER_OTP_SENT',
@@ -2687,35 +2583,6 @@ export class PortalRegistrationOtpService {
     }
     return { accepted: true }
   }
-}
-```
-
-```ts
-// packages/portal/src/identity/service/portal-registration.service.ts
-import { BusinessError, CommonCodes, ValidationError } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
-import {
-  ConsoleCodes,
-  type IdentityAuditEvent,
-  type IdentityService,
-  type OtpVerifyService,
-  type RegistrationInput,
-  identityServiceContext,
-  parseContactIdentifier
-} from '@comlino/console'
-
-export interface PortalRegistrationServiceOptions {
-  applicationId: string
-  db: DatabaseService
-  identity: IdentityService
-  verifier: OtpVerifyService
-  verificationEnabled: boolean
-  onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
-}
-
-/** Portal self-registration: consumes a register OTP when verification is enabled. */
-export class PortalRegistrationService {
-  constructor(private readonly options: PortalRegistrationServiceOptions) {}
 
   async register(input: RegistrationInput & { code?: string }) {
     const emailInput = typeof input.email === 'string' && input.email.trim() !== '' ? input.email : undefined
@@ -2733,7 +2600,7 @@ export class PortalRegistrationService {
         ...(phoneInput !== undefined ? { phone: phoneInput } : {})
       })
       if (!input.code) throw new BusinessError(ConsoleCodes.OTP_REQUIRED, { field: 'code' })
-      const verified = await this.options.verifier.verifyOtp({
+      const verified = await this.options.otp.verifyOtp({
         realm: 'portal',
         purpose: 'register',
         channel: contact.channel,
@@ -2747,7 +2614,7 @@ export class PortalRegistrationService {
     return this.options.db.transaction(
       identityServiceContext(this.options.applicationId, 'portal'),
       async () => {
-        if (!(await this.options.verifier.consumeOtp(verifiedId))) {
+        if (!(await this.options.otp.consumeOtp(verifiedId))) {
           throw new BusinessError(ConsoleCodes.OTP_INVALID, { field: 'code' })
         }
         return this.options.identity.register(input)
@@ -2758,68 +2625,38 @@ export class PortalRegistrationService {
 ```
 
 ```ts
-// packages/portal/src/identity/service/portal-contact-code.service.ts
+// packages/portal/src/identity/service/portal-contact-binding.service.ts
 import type { Principal } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
-import { ContactCodeService, type IdentityAuditEvent, type OtpSendService } from '@comlino/console'
+import { ContactBindingService, type IdentityAuditEvent, type OtpService } from '@comlino/console'
 import { PortalContactBindingRepository } from '../repository/portal-contact-binding.repository.js'
 
-export interface PortalContactCodeServiceOptions {
+export interface PortalContactBindingServiceOptions {
   applicationId: string
   db: DatabaseService
-  sender: OtpSendService
+  otp: OtpService
+  verificationEnabled: boolean
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
 }
 
-/** Portal contact-binding code sender (ptl_user). */
-export class PortalContactCodeService {
-  private readonly service: ContactCodeService
+/** Portal contact binding service backed by ptl_user. */
+export class PortalContactBindingService {
+  private readonly service: ContactBindingService
 
-  constructor(options: PortalContactCodeServiceOptions) {
-    this.service = new ContactCodeService({
+  constructor(options: PortalContactBindingServiceOptions) {
+    this.service = new ContactBindingService({
       applicationId: options.applicationId,
       realm: 'portal',
-      sender: options.sender,
+      otp: options.otp,
       target: new PortalContactBindingRepository(options.db, options.applicationId),
+      verificationEnabled: options.verificationEnabled,
+      db: options.db,
       ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
     })
   }
 
   sendCode(principal: Principal, input: { email?: string; phone?: string }): Promise<{ accepted: true }> {
     return this.service.sendCode(principal, input)
-  }
-}
-```
-
-```ts
-// packages/portal/src/identity/service/portal-contact-bind.service.ts
-import type { Principal } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
-import { ContactBindService, type IdentityAuditEvent, type OtpVerifyService } from '@comlino/console'
-import { PortalContactBindingRepository } from '../repository/portal-contact-binding.repository.js'
-
-export interface PortalContactBindServiceOptions {
-  applicationId: string
-  db: DatabaseService
-  verifier: OtpVerifyService
-  verificationEnabled: boolean
-  onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
-}
-
-/** Portal contact binding confirmation (ptl_user). */
-export class PortalContactBindService {
-  private readonly service: ContactBindService
-
-  constructor(options: PortalContactBindServiceOptions) {
-    this.service = new ContactBindService({
-      applicationId: options.applicationId,
-      realm: 'portal',
-      verifier: options.verifier,
-      target: new PortalContactBindingRepository(options.db, options.applicationId),
-      verificationEnabled: options.verificationEnabled,
-      db: options.db,
-      ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
-    })
   }
 
   bind(
@@ -2832,75 +2669,38 @@ export class PortalContactBindService {
 ```
 
 ```ts
-// packages/portal/src/identity/service/portal-password-reset-request.service.ts
+// packages/portal/src/identity/service/portal-password-reset.service.ts
 import type { DatabaseService } from '@comlino/core/database'
-import {
-  PasswordResetRequestService,
-  type IdentityAuditEvent,
-  type OtpSendService
-} from '@comlino/console'
+import type { PasswordHasher } from '@comlino/core/security'
+import { PasswordResetService, type IdentityAuditEvent, type OtpService } from '@comlino/console'
 import { PortalPasswordResetRepository } from '../repository/portal-password-reset.repository.js'
 
-export interface PortalPasswordResetRequestServiceOptions {
+export interface PortalPasswordResetServiceOptions {
   applicationId: string
   db: DatabaseService
-  sender: OtpSendService
+  otp: OtpService
+  passwords: PasswordHasher
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
 }
 
-/** Portal forgot-password request step (ptl_*). */
-export class PortalPasswordResetRequestService {
-  private readonly service: PasswordResetRequestService
+/** Portal forgot-password service backed by ptl_* tables. */
+export class PortalPasswordResetService {
+  private readonly service: PasswordResetService
 
-  constructor(options: PortalPasswordResetRequestServiceOptions) {
-    this.service = new PasswordResetRequestService({
+  constructor(options: PortalPasswordResetServiceOptions) {
+    this.service = new PasswordResetService({
       applicationId: options.applicationId,
       realm: 'portal',
-      sender: options.sender,
+      otp: options.otp,
       target: new PortalPasswordResetRepository(options.db, options.applicationId),
+      passwords: options.passwords,
+      db: options.db,
       ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
     })
   }
 
   requestReset(input: { email?: string; phone?: string; ip?: string; userAgent?: string }): Promise<void> {
     return this.service.requestReset(input)
-  }
-}
-```
-
-```ts
-// packages/portal/src/identity/service/portal-password-reset-confirm.service.ts
-import type { DatabaseService } from '@comlino/core/database'
-import type { PasswordHasher } from '@comlino/core/security'
-import {
-  PasswordResetConfirmService,
-  type IdentityAuditEvent,
-  type OtpVerifyService
-} from '@comlino/console'
-import { PortalPasswordResetRepository } from '../repository/portal-password-reset.repository.js'
-
-export interface PortalPasswordResetConfirmServiceOptions {
-  applicationId: string
-  db: DatabaseService
-  verifier: OtpVerifyService
-  passwords: PasswordHasher
-  onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
-}
-
-/** Portal forgot-password confirmation step (ptl_*). */
-export class PortalPasswordResetConfirmService {
-  private readonly service: PasswordResetConfirmService
-
-  constructor(options: PortalPasswordResetConfirmServiceOptions) {
-    this.service = new PasswordResetConfirmService({
-      applicationId: options.applicationId,
-      realm: 'portal',
-      verifier: options.verifier,
-      target: new PortalPasswordResetRepository(options.db, options.applicationId),
-      passwords: options.passwords,
-      db: options.db,
-      ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
-    })
   }
 
   resetPassword(input: { email?: string; phone?: string; code: string; newPassword: string }): Promise<void> {
@@ -2918,7 +2718,7 @@ Expected: PASS。
 
 ```bash
 git add packages/portal/src/identity/repository packages/portal/src/identity/service packages/portal/test/identity-otp-services.test.ts
-git commit -m "feat(portal): add granular identity OTP realm services"
+git commit -m "feat(portal): add identity OTP realm services"
 ```
 
 ---
@@ -3106,10 +2906,10 @@ export const PASSWORD_RESET_SCHEMA = {
 ```ts
 // packages/portal/src/identity/endpoint/request-registration-otp.endpoint.ts
 import type { ApiRegistry } from '@comlino/service'
-import type { PortalRegistrationOtpService } from '../service/portal-registration-otp.service.js'
+import type { PortalRegistrationService } from '../service/portal-registration.service.js'
 import { CONTACT_OTP_SCHEMA } from '../domain/request/identity.schema.js'
 
-export function registerRequestRegistrationOtpEndpoint(api: ApiRegistry, registrationOtp: PortalRegistrationOtpService): void {
+export function registerRequestRegistrationOtpEndpoint(api: ApiRegistry, registration: PortalRegistrationService): void {
   api.register({
     id: 'identity.auth.register.otp',
     method: 'POST',
@@ -3118,7 +2918,7 @@ export function registerRequestRegistrationOtpEndpoint(api: ApiRegistry, registr
     tags: ['identity/auth'],
     access: { type: 'public' },
     schema: { body: CONTACT_OTP_SCHEMA },
-    handler: async (request) => registrationOtp.requestOtp(request.body as { email?: string; phone?: string })
+    handler: async (request) => registration.requestOtp(request.body as { email?: string; phone?: string })
   })
 }
 ```
@@ -3126,10 +2926,10 @@ export function registerRequestRegistrationOtpEndpoint(api: ApiRegistry, registr
 ```ts
 // packages/portal/src/identity/endpoint/request-contact-otp.endpoint.ts
 import type { ApiRegistry } from '@comlino/service'
-import type { PortalContactCodeService } from '../service/portal-contact-code.service.js'
+import type { PortalContactBindingService } from '../service/portal-contact-binding.service.js'
 import { CONTACT_OTP_SCHEMA } from '../domain/request/identity.schema.js'
 
-export function registerRequestContactOtpEndpoint(api: ApiRegistry, contactCode: PortalContactCodeService): void {
+export function registerRequestContactOtpEndpoint(api: ApiRegistry, contactBinding: PortalContactBindingService): void {
   api.register({
     id: 'identity.auth.contact.otp',
     method: 'POST',
@@ -3139,7 +2939,7 @@ export function registerRequestContactOtpEndpoint(api: ApiRegistry, contactCode:
     access: { type: 'authenticated' },
     schema: { body: CONTACT_OTP_SCHEMA },
     handler: async (request) =>
-      contactCode.sendCode(request.context.principal, request.body as { email?: string; phone?: string })
+      contactBinding.sendCode(request.context.principal, request.body as { email?: string; phone?: string })
   })
 }
 ```
@@ -3147,10 +2947,10 @@ export function registerRequestContactOtpEndpoint(api: ApiRegistry, contactCode:
 ```ts
 // packages/portal/src/identity/endpoint/bind-contact.endpoint.ts
 import type { ApiRegistry } from '@comlino/service'
-import type { PortalContactBindService } from '../service/portal-contact-bind.service.js'
+import type { PortalContactBindingService } from '../service/portal-contact-binding.service.js'
 import { CONTACT_BIND_SCHEMA } from '../domain/request/identity.schema.js'
 
-export function registerBindContactEndpoint(api: ApiRegistry, contactBind: PortalContactBindService): void {
+export function registerBindContactEndpoint(api: ApiRegistry, contactBinding: PortalContactBindingService): void {
   api.register({
     id: 'identity.auth.contact.bind',
     method: 'POST',
@@ -3160,7 +2960,7 @@ export function registerBindContactEndpoint(api: ApiRegistry, contactBind: Porta
     access: { type: 'authenticated' },
     schema: { body: CONTACT_BIND_SCHEMA },
     handler: async (request) =>
-      contactBind.bind(request.context.principal, request.body as { email?: string; phone?: string; code?: string })
+      contactBinding.bind(request.context.principal, request.body as { email?: string; phone?: string; code?: string })
   })
 }
 ```
@@ -3168,10 +2968,10 @@ export function registerBindContactEndpoint(api: ApiRegistry, contactBind: Porta
 ```ts
 // packages/portal/src/identity/endpoint/request-password-reset.endpoint.ts
 import type { ApiRegistry } from '@comlino/service'
-import type { PortalPasswordResetRequestService } from '../service/portal-password-reset-request.service.js'
+import type { PortalPasswordResetService } from '../service/portal-password-reset.service.js'
 import { PASSWORD_FORGOT_SCHEMA } from '../domain/request/identity.schema.js'
 
-export function registerRequestPasswordResetEndpoint(api: ApiRegistry, passwordResetRequest: PortalPasswordResetRequestService): void {
+export function registerRequestPasswordResetEndpoint(api: ApiRegistry, passwordReset: PortalPasswordResetService): void {
   api.register({
     id: 'identity.auth.password.forgot',
     method: 'POST',
@@ -3182,7 +2982,7 @@ export function registerRequestPasswordResetEndpoint(api: ApiRegistry, passwordR
     schema: { body: PASSWORD_FORGOT_SCHEMA },
     handler: async (request) => {
       const body = request.body as { email?: string; phone?: string }
-      await passwordResetRequest.requestReset({ ...body, ip: request.context.ip, userAgent: request.context.userAgent })
+      await passwordReset.requestReset({ ...body, ip: request.context.ip, userAgent: request.context.userAgent })
       return { accepted: true }
     }
   })
@@ -3192,10 +2992,10 @@ export function registerRequestPasswordResetEndpoint(api: ApiRegistry, passwordR
 ```ts
 // packages/portal/src/identity/endpoint/reset-password-by-code.endpoint.ts
 import type { ApiRegistry } from '@comlino/service'
-import type { PortalPasswordResetConfirmService } from '../service/portal-password-reset-confirm.service.js'
+import type { PortalPasswordResetService } from '../service/portal-password-reset.service.js'
 import { PASSWORD_RESET_SCHEMA } from '../domain/request/identity.schema.js'
 
-export function registerResetPasswordByCodeEndpoint(api: ApiRegistry, passwordResetConfirm: PortalPasswordResetConfirmService): void {
+export function registerResetPasswordByCodeEndpoint(api: ApiRegistry, passwordReset: PortalPasswordResetService): void {
   api.register({
     id: 'identity.auth.password.reset',
     method: 'POST',
@@ -3206,7 +3006,7 @@ export function registerResetPasswordByCodeEndpoint(api: ApiRegistry, passwordRe
     schema: { body: PASSWORD_RESET_SCHEMA },
     handler: async (request) => {
       const body = request.body as { email?: string; phone?: string; code: string; newPassword: string }
-      await passwordResetConfirm.resetPassword(body)
+      await passwordReset.resetPassword(body)
       return { reset: true }
     }
   })
@@ -3215,20 +3015,19 @@ export function registerResetPasswordByCodeEndpoint(api: ApiRegistry, passwordRe
 
 `create-registration.endpoint.ts` 改为接收 `registration: PortalRegistrationService`，handler 调用 `registration.register(request.body as RegistrationInput & { code?: string })`。
 
-`register-identity-endpoints.ts`：options 增加 `registrationOtp?: PortalRegistrationOtpService`、`registration?: PortalRegistrationService`、`contactCode?: PortalContactCodeService`、`contactBind?: PortalContactBindService`、`passwordResetRequest?: PortalPasswordResetRequestService`、`passwordResetConfirm?: PortalPasswordResetConfirmService`；注册全部新端点并替换注册端点调用；其余现有端点保持。
+`register-identity-endpoints.ts`：options 增加 `registration?: PortalRegistrationService`、`contactBinding?: PortalContactBindingService`、`passwordReset?: PortalPasswordResetService`；注册全部新端点并替换注册端点调用；其余现有端点保持。
 
 - [ ] **Step 4: 装配 Portal 组件**
 
 `packages/portal/src/component.ts`：
-- 导入 6 个 Portal 服务与 `type IdentityAuditEvent, type OtpSendService, type OtpVerifyService`（来自 `@comlino/console`）。
-- `portal.endpoints` 的 `inject` 增加 `'identityOtpSender'`、`'identityOtpVerify'`。
+- 导入 3 个 Portal 服务与 `type IdentityAuditEvent, type OtpService`（来自 `@comlino/console`）。
+- `portal.endpoints` 的 `inject` 增加 `'identityOtp'`。
 - `apply` 中构造并通过 `registerIdentityEndpoints` 传入：
 
 ```ts
       const db = ctx.get('database') as DatabaseService
       const identity = ctx.get('identity') as IdentityService
-      const sender = ctx.get('identityOtpSender') as OtpSendService
-      const verifier = ctx.get('identityOtpVerify') as OtpVerifyService
+      const otp = ctx.get('identityOtp') as OtpService
       const security = ctx.get('security') as SecurityService
       const audit = ctx.get('audit') as AuditService
       const verificationEnabled = config.config.security?.otp?.enabled === true
@@ -3243,27 +3042,17 @@ export function registerResetPasswordByCodeEndpoint(api: ApiRegistry, passwordRe
           success: event.success
         })
       }
-      const passwordResetRequest = new PortalPasswordResetRequestService({
-        applicationId: options.applicationId, db, sender, onAudit
+      const passwordReset = new PortalPasswordResetService({
+        applicationId: options.applicationId, db, otp, passwords: security.passwords, onAudit
       })
-      const passwordResetConfirm = new PortalPasswordResetConfirmService({
-        applicationId: options.applicationId, db, verifier, passwords: security.passwords, onAudit
-      })
-      const contactCode = new PortalContactCodeService({
-        applicationId: options.applicationId, db, sender, onAudit
-      })
-      const contactBind = new PortalContactBindService({
-        applicationId: options.applicationId, db, verifier, verificationEnabled, onAudit
-      })
-      const registrationOtp = new PortalRegistrationOtpService({
-        applicationId: options.applicationId, db, sender, onAudit
+      const contactBinding = new PortalContactBindingService({
+        applicationId: options.applicationId, db, otp, verificationEnabled, onAudit
       })
       const registration = new PortalRegistrationService({
-        applicationId: options.applicationId, db, identity, verifier, verificationEnabled, onAudit
+        applicationId: options.applicationId, db, identity, otp, verificationEnabled, onAudit
       })
       registerIdentityEndpoints(api, identity, {
-        iam, cookie, tenants, db,
-        passwordResetRequest, passwordResetConfirm, contactCode, contactBind, registrationOtp, registration
+        iam, cookie, tenants, db, passwordReset, contactBinding, registration
       })
 ```
 
@@ -3306,8 +3095,7 @@ import {
   consoleEntities,
   type IamService,
   type IdentityService,
-  type OtpSendService,
-  type OtpVerifyService
+  type OtpService
 } from '@comlino/console'
 import { adminContributionSource, adminRealmEntities, createAdminComponents } from '@comlino/admin'
 import { AdminUserService } from '../src/identity/service/admin-user.service.js'
@@ -3357,8 +3145,7 @@ async function startAdmin(otpEnabled: boolean) {
     db: app.ctx.get('database') as DatabaseService,
     events: app.ctx.get('domainEvents') as EventBus,
     identity: app.ctx.get('identity') as IdentityService,
-    sender: app.ctx.get('identityOtpSender') as OtpSendService,
-    verifier: app.ctx.get('identityOtpVerify') as OtpVerifyService
+    otp: app.ctx.get('identityOtp') as OtpService
   }
 }
 
@@ -3451,71 +3238,41 @@ Expected: FAIL。
 
 `admin-password-reset.repository.ts` 与 Portal `PortalPasswordResetRepository` 相同，但导入 `AdminUserEntity/AdminCredentialEntity/AdminSessionEntity` 并从 `../domain/entity/*.entity.js` 引用。
 
-- [ ] **Step 4: 实现 4 个 Admin 小服务**
-
-每个都是对应 console 模板的薄封装，realm 为 `'admin'`：
+- [ ] **Step 4: 实现 2 个 Admin 服务**
 
 ```ts
-// packages/admin/src/identity/service/admin-contact-code.service.ts
+// packages/admin/src/identity/service/admin-contact-binding.service.ts
 import type { Principal } from '@comlino/base'
 import type { DatabaseService } from '@comlino/core/database'
-import { ContactCodeService, type IdentityAuditEvent, type OtpSendService } from '@comlino/console'
+import { ContactBindingService, type IdentityAuditEvent, type OtpService } from '@comlino/console'
 import { AdminContactBindingRepository } from '../repository/admin-contact-binding.repository.js'
 
-export interface AdminContactCodeServiceOptions {
+export interface AdminContactBindingServiceOptions {
   applicationId: string
   db: DatabaseService
-  sender: OtpSendService
+  otp: OtpService
+  verificationEnabled: boolean
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
 }
 
-export class AdminContactCodeService {
-  private readonly service: ContactCodeService
+/** Admin contact binding service backed by adm_user. */
+export class AdminContactBindingService {
+  private readonly service: ContactBindingService
 
-  constructor(options: AdminContactCodeServiceOptions) {
-    this.service = new ContactCodeService({
+  constructor(options: AdminContactBindingServiceOptions) {
+    this.service = new ContactBindingService({
       applicationId: options.applicationId,
       realm: 'admin',
-      sender: options.sender,
+      otp: options.otp,
       target: new AdminContactBindingRepository(options.db, options.applicationId),
+      verificationEnabled: options.verificationEnabled,
+      db: options.db,
       ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
     })
   }
 
   sendCode(principal: Principal, input: { email?: string; phone?: string }): Promise<{ accepted: true }> {
     return this.service.sendCode(principal, input)
-  }
-}
-```
-
-```ts
-// packages/admin/src/identity/service/admin-contact-bind.service.ts
-import type { Principal } from '@comlino/base'
-import type { DatabaseService } from '@comlino/core/database'
-import { ContactBindService, type IdentityAuditEvent, type OtpVerifyService } from '@comlino/console'
-import { AdminContactBindingRepository } from '../repository/admin-contact-binding.repository.js'
-
-export interface AdminContactBindServiceOptions {
-  applicationId: string
-  db: DatabaseService
-  verifier: OtpVerifyService
-  verificationEnabled: boolean
-  onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
-}
-
-export class AdminContactBindService {
-  private readonly service: ContactBindService
-
-  constructor(options: AdminContactBindServiceOptions) {
-    this.service = new ContactBindService({
-      applicationId: options.applicationId,
-      realm: 'admin',
-      verifier: options.verifier,
-      target: new AdminContactBindingRepository(options.db, options.applicationId),
-      verificationEnabled: options.verificationEnabled,
-      db: options.db,
-      ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
-    })
   }
 
   bind(
@@ -3528,73 +3285,38 @@ export class AdminContactBindService {
 ```
 
 ```ts
-// packages/admin/src/identity/service/admin-password-reset-request.service.ts
+// packages/admin/src/identity/service/admin-password-reset.service.ts
 import type { DatabaseService } from '@comlino/core/database'
-import {
-  PasswordResetRequestService,
-  type IdentityAuditEvent,
-  type OtpSendService
-} from '@comlino/console'
+import type { PasswordHasher } from '@comlino/core/security'
+import { PasswordResetService, type IdentityAuditEvent, type OtpService } from '@comlino/console'
 import { AdminPasswordResetRepository } from '../repository/admin-password-reset.repository.js'
 
-export interface AdminPasswordResetRequestServiceOptions {
+export interface AdminPasswordResetServiceOptions {
   applicationId: string
   db: DatabaseService
-  sender: OtpSendService
+  otp: OtpService
+  passwords: PasswordHasher
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
 }
 
-export class AdminPasswordResetRequestService {
-  private readonly service: PasswordResetRequestService
+/** Admin forgot-password service backed by adm_* tables. */
+export class AdminPasswordResetService {
+  private readonly service: PasswordResetService
 
-  constructor(options: AdminPasswordResetRequestServiceOptions) {
-    this.service = new PasswordResetRequestService({
+  constructor(options: AdminPasswordResetServiceOptions) {
+    this.service = new PasswordResetService({
       applicationId: options.applicationId,
       realm: 'admin',
-      sender: options.sender,
+      otp: options.otp,
       target: new AdminPasswordResetRepository(options.db, options.applicationId),
+      passwords: options.passwords,
+      db: options.db,
       ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
     })
   }
 
   requestReset(input: { email?: string; phone?: string; ip?: string; userAgent?: string }): Promise<void> {
     return this.service.requestReset(input)
-  }
-}
-```
-
-```ts
-// packages/admin/src/identity/service/admin-password-reset-confirm.service.ts
-import type { DatabaseService } from '@comlino/core/database'
-import type { PasswordHasher } from '@comlino/core/security'
-import {
-  PasswordResetConfirmService,
-  type IdentityAuditEvent,
-  type OtpVerifyService
-} from '@comlino/console'
-import { AdminPasswordResetRepository } from '../repository/admin-password-reset.repository.js'
-
-export interface AdminPasswordResetConfirmServiceOptions {
-  applicationId: string
-  db: DatabaseService
-  verifier: OtpVerifyService
-  passwords: PasswordHasher
-  onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
-}
-
-export class AdminPasswordResetConfirmService {
-  private readonly service: PasswordResetConfirmService
-
-  constructor(options: AdminPasswordResetConfirmServiceOptions) {
-    this.service = new PasswordResetConfirmService({
-      applicationId: options.applicationId,
-      realm: 'admin',
-      verifier: options.verifier,
-      target: new AdminPasswordResetRepository(options.db, options.applicationId),
-      passwords: options.passwords,
-      db: options.db,
-      ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
-    })
   }
 
   resetPassword(input: { email?: string; phone?: string; code: string; newPassword: string }): Promise<void> {
@@ -3607,15 +3329,13 @@ export class AdminPasswordResetConfirmService {
 
 Admin `identity.schema.ts` 增加与 Portal 相同的 4 个 OTP schema；现有创建用户 schema 增加 `phone: { type: 'string', maxLength: 32 }`。
 
-Admin 4 个端点文件与 Portal 对应端点结构相同，路由 id/路径相同（`identity.auth.contact.otp`、`identity.auth.contact.bind`、`identity.auth.password.forgot`、`identity.auth.password.reset`），分别调用 `AdminContactCodeService` / `AdminContactBindService` / `AdminPasswordResetRequestService` / `AdminPasswordResetConfirmService`。
+Admin 4 个端点文件与 Portal 对应端点结构相同，路由 id/路径相同（`identity.auth.contact.otp`、`identity.auth.contact.bind`、`identity.auth.password.forgot`、`identity.auth.password.reset`），分别调用 `AdminContactBindingService` 的 `sendCode` / `bind` 与 `AdminPasswordResetService` 的 `requestReset` / `resetPassword`。
 
 `register-identity-endpoints.ts` options 增加：
 
 ```ts
-    contactCode?: AdminContactCodeService
-    contactBind?: AdminContactBindService
-    passwordResetRequest?: AdminPasswordResetRequestService
-    passwordResetConfirm?: AdminPasswordResetConfirmService
+    contactBinding?: AdminContactBindingService
+    passwordReset?: AdminPasswordResetService
 ```
 
 并在聚合器中注册这四个端点。
@@ -3623,14 +3343,13 @@ Admin 4 个端点文件与 Portal 对应端点结构相同，路由 id/路径相
 `AdminUserService.createUser`：`CreateAdminUserInput` 增加 `phone?: string`，传给 `identity.register` 的对象增加 `...(input.phone !== undefined ? { phone: input.phone } : {})`。
 
 `packages/admin/src/component.ts`：
-- 导入 4 个 Admin 服务与 `type IdentityAuditEvent, type OtpSendService, type OtpVerifyService`；
-- `admin.endpoints` 的 `inject` 增加 `'security'`、`'identityOtpSender'`、`'identityOtpVerify'`；
+- 导入 2 个 Admin 服务与 `type IdentityAuditEvent, type OtpService`；
+- `admin.endpoints` 的 `inject` 增加 `'security'`、`'identityOtp'`；
 - `apply` 中构造：
 
 ```ts
       const db = ctx.get('database') as DatabaseService
-      const sender = ctx.get('identityOtpSender') as OtpSendService
-      const verifier = ctx.get('identityOtpVerify') as OtpVerifyService
+      const otp = ctx.get('identityOtp') as OtpService
       const security = ctx.get('security') as SecurityService
       const audit = ctx.get('audit') as AuditService
       const verificationEnabled = config.config.security?.otp?.enabled === true
@@ -3645,18 +3364,14 @@ Admin 4 个端点文件与 Portal 对应端点结构相同，路由 id/路径相
           success: event.success
         })
       }
-      const contactCode = new AdminContactCodeService({ applicationId: options.applicationId, db, sender, onAudit })
-      const contactBind = new AdminContactBindService({
-        applicationId: options.applicationId, db, verifier, verificationEnabled, onAudit
+      const contactBinding = new AdminContactBindingService({
+        applicationId: options.applicationId, db, otp, verificationEnabled, onAudit
       })
-      const passwordResetRequest = new AdminPasswordResetRequestService({
-        applicationId: options.applicationId, db, sender, onAudit
-      })
-      const passwordResetConfirm = new AdminPasswordResetConfirmService({
-        applicationId: options.applicationId, db, verifier, passwords: security.passwords, onAudit
+      const passwordReset = new AdminPasswordResetService({
+        applicationId: options.applicationId, db, otp, passwords: security.passwords, onAudit
       })
       registerIdentityEndpoints(api, identity, {
-        iam, adminUsers, cookie, contactCode, contactBind, passwordResetRequest, passwordResetConfirm
+        iam, adminUsers, cookie, contactBinding, passwordReset
       })
 ```
 
@@ -3682,9 +3397,9 @@ git commit -m "feat(admin): add granular identity OTP services and endpoints"
 - [ ] **Step 1: 更新文档**
 
 - `packages/core/README.md`：`security.otp` 配置说明（默认值、开关只控制注册/绑定；密码重置始终需要验证码）。
-- `packages/console/README.md`：OTP 服务组（`OtpSendService`/`OtpQueryService`/`OtpVerifyService` 各自职责与 `sendOtp/queryOtp/verifyOtp/consumeOtp/verifyAndConsumeOtp/revokeActive` 方法）、`identity.otp.send` 事件与外部监听示例（含渠道分支、不记录 code）、`IdentityRegistrationService` 与账号标识规则、`PasswordResetRequestService`/`PasswordResetConfirmService`、`ContactCodeService`/`ContactBindService` 模板与 Target 端口。
-- `packages/portal/README.md`：6 个 Portal 小服务、新增端点（`/api/auth/register/otp`、扩展后的 `/api/auth/register`、`/api/auth/contact/otp`、`/api/auth/contact/bind`、`/api/auth/password/forgot`、`/api/auth/password/reset`）与 `ptl_*` 归属。
-- `packages/admin/README.md`：4 个 Admin 小服务、4 个新增端点、`adm_*` 归属、不提供自助注册、`AdminUserService` 支持 `phone`。
+- `packages/console/README.md`：独立 `OtpService`（`sendOtp/queryOtp/verifyOtp/consumeOtp/verifyAndConsumeOtp/revokeActive`）、`identity.otp.send` 事件与外部监听示例（含渠道分支、不记录 code）、`IdentityRegistrationService` 与账号标识规则、`PasswordResetService`/`ContactBindingService` 模板与 Target 端口。
+- `packages/portal/README.md`：3 个 Portal 服务（注册、联系方式绑定、密码重置）、新增端点（`/api/auth/register/otp`、扩展后的 `/api/auth/register`、`/api/auth/contact/otp`、`/api/auth/contact/bind`、`/api/auth/password/forgot`、`/api/auth/password/reset`）与 `ptl_*` 归属。
+- `packages/admin/README.md`：2 个 Admin 服务（联系方式绑定、密码重置）、4 个新增端点、`adm_*` 归属、不提供自助注册、`AdminUserService` 支持 `phone`。
 - `CHANGELOG.md`：schemaVersion 5、`security.otp`、事件契约、新增端点与升级前清理重复邮箱/手机号注意事项。
 
 - [ ] **Step 2: 全量验证**
@@ -3713,7 +3428,7 @@ git commit -m "docs: document identity OTP and password reset"
 
 ## 自检清单（执行者收尾前核对）
 
-- [ ] 每个 service 只负责一个功能：OTP 发送/查询/校验分离；重置申请/确认分离；绑定发码/绑定确认分离；注册拆到 `IdentityRegistrationService`；realm 服务为小封装或注册策略。
+- [ ] service 按业务能力划分：OTP 一个独立 `OtpService`（不并入 `IdentityService`）；重置一个 `PasswordResetService`；绑定一个 `ContactBindingService`；注册拆到 `IdentityRegistrationService`；Portal 3 个服务、Admin 2 个服务，不按单个方法拆 service，也不合并成大而全的 service。
 - [ ] `IdentityService` 没有新增功能块，仅保留委托、登录标识解析与 mapper 调用；`identity-registration.service.ts` 单文件只做基础注册。
 - [ ] 所有新增/修改文件未使用 `any` 或 `as never`，相对导入带 `.js`，文件 kebab-case，一个文件一个主导出。
 - [ ] `cm_otp` 只存 `code_hash`，明文 code 只出现在 `identity.otp.send` 事件载荷里；日志/审计/错误不含 code。
