@@ -13,6 +13,8 @@ import { UserBase } from './user.entity.js'
 
 @Entity({ tableName: 'ptl_user' })
 @Unique({ properties: ['applicationId', 'usernameNormalized'] })
+@Unique({ properties: ['applicationId', 'emailNormalized'] })
+@Unique({ properties: ['applicationId', 'phoneNormalized'] })
 /** Portal user table shared with controlled Admin operations readers. */
 export class PortalUserEntity extends UserBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })

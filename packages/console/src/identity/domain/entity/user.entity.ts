@@ -24,6 +24,9 @@ export abstract class UserBase extends ApplicationScopedEntity {
   @Property({ type: 'string', length: 256, nullable: true })
   emailNormalized?: string
 
+  @Property({ type: 'string', length: FIELD_LENGTH.small, nullable: true })
+  phoneNormalized?: string
+
   @Property({ type: 'string', length: 16 })
   status: UserStatus = 'ACTIVE'
 

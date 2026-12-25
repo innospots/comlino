@@ -14,6 +14,7 @@ import { resolveConsoleCapabilities, type ConsoleCapabilities } from './capabili
 import { filterResourceCatalog } from './iam/resource-catalog.js'
 import { ConsoleCodes, CONSOLE_DICTIONARIES, CONSOLE_MESSAGES, CONSOLE_NAVIGATION, CONSOLE_SETTINGS } from './contracts.js'
 import { DictionaryEntity } from './dictionary/domain/entity/index.js'
+import { OtpEntity } from './identity/domain/entity/otp.entity.js'
 import { ProjectEntity } from './project/domain/entity/project.entity.js'
 import { SettingEntity } from './settings/domain/entity/settings.entity.js'
 import { InvitationEntity, MembershipEntity, TenantProfileEntity, TenantRecord } from './tenant/domain/entity/index.js'
@@ -75,6 +76,7 @@ export function consoleEntities(_realm: 'admin' | 'portal', entities: ConsoleRea
     identity.user,
     identity.credential,
     identity.session,
+    OtpEntity,
     iam.role,
     iam.roleBinding,
     iam.grant,

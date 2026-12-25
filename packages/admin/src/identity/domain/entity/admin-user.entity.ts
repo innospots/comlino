@@ -12,6 +12,8 @@ import { UserBase } from '@comlino/console'
 
 @Entity({ tableName: 'adm_user' })
 @Unique({ properties: ['applicationId', 'usernameNormalized'] })
+@Unique({ properties: ['applicationId', 'emailNormalized'] })
+@Unique({ properties: ['applicationId', 'phoneNormalized'] })
 /** Admin user table. */
 export class AdminUserEntity extends UserBase {
   @PrimaryKey({ type: 'string', length: FIELD_LENGTH.id })
