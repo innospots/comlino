@@ -490,6 +490,30 @@ export const applicationSchema = {
         },
         "masking": {
           "const": true
+        },
+        "otp": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "ttlSeconds": {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 3600
+            },
+            "resendIntervalSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600
+            },
+            "maxAttempts": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [

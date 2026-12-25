@@ -113,6 +113,12 @@ export interface ApplicationConfig {
     keyProvider: { type: 'environment'; reference: string }
     authKeyRef: string
     masking: true
+    otp?: {
+      enabled?: boolean
+      ttlSeconds?: number
+      resendIntervalSeconds?: number
+      maxAttempts?: number
+    }
   }
   extensionsFile?: string
   lockFile?: string

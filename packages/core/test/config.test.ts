@@ -187,4 +187,41 @@ describe('configuration', () => {
     expect(config.server?.port).toBe(9999)
     expect(config.application.defaultLocale).toBe('en-US')
   })
+
+  it('validates optional security.otp settings', async () => {
+    const root = await makeRoot()
+    await writeFile(
+      join(root, 'config', 'application.dev.yaml'),
+      base.replace(
+        '  masking: true',
+        '  masking: true\n  otp:\n    enabled: true\n    ttlSeconds: 900\n    resendIntervalSeconds: 60\n    maxAttempts: 5'
+      )
+    )
+    const config = await loadApplicationConfig({
+      root,
+      profile: 'dev',
+      dataDir: join(root, 'data'),
+      env: { ...process.env, COMLINO_MASTER_KEY: 'x' }
+    })
+    expect(config.security?.otp).toEqual({
+      enabled: true,
+      ttlSeconds: 900,
+      resendIntervalSeconds: 60,
+      maxAttempts: 5
+    })
+
+    const invalid = await makeRoot()
+    await writeFile(
+      join(invalid, 'config', 'application.dev.yaml'),
+      base.replace('  masking: true', '  masking: true\n  otp:\n    maxAttempts: 0')
+    )
+    await expect(
+      loadApplicationConfig({
+        root: invalid,
+        profile: 'dev',
+        dataDir: join(invalid, 'data'),
+        env: { ...process.env, COMLINO_MASTER_KEY: 'x' }
+      })
+    ).rejects.toThrow(/Invalid application configuration/)
+  })
 })
