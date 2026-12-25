@@ -81,6 +81,24 @@ Admin 提供强制改密链路：
   `/change-password`，layout 建议 `login`）；登录页根据响应跳转，壳层通过 `/api/auth/me`
   和 `AUTH.PASSWORD_CHANGE_REQUIRED` 错误恢复；`web.passwordChangePageId` 可覆盖改密页 id。
 
+## OTP 联系方式绑定与忘记密码
+
+Admin 专属实现位于 `packages/admin/src/identity/`，只使用 `adm_user`/`adm_credential`/`adm_session`：
+
+- `AdminContactBindingService`（`sendCode` + `bind`）与 `AdminPasswordResetService`（`requestReset` + `resetPassword`）薄封装 `@comlino/console` 的通用 `ContactBindingService`/`PasswordResetService`，并注入 `AdminContactBindingRepository`/`AdminPasswordResetRepository`。
+- 新增端点（路径与 Portal 相同，但进程与身份域隔离）：
+
+```http
+POST /api/auth/contact/otp      { email | phone }          authenticated
+POST /api/auth/contact/bind     { email | phone, code? }   authenticated
+POST /api/auth/password/forgot  { email | phone }          public
+POST /api/auth/password/reset   { email | phone, code, newPassword } public
+```
+
+- `security.otp.enabled` 控制 `contact/bind` 是否必须携带验证码；密码重置始终需要验证码（`email` 高熵令牌 / `sms` 6 位码），成功后撤销全部 Admin 会话。
+- Admin 仍不提供自助注册（`POST /api/auth/register` 保持拒绝）；`AdminUserService.createUser` 支持可选 `phone` 并按唯一约束拒绝重复邮箱/手机号。
+- UI 不包含在框架内，由各业务系统按上述接口自行实现。
+
 `createAdminPreset()` 使用：
 
 ```ts

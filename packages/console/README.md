@@ -341,6 +341,15 @@ await iam.createBinding({
 - `POST /api/auth/password` 拒绝新旧密码相同（`422 CONSOLE.PASSWORD_UNCHANGED`），成功后清除 `passwordChangeRequired` 与 `expiresAt`、吊销全部 Session 并清除 cookie，用户必须使用新密码重新登录。
 - Admin 管理员重置密码接口 `POST /api/iam/users/:id/reset-password`（资源 `admin.iam.user:reset-password`）生成一次性临时密码，有效期 7 天（`credential.expiresAt = now + 7d`），设置 `passwordChangeRequired = true` 并吊销目标用户会话。
 
+### OTP 验证码与忘记密码基础能力
+
+- 独立服务 `OtpService`（`ctx.identityOtp`，不并入 `IdentityService`）：`sendOtp`（写 `cm_otp` 摘要并发布 `identity.otp.send` 事件）、`queryOtp`、`verifyOtp`（失败累加尝试次数）、`consumeOtp`、`verifyAndConsumeOtp`、`revokeActive`。`email` 渠道生成高熵令牌，`sms` 渠道生成 6 位数字码；库里只存 HMAC 摘要。
+- 事件契约在 `@comlino/base`：`IDENTITY_OTP_SEND_EVENT = 'identity.otp.send'` 与 `IdentityOtpSendPayload`（`otpId/applicationId/realm/purpose/channel/target/code/expiresAt`）。扩展通过 `ctx.get('domainEvents').subscribe(IDENTITY_OTP_SEND_EVENT, handler)` 订阅并发送邮件/短信；监听器不得记录 `code`。
+- `IdentityRegistrationService`（基础注册、邮箱/手机号/用户名统一账号标识与唯一冲突检查）与 `safe-user.mapper`（`SafeUser.phone`、`contactBindingRequired`）；`IdentityService.register` 委托给它并保留 `onUserReady`。
+- 模板服务与端口：`PasswordResetService`（`PasswordResetTarget`，`requestReset`/`resetPassword`）、`ContactBindingService`（`ContactBindingTarget`，`sendCode`/`bind`）。Portal/Admin 各自实现 Target 端口与专属服务。
+- `security.otp.enabled=true` 时，邮箱/手机号注册必须消费 `purpose=register` 验证码；仅用户名注册后由 UI 通过 contact 接口完成邮箱/手机号绑定（`contactBindingRequired` 为提示字段，不强制拦截）。
+- 状态码：`CONSOLE.OTP_REQUIRED`（400）、`CONSOLE.OTP_INVALID`（400）。审计新增 `PASSWORD_RESET_REQUESTED`/`PASSWORD_RESET_COMPLETED`/`REGISTER_OTP_SENT`/`CONTACT_OTP_SENT`/`EMAIL_BOUND`/`PHONE_BOUND`，不含验证码。
+
 ### 6.2 创建租户和 owner
 
 `TenantService.create()` 在一个事务里：

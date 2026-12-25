@@ -378,7 +378,17 @@ security:
   keyProvider: { type: environment, reference: COMLINO_MASTER_KEY }
   authKeyRef: PORTAL_AUTH_KEY
   masking: true
+  # 可选：验证码策略；省略时 enabled=false、ttlSeconds=900、resendIntervalSeconds=60、maxAttempts=5
+  otp:
+    enabled: false            # 开启后注册（邮箱/手机号）与联系方式绑定必须校验验证码；密码重置始终需要验证码
+    ttlSeconds: 900
+    resendIntervalSeconds: 60
+    maxAttempts: 5
 ```
+
+`security.otp` 的字段均可省略且各有默认值；`enabled` 默认 `false`，保持既有注册/绑定行为。
+验证码明文只在 `identity.otp.send` 领域事件载荷中出现，由外部扩展监听到事件后实现真实邮件/
+短信发送；框架不内置 SMTP/短信通道。
 
 `security.cookie.names` 的五个键均可省略，未配置时分别回退到
 `comlino_session`、`comlino_csrf`、`comlino_tenant`、`comlino_workspace`、

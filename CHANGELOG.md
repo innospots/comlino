@@ -2,6 +2,30 @@
 
 本文件记录 Comlino 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [Unreleased]
+
+### 新增
+
+- **通用 OTP 验证码能力与事件解耦**
+  - 新增共享表 `cm_otp`（`OtpEntity` / `OtpRepository`）与独立新服务 `OtpService`（`ctx.identityOtp`，不并入 `IdentityService`）：`sendOtp`/`queryOtp`/`verifyOtp`/`consumeOtp`/`verifyAndConsumeOtp`/`revokeActive`；email 渠道高熵令牌、sms 渠道 6 位数字码，只存 HMAC 摘要并支持冷却、过期、尝试次数锁定。
+  - `@comlino/base` 新增 `IDENTITY_OTP_SEND_EVENT = 'identity.otp.send'` 与 `IdentityOtpSendPayload` 事件契约；通过 `domainEvents` 发布，真实邮件/短信由外部扩展监听实现。
+  - 新增配置项 `security.otp`（`enabled` 默认 false，`ttlSeconds`、`resendIntervalSeconds`、`maxAttempts`）。
+- **注册验证与联系方式绑定**
+  - `adm_user` / `ptl_user` 新增 `phone_normalized` 及邮箱/手机号唯一约束；新增 `IdentityRegistrationService`（邮箱/手机号/用户名统一账号标识），`IdentityService.register` 委托并保持兼容。
+  - 新增 `PasswordResetService`（`PasswordResetTarget`）与 `ContactBindingService`（`ContactBindingTarget`）公共模板；`security.otp.enabled=true` 时邮箱/手机号注册与联系方式绑定需验证码。
+  - Portal 专属：`PortalRegistrationService`、`PortalContactBindingService`、`PortalPasswordResetService`；Admin 专属：`AdminContactBindingService`、`AdminPasswordResetService`。
+  - 新端点：Portal `POST /api/auth/register/otp`、扩展 `POST /api/auth/register`；Portal 与 Admin 均提供 `POST /api/auth/contact/otp`、`POST /api/auth/contact/bind`、`POST /api/auth/password/forgot`、`POST /api/auth/password/reset`。
+  - 新增状态码 `CONSOLE.OTP_REQUIRED`、`CONSOLE.OTP_INVALID` 与审计事件；`SafeUser` 新增 `phone`、`contactBindingRequired`。
+  - 无新增页面/UI（按业务系统单独实现）；`packages/ui-admin/ADMIN_ENDPOINT_COVERAGE.md` 登记新端点。
+- **数据库**
+  - 新增日期版本 `2026-12-25_01-identity-otp`（`schemaVersion` 5，三方言）：新增 `cm_otp`、`adm_user`/`ptl_user` 的 `phone_normalized` 与邮箱/手机号唯一索引。
+
+### 升级说明
+
+- 已有数据库需执行对应方言的 `schemas/database/versions/2026-12-25_01-identity-otp/<dialect>/upgrade.sql`；全新安装的 `schemas/database/latest/` 与 CLI 模板已包含新结构。
+- 新版本增加邮箱/手机号唯一约束，升级前需清理重复的 `email_normalized` / `phone_normalized`（清理 SQL 见 `schemas/database/README.md`），否则升级会失败。
+- 部署方需安装监听 `identity.otp.send` 事件的扩展来完成真实邮件/短信下发。
+
 ## [0.3.3] - 2026-12-21
 
 ### 新增

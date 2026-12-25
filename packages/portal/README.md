@@ -327,9 +327,31 @@ Portal 的业务能力来自 `@comlino/console`，preset 只负责装配。
 ### 6.1 注册和登录
 
 ```http
+POST /api/auth/register/otp
 POST /api/auth/register
 POST /api/auth/login
 ```
+
+`POST /api/auth/register` 输入 `{ username?, email?, phone?, code?, password, displayName?, locale?, timezone? }`：
+`username`/`email`/`phone` 至少提供一个，`email` 与 `phone` 单次最多提供一个；未提供 `username` 时规范化后的邮箱或手机号同时作为账号标识，登录时在 `username` 字段传邮箱/手机号即可。
+开启 `security.otp.enabled` 后，提供 `email`/`phone` 时必须先调用 `POST /api/auth/register/otp` 获取验证码并在注册时携带 `code`（缺失 `CONSOLE.OTP_REQUIRED`、错误 `CONSOLE.OTP_INVALID`）；仅用用户名注册无需验证码，响应 `contactBindingRequired=true`。
+
+Portal 专属实现位于 `packages/portal/src/identity/`：`PortalRegistrationService`（注册 OTP 与注册）、
+`PortalContactBindingService`（联系方式绑定）、`PortalPasswordResetService`（忘记密码），分别使用
+`ptl_user`/`ptl_credential`/`ptl_session`。
+
+已登录用户的联系方式绑定与忘记密码端点（Portal 与 Admin 均注册）：
+
+```http
+POST /api/auth/contact/otp      { email | phone }
+POST /api/auth/contact/bind     { email | phone, code? }
+POST /api/auth/password/forgot  { email | phone }
+POST /api/auth/password/reset   { email | phone, code, newPassword }
+```
+
+- `contact/otp` 与 `contact/bind` 需要 `authenticated`；开启 `security.otp.enabled` 时 `bind` 必须携带验证码，关闭时省略 `code` 直接绑定。
+- `password/forgot` 对未知标识、停用用户、冷却期统一返回 `{ accepted: true }`；`password/reset` 校验 `email/phone + code`（`purpose=password_reset`），成功后撤销全部会话、不自动登录；错误统一返回 `400 CONSOLE.OTP_INVALID`。
+- 验证码通过 `identity.otp.send` 事件由外部扩展发送；框架不内置邮件/短信通道。
 
 登录成功后返回 Session token、CSRF token 和 `dataScope`；若用户仅有一个 ACTIVE 租户
 成员关系，登录默认选中该租户并下发作用域 cookie 镜像，否则数据域为 `none`。请求使用：

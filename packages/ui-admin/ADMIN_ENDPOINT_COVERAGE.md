@@ -12,6 +12,10 @@
 | POST `/api/auth/password` | `ui-portal/account` 修改密码、`ui-admin/change-password` 强制改密 |
 | GET `/api/auth/sessions` | `ui-portal/sessions` |
 | DELETE `/api/auth/sessions/:id` | `ui-portal/sessions` 吊销会话 |
+| POST `/api/auth/contact/otp` | 暂不提供页面：Admin 登录用户发送邮箱/手机号绑定验证码，UI 由业务系统单独实现 |
+| POST `/api/auth/contact/bind` | 暂不提供页面：Admin 登录用户校验并绑定邮箱/手机号，UI 由业务系统单独实现 |
+| POST `/api/auth/password/forgot` | 暂不提供页面：Admin 忘记密码申请验证码（邮箱/手机号），UI 由业务系统单独实现 |
+| POST `/api/auth/password/reset` | 暂不提供页面：Admin 用邮箱/手机号验证码重置密码，UI 由业务系统单独实现 |
 | POST `/api/auth/register` | Admin 明确禁止自助注册，该接口始终拒绝，不提供注册页面 |
 | GET `/api/iam/users` | `ui-admin/console-users` 用户管理列表 |
 | POST `/api/iam/users` | `ui-admin/console-users` 新建用户并绑定角色，首次登录强制改密 |
