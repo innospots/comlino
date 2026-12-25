@@ -134,6 +134,7 @@ create table `adm_user` (
   `username_normalized` varchar(128) not null,
   `display_name` varchar(128) not null,
   `email_normalized` varchar(256) null,
+  `phone_normalized` varchar(64) null,
   `status` varchar(16) not null default 'ACTIVE',
   `locale` varchar(16) not null default 'zh-CN',
   `timezone` varchar(64) not null default 'UTC',
@@ -152,6 +153,22 @@ create table `cm_dictionary` (
   `status` varchar(16) not null default 'ACTIVE',
   `items` text not null default '[]',
   `system` tinyint(1) not null default 1
+) engine=InnoDB default charset=utf8mb4;
+create table `cm_otp` (
+  `otp_id` varchar(32) not null primary key,
+  `created_at` datetime(3) not null,
+  `updated_at` datetime(3) not null,
+  `application_id` varchar(64) not null,
+  `realm` varchar(16) not null,
+  `purpose` varchar(32) not null,
+  `channel` varchar(16) not null,
+  `target` varchar(256) not null,
+  `user_id` varchar(32) null,
+  `code_hash` varchar(128) not null,
+  `status` varchar(16) not null default 'ACTIVE',
+  `attempts` int not null default 0,
+  `expires_at` datetime(3) not null,
+  `consumed_at` datetime(3) null
 ) engine=InnoDB default charset=utf8mb4;
 create table `cm_permission_grant` (
   `grant_id` varchar(32) not null primary key,
@@ -376,6 +393,7 @@ create table `ptl_user` (
   `username_normalized` varchar(128) not null,
   `display_name` varchar(128) not null,
   `email_normalized` varchar(256) null,
+  `phone_normalized` varchar(64) null,
   `status` varchar(16) not null default 'ACTIVE',
   `locale` varchar(16) not null default 'zh-CN',
   `timezone` varchar(64) not null default 'UTC',
@@ -424,8 +442,13 @@ create index `adm_role_binding_subject_id_index` on `adm_role_binding` (`subject
 create index `adm_session_user_id_index` on `adm_session` (`user_id`);
 create unique index `adm_session_session_hash_unique` on `adm_session` (`session_hash`);
 create index `adm_user_application_id_index` on `adm_user` (`application_id`);
+create unique index `adm_user_application_id_phone_normalized_unique` on `adm_user` (`application_id`, `phone_normalized`);
+create unique index `adm_user_application_id_email_normalized_unique` on `adm_user` (`application_id`, `email_normalized`);
 create unique index `adm_user_application_id_username_normalized_unique` on `adm_user` (`application_id`, `username_normalized`);
 create unique index `cm_dictionary_application_id_scope_key_namespace_code_unique` on `cm_dictionary` (`application_id`, `scope_key`, `namespace`, `code`);
+create index `cm_otp_application_id_realm_purpose_channel_target_status_index` on `cm_otp` (`application_id`, `realm`, `purpose`, `channel`, `target`, `status`);
+create index `cm_otp_user_id_index` on `cm_otp` (`user_id`);
+create index `cm_otp_code_hash_index` on `cm_otp` (`code_hash`);
 create index `cm_permission_grant_application_id_index` on `cm_permission_grant` (`application_id`);
 create index `cm_permission_grant_role_id_index` on `cm_permission_grant` (`role_id`);
 create unique index `cm_permission_grant_application_id_realm_role_id_resour_315e6e5a` on `cm_permission_grant` (`application_id`, `realm`, `role_id`, `resource_key`);
@@ -463,6 +486,8 @@ create unique index `ptl_tenant_application_id_code_unique` on `ptl_tenant` (`ap
 create index `ptl_tenant_profile_tenant_id_index` on `ptl_tenant_profile` (`tenant_id`);
 create unique index `ptl_tenant_profile_tenant_id_unique` on `ptl_tenant_profile` (`tenant_id`);
 create index `ptl_user_application_id_index` on `ptl_user` (`application_id`);
+create unique index `ptl_user_application_id_phone_normalized_unique` on `ptl_user` (`application_id`, `phone_normalized`);
+create unique index `ptl_user_application_id_email_normalized_unique` on `ptl_user` (`application_id`, `email_normalized`);
 create unique index `ptl_user_application_id_username_normalized_unique` on `ptl_user` (`application_id`, `username_normalized`);
 create index `ptl_workspace_tenant_id_index` on `ptl_workspace` (`tenant_id`);
 create unique index `ptl_workspace_tenant_id_code_unique` on `ptl_workspace` (`tenant_id`, `code`);

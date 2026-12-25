@@ -14,7 +14,7 @@ schemas/database/
     manifest.json                  # schemaVersion / versionId / 文件校验和
     sqlite/
       ddl/
-        001_console_schema.sql     # 26 张 Console/共享表
+        001_console_schema.sql     # 27 张 Console/共享表
         002_framework_migration.sql # cm_extension_migration
       dml/
         001_console_seed.sql       # 可选字典/设置示例种子
@@ -33,6 +33,8 @@ schemas/database/
       ...
     2026-12-21_01-password-change-required/
       ...
+    2026-12-25_01-identity-otp/
+      ...
 ```
 
 版本管理约定：
@@ -49,7 +51,7 @@ schemas/database/
 
 ## 表清单
 
-默认库包含 26 张业务/框架表 + 1 张迁移记录表：
+默认库包含 27 张业务/框架表 + 1 张迁移记录表：
 
 | 分组 | 表 |
 |---|---|
@@ -60,6 +62,7 @@ schemas/database/
 | 字典/设置 | `cm_dictionary`（字典项存于 `items` 文本列）、`cm_setting` |
 | 导航 | `adm_navigation`、`ptl_navigation` |
 | 审计 | `adm_operation_log`、`ptl_operation_log`、`adm_login_log`、`ptl_login_log` |
+| OTP | `cm_otp` |
 | 迁移 | `cm_extension_migration` |
 
 当前实现没有持久化 `cm_extension_activation` / `cm_extension_operation`：激活状态由
@@ -96,6 +99,18 @@ schemas/database/
 | 2 | `2026-12-10_02-workspace-members` | `versions/2026-12-10_02-workspace-members/<dialect>/upgrade.sql` | 新增 `ptl_workspace_member` 表及索引 |
 | 3 | `2026-12-15_01-session-scope` | `versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql` | 为 `ptl_session` / `adm_session` 增加数据域字段并将存量 session 的 `scope_version` 标记为 `-1` |
 | 4 | `2026-12-21_01-password-change-required` | `versions/2026-12-21_01-password-change-required/<dialect>/upgrade.sql` | 为 `adm_user` / `ptl_user` 增加 `password_change_required` 标记，用于默认密码与管理员重置后的强制改密（存量用户默认 false） |
+| 5 | `2026-12-25_01-identity-otp` | `versions/2026-12-25_01-identity-otp/<dialect>/upgrade.sql` | 新增 `cm_otp` 表及索引；为 `adm_user` / `ptl_user` 增加 `phone_normalized` 字段以及 `(application_id, email_normalized)`、`(application_id, phone_normalized)` 唯一索引。升级前必须清理重复邮箱/手机号，否则唯一索引创建失败 |
+
+执行 `2026-12-25_01-identity-otp` 前，先检查 `adm_user`、`ptl_user` 是否存在重复的
+`email_normalized` / `phone_normalized`（`not null` 范围），并人工合并或清空重复联系方式后再
+创建唯一索引：
+
+```sql
+select application_id, email_normalized, count(*) from adm_user where email_normalized is not null group by application_id, email_normalized having count(*) > 1;
+select application_id, phone_normalized, count(*) from adm_user where phone_normalized is not null group by application_id, phone_normalized having count(*) > 1;
+select application_id, email_normalized, count(*) from ptl_user where email_normalized is not null group by application_id, email_normalized having count(*) > 1;
+select application_id, phone_normalized, count(*) from ptl_user where phone_normalized is not null group by application_id, phone_normalized having count(*) > 1;
+```
 
 `2026-12-10_01-console-simplify` 是历史迁移：其中 `data_policy_id` 只用于清理旧授权，
 当前 schema 不再有数据策略表或字段。脚本保留旧表供核对和归档；新建数据库只执行 `latest/`

@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 4,
-  "latestVersion": "2026-12-21_01-password-change-required",
+  "schemaVersion": 5,
+  "latestVersion": "2026-12-25_01-identity-otp",
   "versions": [
     {
       "id": "2026-12-10_01-console-simplify",
@@ -56,6 +56,20 @@
         "sqlite": "sha256:3227dbcfdef08ce40721a52f0f7c5c8ab43fc886088df6d8fa972bea5f580ad3",
         "mysql": "sha256:4ba640ab92e10c30c6b8160d0cd89f0a0646e68f524a8a4dcd79d245f46d7d25",
         "postgresql": "sha256:91ffa04c06ea539c3f30a99a388c5dd29cc465c5cb165d7aad87f05fcb04d318"
+      }
+    },
+    {
+      "id": "2026-12-25_01-identity-otp",
+      "schemaVersion": 5,
+      "date": "2026-12-25",
+      "fromSchemaVersion": 4,
+      "toSchemaVersion": 5,
+      "breaking": false,
+      "manifest": "2026-12-25_01-identity-otp/manifest.json",
+      "checksums": {
+        "sqlite": "sha256:c8c3c06da2ec7930145e19a0e10a52302c004dc29f9db11acaa78654b94ece27",
+        "mysql": "sha256:8632959054b0031980351e1f07599974473e148e96d9f06370f0a0d8573921d0",
+        "postgresql": "sha256:e56f0336b21fe13121cded36557ea4a40e01f9e926a28bb289af178d69c31a02"
       }
     }
   ]

@@ -35,8 +35,10 @@ create table `adm_session` (`session_id` text not null primary key, `created_at`
 create index `adm_session_user_id_index` on `adm_session` (`user_id`);
 create unique index `adm_session_session_hash_unique` on `adm_session` (`session_hash`);
 
-create table `adm_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null, `password_change_required` integer not null default false);
+create table `adm_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `phone_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null, `password_change_required` integer not null default false);
 create index `adm_user_application_id_index` on `adm_user` (`application_id`);
+create unique index `adm_user_application_id_phone_normalized_unique` on `adm_user` (`application_id`, `phone_normalized`);
+create unique index `adm_user_application_id_email_normalized_unique` on `adm_user` (`application_id`, `email_normalized`);
 create unique index `adm_user_application_id_username_normalized_unique` on `adm_user` (`application_id`, `username_normalized`);
 
 create table `cm_dictionary` (`dictionary_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `application_id` text not null, `scope_key` text not null default 'app', `namespace` text not null, `code` text not null, `label_key` text not null, `status` text not null default 'ACTIVE', `items` text not null default '[]', `system` integer not null default true);
@@ -50,6 +52,11 @@ create table `ptl_membership` (`membership_id` text not null primary key, `creat
 create index `ptl_membership_tenant_id_index` on `ptl_membership` (`tenant_id`);
 create index `ptl_membership_user_id_index` on `ptl_membership` (`user_id`);
 create unique index `ptl_membership_tenant_id_user_id_unique` on `ptl_membership` (`tenant_id`, `user_id`);
+
+create table `cm_otp` (`otp_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `application_id` text not null, `realm` text not null, `purpose` text not null, `channel` text not null, `target` text not null, `user_id` text null, `code_hash` text not null, `status` text not null default 'ACTIVE', `attempts` integer not null default 0, `expires_at` datetime not null, `consumed_at` datetime null);
+create index `cm_otp_user_id_index` on `cm_otp` (`user_id`);
+create index `cm_otp_code_hash_index` on `cm_otp` (`code_hash`);
+create index `cm_otp_application_id_realm_purpose_channel_target_status_index` on `cm_otp` (`application_id`, `realm`, `purpose`, `channel`, `target`, `status`);
 
 create table `cm_permission_grant` (`grant_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `application_id` text not null, `realm` text not null, `role_id` text not null, `resource_key` text not null, `effect` text not null default 'ALLOW', `field_policy_id` text null, `field_policy` json null);
 create index `cm_permission_grant_application_id_index` on `cm_permission_grant` (`application_id`);
@@ -89,8 +96,10 @@ create table `ptl_session` (`session_id` text not null primary key, `created_at`
 create index `ptl_session_user_id_index` on `ptl_session` (`user_id`);
 create unique index `ptl_session_session_hash_unique` on `ptl_session` (`session_hash`);
 
-create table `ptl_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null, `password_change_required` integer not null default false);
+create table `ptl_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `phone_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null, `password_change_required` integer not null default false);
 create index `ptl_user_application_id_index` on `ptl_user` (`application_id`);
+create unique index `ptl_user_application_id_phone_normalized_unique` on `ptl_user` (`application_id`, `phone_normalized`);
+create unique index `ptl_user_application_id_email_normalized_unique` on `ptl_user` (`application_id`, `email_normalized`);
 create unique index `ptl_user_application_id_username_normalized_unique` on `ptl_user` (`application_id`, `username_normalized`);
 
 create table `ptl_project` (`project_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `tenant_id` text not null, `workspace_id` text not null, `code` text not null, `name` text not null, `status` text not null default 'ACTIVE');

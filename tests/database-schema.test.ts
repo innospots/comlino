@@ -100,7 +100,8 @@ describe('database schema artifacts', () => {
     expect(names).toContain('ptl_tenant')
     expect(names).toContain('ptl_workspace_member')
     expect(names).toContain('cm_extension_migration')
-    expect(names).toHaveLength(27)
+    expect(names).toContain('cm_otp')
+    expect(names).toHaveLength(28)
     const sessionColumns = (await connection.execute('pragma table_info(ptl_session)')) as Array<{ name: string }>
     expect(sessionColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
       'tenant_id',
@@ -109,9 +110,20 @@ describe('database schema artifacts', () => {
       'scope_version',
       'scope_updated_at'
     ]))
+    const otpColumns = (await connection.execute('pragma table_info(cm_otp)')) as Array<{ name: string }>
+    expect(otpColumns.map((column) => column.name)).toEqual(expect.arrayContaining([
+      'otp_id',
+      'realm',
+      'channel',
+      'target',
+      'code_hash',
+      'attempts',
+      'expires_at'
+    ]))
     for (const table of ['adm_user', 'ptl_user']) {
       const userColumns = (await connection.execute(`pragma table_info(${table})`)) as Array<{ name: string }>
       expect(userColumns.map((column) => column.name), table).toContain('password_change_required')
+      expect(userColumns.map((column) => column.name), table).toContain('phone_normalized')
     }
   })
 
@@ -161,12 +173,16 @@ describe('database schema artifacts', () => {
     for (const dialect of ['mysql', 'postgresql']) {
       const ddl = await readFile(join(latestRoot, dialect, 'ddl', '001_console_schema.sql'), 'utf8')
       const tables = [...ddl.matchAll(/^create table [`"]([^`"]+)[`"]/gm)].map((match) => match[1]!)
-      expect(tables).toHaveLength(26)
+      expect(tables).toHaveLength(27)
       const indexes = [...ddl.matchAll(/^create (?:unique )?index [`"]([^`"]+)[`"]/gm)].map((match) => match[1]!)
-      expect(indexes).toHaveLength(65)
+      expect(indexes).toHaveLength(72)
       expect(indexes).toContain('adm_credential_application_id_type_identifier_unique')
       expect(indexes).toContain('ptl_credential_application_id_type_identifier_unique')
       expect(indexes).toContain('cm_setting_application_id_realm_scope_key_key_unique')
+      expect(indexes).toContain('cm_otp_application_id_realm_purpose_channel_target_status_index')
+      expect(indexes).toContain('cm_otp_code_hash_index')
+      expect(indexes).toContain('adm_user_application_id_phone_normalized_unique')
+      expect(indexes).toContain('ptl_user_application_id_email_normalized_unique')
       const max = dialect === 'mysql' ? 64 : 63
       expect(Math.max(...indexes.map((name) => name.length))).toBeLessThanOrEqual(max)
       expect(new Set(indexes).size).toBe(indexes.length)

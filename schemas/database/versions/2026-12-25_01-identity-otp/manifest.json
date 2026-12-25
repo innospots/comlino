@@ -1,0 +1,19 @@
+{
+  "id": "2026-12-25_01-identity-otp",
+  "schemaVersion": 5,
+  "date": "2026-12-25",
+  "description": "新增 cm_otp、adm_user/ptl_user 手机号字段与邮箱/手机号唯一约束",
+  "fromSchemaVersion": 4,
+  "toSchemaVersion": 5,
+  "breaking": false,
+  "files": {
+    "sqlite": "sqlite/upgrade.sql",
+    "mysql": "mysql/upgrade.sql",
+    "postgresql": "postgresql/upgrade.sql"
+  },
+  "checksums": {
+    "sqlite": "sha256:c8c3c06da2ec7930145e19a0e10a52302c004dc29f9db11acaa78654b94ece27",
+    "mysql": "sha256:8632959054b0031980351e1f07599974473e148e96d9f06370f0a0d8573921d0",
+    "postgresql": "sha256:e56f0336b21fe13121cded36557ea4a40e01f9e926a28bb289af178d69c31a02"
+  }
+}
