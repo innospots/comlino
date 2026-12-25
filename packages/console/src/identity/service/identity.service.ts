@@ -5,7 +5,7 @@
  * and tokens are stored only as hashes/digests; the AuthProvider adapter is exposed
  * for the Service HTTP layer.
  */
-import { USERNAME, EMAIL, TEMPORARY_PASSWORD_TTL_MS } from '../domain/constant/identity.constants.js'
+import { EMAIL, TEMPORARY_PASSWORD_TTL_MS, loginIdentifiers, normalizeUsername } from '../domain/constant/identity.constants.js'
 import { randomUUID } from 'node:crypto'
 import {
   AuthCodes,
@@ -18,6 +18,7 @@ import {
   SESSION_RESTRICTIONS,
   type DataScope,
   type ExecutionContext,
+  type IdentityOtpChannel,
   type Principal,
   type VerifiedDataScope
 } from '@comlino/base'
@@ -37,11 +38,18 @@ import {
   type CookieNames
 } from '@comlino/service'
 import type { IdentityEntitySet } from '../domain/types/index.js'
+import type { SafeUser, SafeUserProfile } from '../domain/types/safe-user.types.js'
 import type { UserBase, CredentialBase, SessionBase } from '../domain/entity/index.js'
+import { toSafeUser } from '../domain/mapper/safe-user.mapper.js'
+import { IdentityRegistrationService } from './identity-registration.service.js'
+import type { RegistrationInput } from './identity-registration.service.js'
 import { MembershipEntity, TenantRecord } from '../../tenant/domain/entity/index.js'
 import { WorkspaceEntity as ConsoleWorkspaceEntity } from '../../workspace/domain/entity/workspace.entity.js'
 import { WorkspaceMemberEntity } from '../../workspace/domain/entity/workspace-member.entity.js'
 import { ProjectEntity as ConsoleProjectEntity } from '../../project/domain/entity/project.entity.js'
+
+export type { SafeUser, SafeUserProfile } from '../domain/types/safe-user.types.js'
+export type { RegistrationInput } from './identity-registration.service.js'
 
 /** Audit event emitted by identity operations. */
 export interface IdentityAuditEvent {
@@ -52,6 +60,12 @@ export interface IdentityAuditEvent {
     | 'LOGOUT'
     | 'PASSWORD_CHANGED'
     | 'PASSWORD_RESET'
+    | 'PASSWORD_RESET_REQUESTED'
+    | 'PASSWORD_RESET_COMPLETED'
+    | 'REGISTER_OTP_SENT'
+    | 'CONTACT_OTP_SENT'
+    | 'EMAIL_BOUND'
+    | 'PHONE_BOUND'
     | 'USER_DISABLED'
     | 'SCOPE_SELECTED'
     | 'SCOPE_DENIED'
@@ -59,6 +73,8 @@ export interface IdentityAuditEvent {
   code: string
   userId?: string
   username?: string
+  /** OTP delivery channel for verification-related audit events. */
+  channel?: IdentityOtpChannel
   /** Actor for administrator-initiated password resets. */
   actorId?: string
   /** Target user for administrator-initiated password resets. */
@@ -79,39 +95,11 @@ export interface IdentityServiceOptions {
   temporaryPasswordTtlMs?: number
   /** Optional cookie-name overrides; defaults preserve `comlino_*` names. */
   cookieNames?: CookieNameOverrides
+  /** Whether registration/contact binding verification is enabled. */
+  verificationEnabled?: boolean
   onAudit?: (event: IdentityAuditEvent) => void | Promise<void>
   /** Called after registration/login; used for personal/single tenant provisioning. */
   onUserReady?: (user: SafeUser) => void | Promise<void>
-}
-
-/** Self-service registration input. */
-export interface RegistrationInput {
-  username: string
-  password: string
-  displayName?: string
-  email?: string
-  locale?: string
-  timezone?: string
-}
-
-/** User shape safe to return over HTTP. */
-export interface SafeUser {
-  id: string
-  applicationId: string
-  username: string
-  displayName: string
-  email?: string
-  status: string
-  locale: string
-  timezone: string
-  lastLoginAt?: Date
-  passwordChangeRequired: boolean
-}
-
-/** Current profile including computed credential expiry state. */
-export interface SafeUserProfile extends SafeUser {
-  /** True when the password credential has an expiresAt in the past. */
-  passwordExpired: boolean
 }
 
 /** Session login result; token is returned only once. */
@@ -146,19 +134,6 @@ export interface ResetPasswordResult {
 }
 
 
-
-function normalizeUsername(value: string): string {
-  return value.trim().toLowerCase()
-}
-
-function normalizeEmail(value: string | undefined): string | undefined {
-  if (!value) return undefined
-  const normalized = value.trim().toLowerCase()
-  if (!EMAIL.test(normalized)) {
-    throw new ValidationError([{ field: 'email', code: 'INVALID_EMAIL', message: 'invalid email' }], CommonCodes.VALIDATION_FAILED)
-  }
-  return normalized
-}
 
 function sessionDataScope(session: {
   tenantId?: string
@@ -201,6 +176,7 @@ export class IdentityService {
   private readonly sessions: BoundaryRepository<SessionBase>
   private readonly memberships: BoundaryRepository<MembershipEntity>
   private readonly cookieNames: CookieNames
+  private readonly registration: IdentityRegistrationService
   readonly authProvider: AuthProvider
   readonly scopeAccessHandler: ScopeAccessHandler
 
@@ -212,6 +188,19 @@ export class IdentityService {
     this.credentials = db.boundaryRepository(options.entities.credential, { applicationId: options.applicationId })
     this.sessions = db.boundaryRepository(options.entities.session, {})
     this.memberships = db.boundaryRepository(MembershipEntity, {})
+    this.registration = new IdentityRegistrationService(
+      {
+        applicationId: options.applicationId,
+        realm: options.realm,
+        entities: options.entities,
+        passwords: options.passwords,
+        ...(options.verificationEnabled !== undefined
+          ? { verificationEnabled: options.verificationEnabled }
+          : {}),
+        ...(options.onAudit ? { onAudit: options.onAudit } : {})
+      },
+      db
+    )
     this.scopeAccessHandler = new ScopeAccessHandler(
       {
         findTenant: (tenantId) => this.findTenant(tenantId),
@@ -245,43 +234,9 @@ export class IdentityService {
     input: RegistrationInput,
     options: { passwordChangeRequired?: boolean } = {}
   ): Promise<SafeUser> {
-    if (!USERNAME.test(input.username)) throw invalid('username', 'username must be 3-64 characters')
-    if (!input.password || input.password.length < 8) throw invalid('password', 'password must be at least 8 characters')
-    const usernameNormalized = normalizeUsername(input.username)
-    const emailNormalized = normalizeEmail(input.email)
-    const passwordHash = await this.options.passwords.hash(input.password)
-    try {
-      const created = await this.db.transaction(this.serviceContext(), async () => {
-        const existing = await this.users.findOne({ usernameNormalized })
-        if (existing) throw new ConflictError(undefined, { field: 'username' })
-        const user = await this.users.create({
-          usernameNormalized,
-          displayName: input.displayName?.trim() || input.username,
-          emailNormalized,
-          status: 'ACTIVE',
-          locale: input.locale ?? 'zh-CN',
-          timezone: input.timezone ?? 'UTC',
-          passwordChangeRequired: options.passwordChangeRequired === true,
-          createdBy: 'system',
-          updatedBy: 'system'
-        })
-        await this.credentials.create({
-          userId: user.userId,
-          type: 'password',
-          identifier: usernameNormalized,
-          secretHash: passwordHash.hash,
-          status: 'ACTIVE'
-        })
-        await this.audit({ action: 'REGISTER', success: true, code: 'OK', userId: user.userId, username: usernameNormalized })
-        return this.toSafeUser(user)
-      })
-      await this.options.onUserReady?.(created)
-      return created
-    } catch (error) {
-      if (error instanceof ConflictError) throw error
-      if (/unique|duplicate/i.test((error as Error).message)) throw new ConflictError(undefined, { field: 'username' })
-      throw error
-    }
+    const created = await this.registration.register(input, options)
+    await this.options.onUserReady?.(created)
+    return created
   }
 
   /** Verify credentials, create a session and return the plaintext token once. */
@@ -289,16 +244,23 @@ export class IdentityService {
     if (typeof input.username !== 'string' || typeof input.password !== 'string') {
       throw new AuthenticationError()
     }
-    const usernameNormalized = normalizeUsername(input.username)
-    const user = await this.users.findOne({ usernameNormalized })
+    const loginId = normalizeUsername(input.username)
+    let user: UserBase | null = null
+    for (const candidate of loginIdentifiers(input.username)) {
+      user = await this.users.findOne({ usernameNormalized: candidate })
+      if (user) break
+    }
+    if (!user && EMAIL.test(loginId)) {
+      user = await this.users.findOne({ emailNormalized: loginId })
+    }
     if (!user || user.status !== 'ACTIVE') {
-      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, username: usernameNormalized, ip: input.ip, userAgent: input.userAgent })
+      await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, username: loginId, ip: input.ip, userAgent: input.userAgent })
       throw new AuthenticationError()
     }
     const credential = await this.credentials.findOne({
       userId: user.userId,
       type: 'password',
-      identifier: usernameNormalized
+      identifier: user.usernameNormalized
     })
     if (!credential || credential.status !== 'ACTIVE') {
       await this.audit({ action: 'LOGIN_FAILED', success: false, code: AuthCodes.UNAUTHENTICATED.code, userId: user.userId, ip: input.ip, userAgent: input.userAgent })
@@ -342,9 +304,11 @@ export class IdentityService {
           const rehashed = await this.options.passwords.hash(input.password)
           await this.credentials.nativeUpdate({ credentialId: credential.credentialId }, { secretHash: rehashed.hash })
         }
-        await this.audit({ action: 'LOGIN', success: true, code: 'OK', userId: user.userId, username: usernameNormalized, ip: input.ip, userAgent: input.userAgent })
+        await this.audit({ action: 'LOGIN', success: true, code: 'OK', userId: user.userId, username: loginId, ip: input.ip, userAgent: input.userAgent })
         return {
-          user: this.toSafeUser((await this.users.findOne({ userId: user.userId })) ?? user),
+          user: toSafeUser((await this.users.findOne({ userId: user.userId })) ?? user, {
+            verificationEnabled: this.options.verificationEnabled === true
+          }),
           token: token.token,
           csrfToken,
           expiresAt: token.expiresAt,
@@ -377,7 +341,7 @@ export class IdentityService {
     if (!user || user.status !== 'ACTIVE') throw new NotFoundError()
     const credential = await this.credentials.findOne({ userId: user.userId, type: 'password' })
     return {
-      ...this.toSafeUser(user),
+      ...toSafeUser(user, { verificationEnabled: this.options.verificationEnabled === true }),
       passwordExpired: this.isCredentialExpired(credential)
     }
   }
@@ -506,7 +470,9 @@ export class IdentityService {
     if (userIds && userIds.length === 0) return []
     const where: FilterQuery<UserBase> = userIds ? { userId: { $in: userIds } } : {}
     const rows = await this.users.find(where, { orderBy: { usernameNormalized: 'asc' } })
-    return rows.map((user) => this.toSafeUser(user))
+    return rows.map((user) =>
+      toSafeUser(user, { verificationEnabled: this.options.verificationEnabled === true })
+    )
   }
 
   /** Read one user; a tenant-bound read requires an active membership. */
@@ -517,7 +483,7 @@ export class IdentityService {
       const membership = await this.memberships.findOne({ tenantId, userId, status: 'ACTIVE' })
       if (!membership) throw new NotFoundError()
     }
-    return this.toSafeUser(user)
+    return toSafeUser(user, { verificationEnabled: this.options.verificationEnabled === true })
   }
 
   /** Disable a user and revoke active sessions. */
@@ -728,32 +694,6 @@ export class IdentityService {
     if (principal.kind !== 'user') return true
     const user = await this.users.findOne({ userId: principal.id })
     return !!user && user.status === 'ACTIVE'
-  }
-
-  private toSafeUser(user: {
-    userId: string
-    applicationId: string
-    usernameNormalized: string
-    displayName: string
-    emailNormalized?: string
-    status: string
-    locale: string
-    timezone: string
-    lastLoginAt?: Date
-    passwordChangeRequired?: boolean
-  }): SafeUser {
-    return {
-      id: user.userId,
-      applicationId: user.applicationId,
-      username: user.usernameNormalized,
-      displayName: user.displayName,
-      email: user.emailNormalized,
-      status: user.status,
-      locale: user.locale,
-      timezone: user.timezone,
-      lastLoginAt: user.lastLoginAt,
-      passwordChangeRequired: user.passwordChangeRequired === true
-    }
   }
 
   private serviceContext(): ExecutionContext {
