@@ -98,6 +98,10 @@ base YAML -> profile overlay -> ${ENV} interpolation -> env overrides
 - Production requires Secure cookies and rejects HMR.
 - `security.cookie.names` optionally overrides the five framework cookie names; omitted
   keys use defaults and resolved names must be distinct valid cookie tokens.
+- `security.otp` is optional: `enabled` (default false, gates registration/contact-binding
+  verification; password reset always requires a code), `ttlSeconds` 60–3600,
+  `resendIntervalSeconds` 0–600, `maxAttempts` 1–20. TS schema and
+  `schemas/config/application.schema.json` mirror each other.
 - `credentials: true` plus wildcard CORS origins is rejected.
 - `ConfigService.dataDir` must reflect the loader's resolved data directory;
   `core.storage` uses it.

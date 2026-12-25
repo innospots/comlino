@@ -72,6 +72,10 @@ path needs a negative test.
 - settings realm/scope/security floor; dictionary/navigation removal and overrides;
 - credential/setting unique keys;
 - audit idempotency and route audit persistence.
+- OTP: digest-only storage, event payload delivery, cooldown/reissue, expiry, attempt lockout,
+  one-time concurrent consume, cross-realm/purpose/channel/target rejection and listener
+  failure tolerance; password reset anti-enumeration, session revocation and no-code audit;
+  registration/contact-binding `security.otp.enabled` on/off and transactional consume.
 
 ### Web / pages
 
@@ -92,7 +96,8 @@ path needs a negative test.
 
 ### Admin / Portal / CLI
 
-- Admin/Portal realm and key isolation; no Portal HTTP access;
+- Admin/Portal realm and key isolation; no Portal HTTP access; cross-realm OTP codes are
+  rejected by the other realm's endpoints;
 - Admin operations require `admin.*` and system scope; audit is written;
 - profiles produce matching components/entities/resources/routes;
 - personal/single provisioning idempotency and profile preservation;

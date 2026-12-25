@@ -162,6 +162,20 @@ coverage checklist, not a substitute for reading the code.
 - `loadDeployment({verifyLock:true})` checks version/digest/target/unplanned entries;
 - startup does not migrate/activate/rebuild.
 
+## Identity OTP and verification
+
+- `cm_otp` stores only HMAC digests; plaintext codes appear only in `identity.otp.send`
+  event payloads, never in logs, audit or error responses;
+- OTP lookup/consume/revoke always filters `applicationId + realm + purpose + channel + target`;
+  Portal codes cannot pass Admin endpoints and vice versa;
+- cooldown, expiry, `maxAttempts` lockout and atomic one-time consume are enforced; failed
+  verification attempts persist outside caller transactions;
+- `security.otp.enabled` gates registration/contact-binding verification; password reset
+  always requires a code; `forgot` is anti-enumerating;
+- password reset revokes all sessions and clears `passwordChangeRequired`/credential expiry;
+- registration/contact binding succeeds only after consuming the matching code in the same
+  transaction; `contactBindingRequired` is informational, not an authorization shortcut.
+
 ## Status codes and i18n
 
 - feature codes use a stable namespace/name and the correct HTTP mapping;

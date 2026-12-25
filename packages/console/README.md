@@ -5,6 +5,7 @@
 它把 Admin 和 Portal 都要用的能力集中在一处：
 
 - 用户注册、登录、Session
+- OTP 验证码、忘记密码与联系方式绑定（公共模板，发送/查询/校验分离）
 - 角色、授权、数据范围
 - 租户、成员、邀请
 - 工作空间、项目
@@ -95,7 +96,7 @@ tenant/workspace/project 行谓词，只保留 grant 自带字段/行规则。�
 
 ```text
 packages/console/src/
-  identity/      用户注册、登录、Session
+  identity/      用户注册、登录、Session、OTP、验证码发送/查询/校验
   iam/           角色、Grant、Binding、授权引擎
   navigation/    菜单同步、覆盖、权限过滤
   dictionary/    字典同步、租户覆盖
@@ -111,7 +112,7 @@ packages/console/src/
 
 | 模块 | 服务 / `ctx` key | 主要能力 |
 |---|---|---|
-| `identity` | `IdentityService` / `ctx.identity` | 注册、登录、登出、Session/数据域持久化、密码、AuthProvider、共享 `ScopeAccessHandler` |
+| `identity` | `IdentityService` / `ctx.identity`；`OtpService` / `ctx.identityOtp` | `IdentityService`：注册（委托 `IdentityRegistrationService`）、登录、登出、Session/数据域持久化、密码、AuthProvider、共享 `ScopeAccessHandler`；独立 `OtpService`：发码（`sendOtp`）、查询、校验/消费/作废并发布 `identity.otp.send` 事件；通用模板 `PasswordResetService`（`requestReset`/`resetPassword`）与 `ContactBindingService`（`sendCode`/`bind`），通过 `PasswordResetTarget`/`ContactBindingTarget` 端口由 realm 实现 |
 | `iam` | `IamService` / `ctx.iam` | 角色、Grant、Binding、`AuthorizationPort` |
 | `navigation` | `NavigationService` / `ctx.navigation` | 菜单同步、覆盖、按资源过滤 |
 | `dictionary` | `DictionaryService` / `ctx.dictionaries` | 字典定义、租户覆盖、多语言 |
@@ -435,7 +436,7 @@ Admin 和 Portal 在各自的 `<feature>/endpoint/` 中通过 `ApiRegistry` 注�
 
 | 前缀 | 能力 |
 |---|---|
-| `/api/auth/*` | 注册、登录、登出、me、Session、密码 |
+| `/api/auth/*` | 注册（含注册验证码）、登录、登出、me、Session、密码、联系方式绑定、忘记密码/重置 |
 | `/api/iam/*` | 角色、Grant、Binding、资源目录 |
 | `/api/tenants/*` | 租户、成员、邀请、转移、停用 |
 | `/api/invitations/accept` | 接受邀请 |
@@ -451,7 +452,12 @@ Admin 和 Portal 在各自的 `<feature>/endpoint/` 中通过 `ApiRegistry` 注�
 
 | 方法和路径 | 说明 |
 |---|---|
-| `POST /api/auth/register` | 注册 |
+| `POST /api/auth/register/otp` | 发送注册验证码（Portal，`email`/`phone` 二选一） |
+| `POST /api/auth/register` | 注册；支持 `username`/`email`/`phone` 账号标识与 `code` 验证码（Portal） |
+| `POST /api/auth/contact/otp` | 已登录用户发送邮箱/手机号绑定验证码 |
+| `POST /api/auth/contact/bind` | 校验并绑定邮箱/手机号（`security.otp.enabled=true` 时 `code` 必填） |
+| `POST /api/auth/password/forgot` | 申请重置验证码（`email`/`phone` 二选一，防枚举统一成功） |
+| `POST /api/auth/password/reset` | 用邮箱/手机号 + 验证码重置密码，撤销全部会话 |
 | `POST /api/auth/login` | 登录 |
 | `POST /api/auth/logout` | 登出 |
 | `GET /api/auth/me` | 当前用户 |
@@ -578,6 +584,8 @@ createConsoleComponents({
 - IAM 角色/Grant/Binding 的读写都按 Portal tenant 过滤；
 - 设置按 application/realm/scope 唯一，security floor 不能被低优先级覆盖；
 - 密码 Credential 的唯一键包含 applicationId；
+- OTP 验证码（`cm_otp`）只存 HMAC 摘要，明文只出现在 `identity.otp.send` 事件载荷中；支持冷却、过期、失败次数锁定、单次消费与 `realm + purpose + channel + target` 隔离；日志/审计/错误不含验证码；
+- 密码重置始终需要验证码，`forgot` 对未知标识/停用/冷却统一响应；重置成功撤销该用户全部会话；
 - 审计事件 idempotent，详情脱敏；
 - 菜单、页面、API 分别授权，不能只靠菜单隐藏；
 - Admin/Portal 使用不同 realm 和实体集合。
@@ -677,6 +685,9 @@ pnpm vitest run packages/console/test
 | `consoleContributionSource()` | 资源、菜单、页面、设置、字典等贡献 |
 | `consoleEntities()` | 指定 realm 的 ORM 实体 |
 | `createOwnerInitializer()` | 创建租户 owner 角色/授权/绑定 |
-| `ConsoleCodes` | Console 状态码 |
+| `ConsoleCodes` | Console 状态码（含 `OTP_REQUIRED`、`OTP_INVALID`、`PASSWORD_UNCHANGED`） |
+| `OtpService` / `OtpRepository` | 独立 OTP 发送/查询/校验/消费/作废服务与 `cm_otp` 仓储 |
+| `IdentityRegistrationService` / `toSafeUser` | 基础注册（统一账号标识）与 `SafeUser` 映射（`phone`、`contactBindingRequired`） |
+| `PasswordResetService` / `ContactBindingService` | 通用忘记密码/联系方式绑定模板（需注入 realm 的 Target 端口） |
 | `CONSOLE_NAVIGATION` | 默认导航，资源清单由各 realm 提供 |
 | `CONSOLE_SETTINGS` / `CONSOLE_DICTIONARIES` | 默认设置/字典 |

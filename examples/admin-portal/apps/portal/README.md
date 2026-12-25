@@ -264,3 +264,12 @@ pnpm start
   同一 host 不同端口同时登录不会互相覆盖 Cookie。
 - SQLite 写入并发有限；同时登录/写入可能遇到 `database is locked`，重试或使用 MySQL。
 - `scripts/dev.mjs` 先启动 Portal、ready 后再启动 Admin，避免共享库建表竞争。
+
+
+## 11. 忘记密码与注册演示
+
+- 登录页 `/login` 提供「注册账号」→ `/register`（邮箱 + 邮箱验证码 + 密码）与「忘记密码？」
+  → `/forgot-password`；重置页为 `/reset-password`，成功后跳转 Portal 登录页 `/login`。
+- 配置 `security.otp.enabled: true` 启用邮箱注册验证码；示例内置 `src/server/otp-log-listener.ts`
+  监听 `identity.otp.send` 事件，将验证码与重置链接以 `[otp-demo]` 前缀输出到服务端日志。
+- 相关后端接口与配置见 `packages/portal/README.md` 与 `examples/admin-portal/README.md`。

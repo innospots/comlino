@@ -101,6 +101,16 @@ Reference: [console](../cml-check/references/console.md),
 - Owner transfer updates IAM bindings transactionally; removal/disable invalidates cache.
 - Credentials unique by `(applicationId, type, identifier)`.
 - Session tokens store digests; no API-key domain is part of the current stage.
+- Identity OTP: keep `OtpService` (`ctx.identityOtp`) separate from `IdentityService`.
+  `cm_otp` stores only `TokenService.digestToken(code)` digests and publishes
+  `IDENTITY_OTP_SEND_EVENT` via `domainEvents` for external delivery; never log/audit
+  plaintext codes. `security.otp.enabled` (default false) gates registration and
+  contact-binding verification; password reset always requires a code. Realm-specific
+  services/repositories (`Portal*Service`, `Admin*Service`) inject the console templates
+  (`PasswordResetService`, `ContactBindingService`) through their Target ports; generic
+  controllers call `OtpService` `sendOtp`/`queryOtp`/`verifyOtp`/`consumeOtp`/`revokeActive`.
+  Users may register with `username`, `email` or `phone` as unified account identifier;
+  `SafeUser.contactBindingRequired` is informational, not a session restriction.
 - Test cross-tenant read + mutation, session/cookie isolation, system-role protection and revocation.
 
 ## 5. Domain and data
@@ -162,6 +172,9 @@ Reference: [core](../cml-check/references/core.md),
 [console](../cml-check/references/console.md).
 
 - Argon2id passwords; HMAC/digest session tokens; constant-time checks.
+- OTP codes are stored as HMAC digests, verified in constant time, locked after
+  `maxAttempts`, consumed once transactionally, revoked on reissue/reset, and bound to
+  `applicationId + realm + purpose + channel + target`.
 - AES-256-GCM with unique nonce, tag and AAD; rotation decrypts old/writes new.
 - Secrets never appear in logs/errors/URLs/audit/metadata.
 - Secret store operations enforce scope/purpose/ownership; masking is not authorization.
@@ -205,7 +218,9 @@ pnpm lint:arch
       explicitly; no raw EntityManager/empty-boundary query.
 - [ ] Data changes are transactional and migration-aware; schema changes update dated
       versions/manifests/index, generated `latest/` and CLI templates.
-- [ ] Secrets/errors/audit are safe.
+- [ ] Secrets/errors/audit are safe; OTP plaintext exists only in the `identity.otp.send` event.
+- [ ] Verification flows (registration/contact binding/password reset) cover OTP switch,
+      one-time consume, expiry/cooldown/lockout and cross-realm/purpose rejection.
 - [ ] Extension/page (via cml-page) and API contracts agree.
 - [ ] Negative/isolation tests added.
 - [ ] Docs and schema/test counts updated.

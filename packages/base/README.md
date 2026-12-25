@@ -16,6 +16,7 @@
 | `query.ts` | 分页参数、排序字段白名单、稳定 id tie-breaker、offset 计算和 ID 校验 | `PageQuery`、`PageQueryInput`、`PageQueryOptions`、`SortSpec`、`SortDirection`、`DEFAULT_PAGE_SIZE`、`MAX_PAGE_SIZE`、`normalizePageQuery()`、`pageToOffset()`、`parseId()` |
 | `i18n.ts` | 国际化基础类型、locale 选择优先级、`Accept-Language` 解析、时区校验和消息插值 | `I18nMessage`、`I18nText`、`LocaleContext`、`LocaleResolution`、`validateTimezone()`、`resolveLocale()`、`parseAcceptLanguage()`、`interpolate()` |
 | `identity.ts` | 身份域、Principal 类型与匿名/系统/服务身份构造；身份不等于角色 | `Realm`、`PrincipalKind`、`Principal`、`SubjectType`、`Subject`、`ANONYMOUS_PRINCIPAL`、`anonymousPrincipal()`、`systemPrincipal()`、`servicePrincipal()`、`isAuthenticated()` |
+| `identity-events.ts` | 身份域领域事件契约：验证码发送事件与载荷（明文 `code` 只经事件交给外部监听器） | `IDENTITY_OTP_SEND_EVENT`、`IdentityOtpSendPayload`、`IdentityOtpRealm`、`IdentityOtpChannel`、`IdentityOtpPurpose` |
 | `scope.ts` | 访问位置/数据范围模型；Scope 不是角色，也不是权限；包含 `none` 占位、`DataScope` 与只能由框架签发的 `VerifiedDataScope`；提供解析、稳定 key、父子包含和租户边界判断 | `Scope`、`ScopeType`、`SCOPE_TYPES`、`DataScope`、`DataScopeLevel`、`DataScopeRequirement`、`VerifiedDataScope`、`VERIFIED_DATA_SCOPE_BRAND`、`isVerifiedDataScope()`、`dataScopeFromScope()`、`scopeFromDataScope()`、`scopeKey()`、`tenantIdOf()`、`workspaceIdOf()`、`projectIdOf()`、`parseScope()`、`scopeContains()`、`scopeDepth()`、`sameTenant()`、`describeScope()` |
 | `ownership.ts` | 资源归属类型与 SELF 数据范围基础判断 | `OwnerType`、`Ownership`、`SelfOwnershipPolicy`、`isOwner()`、`ownershipKey()` |
 | `context.ts` | 请求/后台执行上下文与授权上下文契约；`RequestContext` 携带可选的 session `DataScope`；运行时 brand 防止普通对象伪造授权 | `RequestContext`、`ExecutionContext`、`FieldAccess`、`Predicate`、`AuthorizationContext`、`AUTHORIZATION_CONTEXT_BRAND`、`isAuthorizationContext()` |
@@ -113,7 +114,7 @@ pnpm vitest run packages/base/test
 ```
 
 覆盖状态码重复检测、异常安全载荷、分页/排序拒绝、Scope 包含关系、Predicate 复杂度限制、
-i18n 回退和树环检测。
+i18n 回退、identity 事件契约和树环检测。
 
 ## 约束
 

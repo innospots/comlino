@@ -292,3 +292,14 @@ pnpm start
   同一 host 不同端口同时登录不会互相覆盖 Cookie。
 - SQLite 并发写入有限；同时登录/写入可能遇到 `database is locked`。
 - `/tenants`、`/admin/users` 等 console/admin 页面需要在 `sitemap.yaml` 有菜单项才能路由。
+
+
+## 11. 忘记密码演示
+
+- 示例使用自有登录页 `example-admin-login`（`/login`），提供「忘记密码？」→ `/forgot-password`；
+  重置页为独立页面 `/admin/reset-password`，成功后跳转 Admin 登录页 `/login`。
+- Admin 不提供自助注册，账号由「平台管理 → 用户管理」创建（支持邮箱与可选手机号）。
+- 配置 `security.otp.enabled: true` 启用联系方式绑定验证码；示例内置
+  `src/server/otp-log-listener.ts` 监听 `identity.otp.send` 事件，将验证码与重置链接以
+  `[otp-demo]` 前缀输出到服务端日志。
+- 相关后端接口与配置见 `packages/admin/README.md` 与 `examples/admin-portal/README.md`。

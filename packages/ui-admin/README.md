@@ -212,3 +212,12 @@ API 由 `@comlino/admin` 注册；页面资源校验和 API 资源校验是两�
 4. 样式、图片、字体不由本包托管。
 5. 公共首页与错误页由 `@comlino/ui-shared` 提供，需同时加载该模块。
 6. 页面访问权限和 `/api/operations/*` 权限分别校验。
+
+
+## 忘记密码入口
+
+`comlino.admin.login` 使用 Pactor `Login` block，可配置 `forgotLink` 并监听
+`onForgotClick`。包内默认事件只提示联系管理员；应用可覆盖 `onForgotClick` 跳转到自己的
+忘记密码页面，或在应用 sitemap 中用自己的登录页替换本页（`examples/admin-portal` 即采用
+后者，登录页跳转 `/forgot-password`，重置页挂在 `/admin/reset-password`）。
+重置密码、联系方式绑定等接口见 `packages/admin/README.md`；本包不内置重置密码页面。

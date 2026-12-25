@@ -4,6 +4,8 @@
 
 `@comlino/portal` composes the Portal realm: self-service identity, tenant provisioning,
 Console domains, Pactor web and HTTP. It is a composition package, not a UI or runtime.
+Portal also owns realm-specific identity services/endpoints: registration OTP and
+registration, contact binding and password reset, backed by `ptl_user`/`ptl_credential`/`ptl_session`.
 
 ## Boundary
 
@@ -22,6 +24,12 @@ identity realms and auth keys sharing a physical schema.
   and mirror cookies together; Portal no-selection resolves `none` (fail closed).
 - Scoped Portal routes declare `dataScope` (`tenant`/`workspace`/`project`); login
   `dataScope` and scope version are surfaced to the client.
+- Identity OTP endpoints: `POST /api/auth/register/otp` and extended `POST /api/auth/register`
+  (email/phone account identifier; requires a `purpose=register` code when
+  `security.otp.enabled=true`), `POST /api/auth/contact/otp`, `POST /api/auth/contact/bind`
+  (authenticated), `POST /api/auth/password/forgot` and `POST /api/auth/password/reset`
+  (public). Services delegate shared templates from Console with Portal repositories;
+  reset revokes all Portal sessions; codes travel only via `identity.otp.send` events.
 
 ## Profiles and capabilities
 
@@ -80,6 +88,9 @@ pnpm test
 - [ ] Tenant creation is disabled outside multi mode.
 - [ ] Portal never imports Admin.
 - [ ] Auth keys, sessions and tokens are isolated from Admin.
+- [ ] Portal registration/contact-binding/password-reset services use only `ptl_*`
+      repositories, honor `security.otp.enabled`, consume codes once transactionally and
+      reject Admin or wrong-purpose codes.
 - [ ] Session-backed data scope, switch-scope ownership checks and `none` fail-closed
       behavior are covered.
 - [ ] README and profile tests match actual behavior.

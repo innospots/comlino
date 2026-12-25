@@ -29,6 +29,13 @@ Portal tenant/user/audit tables for controlled operations.
   admin/admin password.
 - Capabilities must drive Console components/entities/contributions and HTTP dependencies.
 - Admin must not expose Portal self-service tenant creation.
+- Admin does not offer self-registration (`POST /api/auth/register` remains refused).
+  Admin-owned identity services (`AdminContactBindingService`, `AdminPasswordResetService`)
+  use only `adm_user`/`adm_credential`/`adm_session` repositories and register
+  `POST /api/auth/contact/otp`, `POST /api/auth/contact/bind`, `POST /api/auth/password/forgot`,
+  `POST /api/auth/password/reset`; `security.otp.enabled` gates binding verification and
+  password reset always requires a code. Admin user creation accepts optional `phone`.
+  Verification codes travel only through `identity.otp.send` events.
 - Admin/Portal tokens, sessions, auth keys and caches are never shared.
 - Admin capabilities trim optional Console modules consistently; default compatibility
   remains explicit.
@@ -64,6 +71,7 @@ pnpm lint:arch
 - [ ] Admin routes use system scope and `admin.*` resources; `operations.*` is legacy only.
 - [ ] Cross-realm tokens/keys are impossible.
 - [ ] Admin never calls Portal HTTP.
+- [ ] Admin OTP/reset/binding flows touch only `adm_*` identity tables and reject Portal codes.
 - [ ] Audit declarations and audit failure behavior are tested.
 - [ ] Production DB permission assumptions are documented.
 - [ ] `seedAdminSuperRole` is idempotent and cannot create a default weak account.

@@ -57,6 +57,11 @@ scope-specific guardrails but must not create conflicting rules.
   `authenticated` is not implemented.
 - Extension `apply` never migrates, activates or restarts.
 - Admin and Portal are separate identity realms/processes sharing physical storage.
+- Identity OTP: `cm_otp` stores only HMAC digests; plaintext codes travel only in the
+  `identity.otp.send` (`IDENTITY_OTP_SEND_EVENT`) event payload to external listeners and
+  must never be logged or audited. `security.otp.enabled` gates registration/contact-binding
+  verification; password reset always requires a code; verification enforces
+  realm/purpose/channel/target isolation, expiry, cooldown, attempt locking and one-time consume.
 - Apps are realm shells: process assembly, menus, login, public shell pages. Business
   domains live in `packages/<domain>-{core,portal,admin}`; portal/admin endpoints/pages
   are separate packages and never import each other.

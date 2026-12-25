@@ -111,11 +111,19 @@ can act on the specific rule.
 | `CONSOLE.INVALID_INVITATION` | 400 | Invitation invalid or expired | `console.invalidInvitation` |
 | `CONSOLE.TENANT_DISABLED` | 403 | Tenant disabled | `console.tenantDisabled` |
 | `CONSOLE.PASSWORD_UNCHANGED` | 422 | New password equals current password | `console.passwordUnchanged` |
+| `CONSOLE.OTP_REQUIRED` | 400 | Verification code required when `security.otp.enabled` | `console.otpRequired` |
+| `CONSOLE.OTP_INVALID` | 400 | Verification code invalid, expired, consumed, locked, wrong realm/purpose/channel/target | `console.otpInvalid` |
 
 `AUTH.PASSWORD_CHANGE_REQUIRED` (403) is the framework-level gate for restricted
 sessions (`passwordChangeRequired` or expired `credential.expiresAt`): only the
 recovery routes and password-change page are reachable until the password is
 changed.
+
+For `POST /api/auth/password/reset`, every invalid code case (missing/expired/consumed/
+wrong realm or channel/target/attempts exceeded) must return `CONSOLE.OTP_INVALID`
+without disclosing which check failed. `POST /api/auth/password/forgot` never reveals
+whether an account exists: unknown/disabled identifiers and cooldown return the same
+success envelope (`{ accepted: true }`).
 
 ### `PROFILE_CONTACT`
 

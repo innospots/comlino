@@ -71,6 +71,11 @@ A design should state, as applicable:
 - Missing Pactor page `access` is authenticated/private; explicit page `authenticated`
   is not implemented.
 - Admin and Portal are separate identity realms/processes; no token/HTTP sharing.
+- Email/SMS verification is event-driven: publish `identity.otp.send` via `domainEvents`
+  with an external listener; never embed SMTP/SMS in core. Design OTP purpose/channel/target
+  isolation, expiry/cooldown/attempt locking, one-time consume and anti-enumeration, and
+  state whether `security.otp.enabled` gates registration/contact binding (password reset
+  always requires a code).
 - Extension `apply` never migrates, activates or restarts.
 - Production schema changes are migrations, not startup `createSchema`. Default
   Console/Portal schema changes append a dated three-dialect version under
@@ -94,6 +99,7 @@ problem -> existing contracts/source -> boundary -> contracts -> failure/test pl
 - [ ] Data keys/migrations/transactions and schema-version impact are specified.
 - [ ] Page access and dataSource authorization are consistent.
 - [ ] Extension lifecycle boundaries are respected.
-- [ ] Failure, rollback, cleanup and audit are designed.
+- [ ] Failure, rollback, cleanup and audit are designed (OTP: no plaintext in logs/audit,
+      one-time consume and cross-realm/purpose isolation).
 - [ ] Test plan covers rejection/isolation paths.
 - [ ] Docs/README/schema updates are included.

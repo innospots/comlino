@@ -44,6 +44,7 @@ database, filesystem, network or a service, it belongs in `core` or above.
 | `context.ts` | Request/execution/authorization context | `RequestContext` (includes optional `dataScope`), `ExecutionContext`, `AuthorizationContext`, `FieldAccess`, `Predicate`, `isAuthorizationContext()` |
 | `predicate.ts` | Safe row predicate AST and field-policy intersection | `validatePredicate()`, `mergePredicates()`, `evaluatePredicate()`, `predicateFields()`, `intersectFieldPolicies()` |
 | `events.ts` | Domain/audit/outbox contracts | `DomainEvent`, `AuditEvent`, `OutboxEntry`, `EventHandler` |
+| `identity-events.ts` | Identity OTP delivery event contract | `IDENTITY_OTP_SEND_EVENT`, `IdentityOtpSendPayload`, `IdentityOtpRealm`, `IdentityOtpChannel`, `IdentityOtpPurpose` |
 | `types.ts` | Small shared types/tree helper | `Mapper`, `Codec`, `TreeNode`, `buildTree()` |
 
 ## Development rules

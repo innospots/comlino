@@ -97,7 +97,8 @@ POST /api/auth/password/reset   { email | phone, code, newPassword } public
 
 - `security.otp.enabled` 控制 `contact/bind` 是否必须携带验证码；密码重置始终需要验证码（`email` 高熵令牌 / `sms` 6 位码），成功后撤销全部 Admin 会话。
 - Admin 仍不提供自助注册（`POST /api/auth/register` 保持拒绝）；`AdminUserService.createUser` 支持可选 `phone` 并按唯一约束拒绝重复邮箱/手机号。
-- UI 不包含在框架内，由各业务系统按上述接口自行实现。
+- UI 不包含在框架内，由各业务系统按上述接口自行实现；
+- 配置项 `security.otp`（`enabled` 默认 `false`、`ttlSeconds` 默认 900、`resendIntervalSeconds` 默认 60、`maxAttempts` 默认 5）控制绑定校验是否强制验证码；密码重置始终需要验证码。
 
 `createAdminPreset()` 使用：
 
@@ -165,6 +166,8 @@ createAdminComponents({ applicationId })
 packages/admin/src/
   index.ts       Admin preset：Console Admin + operations + web/http
   operations.ts  AdminOperationsService、运营路由、super role 初始化
+  identity/      Admin 专属 identity 实现：contact binding、password reset、AdminUserService
+  component.ts   Admin 领域与 endpoint 组件装配
 ```
 
 ### 3.1 `index.ts`

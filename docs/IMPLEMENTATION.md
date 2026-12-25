@@ -8,17 +8,18 @@
 |---|---|
 | `packages/core/test/id.test.ts` | 3 位业务前缀 + 12 位 Base36 Snowflake、长度、序列/时钟回拨、非法前缀和实体前缀校验 |
 | `packages/core/test/length.test.ts` | 2 的幂字段长度规范、非法长度拒绝、ORM 启动校验 |
-| `packages/base/test` | 状态码注册表、异常安全载荷、Result/PageResult、分页/排序白名单、Scope 包含、Predicate 校验/求值/复杂度限制、i18n locale 解析、树环检测 |
-| `packages/core/test` | 配置合并/环境变量/Schema/prod 保护、日志脱敏/ALS、i18n 回退/冲突、AES-GCM envelope/篡改/AAD/轮换、Argon2id、Token 签名、脱敏、Secret purpose/scope、缓存 TTL/版本、本地存储穿越/Range、调度 single-flight/取消、Executor 并发/重试/取消、贡献冲突/target/freeze、应用顺序/释放/失败 readiness、SQLite 实体继承、Scoped Repository、实体数据域 `DataRepository`（继承级别/`globalRepository`/`none` 拒绝/作用域字段保护/跨租户 404/乐观锁/软删除/回滚/`runAsSystem` 原因与审计）、迁移 checksum/不可变 |
+| `packages/base/test` | 状态码注册表、异常安全载荷、Result/PageResult、分页/排序白名单、Scope 包含、Predicate 校验/求值/复杂度限制、i18n locale 解析、OTP 事件契约（`identity.otp.send`）、树环检测 |
+| `packages/core/test` | 配置合并/环境变量/Schema（含 `security.otp`）/prod 保护、日志脱敏/ALS、i18n 回退/冲突、AES-GCM envelope/篡改/AAD/轮换、Argon2id、Token 签名、脱敏、Secret purpose/scope、缓存 TTL/版本、本地存储穿越/Range、调度 single-flight/取消、Executor 并发/重试/取消、贡献冲突/target/freeze、应用顺序/释放/失败 readiness、SQLite 实体继承、Scoped Repository、实体数据域 `DataRepository`（继承级别/`globalRepository`/`none` 拒绝/作用域字段保护/跨租户 404/乐观锁/软删除/回滚/`runAsSystem` 原因与审计）、迁移 checksum/不可变 |
 | `packages/service/test` | requestId/Scope selector（URL query 永远忽略、malformed header 拒绝、malformed cookie 跳过）、路由声明/freeze/重复/资源码/路径编码/重复参数、`dataScope` 声明校验（public 路由声明非 none 拒绝）、401 不执行 handler、默认拒绝、资源授权/brand、`ScopeAccessHandler` 归属与可选 workspace/project 成员校验、旧 session 校验后写回、`scopeHeaders: service-only`、Portal 无选择 `none`、400 body/header/timezone 校验、CSRF、CORS wildcard、CSP、OpenAPI result/native/stream/SSE/204、健康检查/404、审计成功/失败与 captureFields、stream filename、未知异常不泄漏、native/SSE、CSV/SSE 安全、静态资源/SPA/路径穿越 |
-| `packages/console/test` | 注册/登录/Session、租户创建 + owner 角色、owner 转移 IAM 绑定、personal/single provision、TenantProfile、跨租户与跨 application 隔离、用户列表/停用、IAM 角色/Grant/Binding tenant 过滤与 system role 保护、作用域切换 membership/父子链校验与伪造 cookie 拒绝、登录清理继承作用域 cookie、导航过滤/父子解析/移除停用、设置优先级/security floor/realm 隔离/非法 scope、字典同步/租户覆盖去重、空间/项目唯一性、审计幂等 |
-| `packages/portal/test` | 默认完整兼容装配、personal/single/saas/custom profile 的组件/实体过滤、custom 显式最小默认值、personal/single 注册 provision、profile 登录不覆盖 |
+| `packages/console/test` | 注册/登录/Session、OTP 服务（发送/查询/校验/消费/作废、冷却/过期/锁定/跨 realm 隔离、仅存摘要与事件载荷）、基础注册（邮箱/手机号/用户名账号标识与唯一冲突）、通用密码重置与联系方式绑定模板（开关、防枚举、事务消费）、租户创建 + owner 角色、owner 转移 IAM 绑定、personal/single provision、TenantProfile、跨租户与跨 application 隔离、用户列表/停用、IAM 角色/Grant/Binding tenant 过滤与 system role 保护、作用域切换 membership/父子链校验与伪造 cookie 拒绝、登录清理继承作用域 cookie、导航过滤/父子解析/移除停用、设置优先级/security floor/realm 隔离/非法 scope、字典同步/租户覆盖去重、空间/项目唯一性、审计幂等 |
+| `packages/portal/test` | 默认完整兼容装配、personal/single/saas/custom profile 的组件/实体过滤、custom 显式最小默认值、personal/single 注册 provision、profile 登录不覆盖、Portal 注册验证码/注册/联系方式绑定/密码重置服务与 HTTP 端到端（含匿名 401、旧会话失效、跨 realm code 拒绝） |
 | `packages/extensions/test` | Manifest Schema/语义/路径安全/版本不一致/缺失文件、不可变制品库/幂等/篡改/未签名策略、TGZ 打包/解包/integrity、依赖顺序/可选/环/缺失、plan diff/无副作用、激活状态机/持久化/target 隔离/失败/cascade、desired+lock roundtrip |
 | `packages/web/test` | 页面/sitemap/fragment/menus 加载、重复/非法 DSL、非法资源/sitemap path/menu、缺失/symlink root、非法 fragment、Module 注册、Manifest V1 解析（路径穿越/绝对路径/symlink/basePath/id 不匹配）、sitemap 聚合过滤（401/403/404）、模块静态资源映射 |
 | `packages/cli/test` | create web/server skeleton、profile/service skeleton、非空目录拒绝、点分隔扩展 ID、domain skeleton、validate/pack/install/enable/plan/apply/disable/uninstall、Git host/ref 安全拒绝 |
 | `tests/plugin-integration.test.ts` | 安装后的扩展贡献资源/导航/页面/组件，无需改应用即可注册路由；owner 自动授权；未认证拒绝 |
 | `tests/admin.test.ts` | Admin realm/preset、Console capability 裁剪、运营账号 bootstrap、运营租户/用户接口 |
-| `tests/database-schema.test.ts` | 默认 SQLite DDL 实际执行、迁移表、DML 幂等、MySQL/PostgreSQL 表/索引目录一致性 |
+| `packages/admin/test/identity-otp.test.ts` | Admin 联系方式绑定（`adm_user`）、忘记密码/重置（`adm_*`，旧密码拒绝/新密码登录）、`AdminUserService` 创建带手机号用户与唯一冲突 |
+| `tests/database-schema.test.ts` | 默认 SQLite DDL 实际执行（含 `cm_otp` 与 `phone_normalized`）、迁移表、DML 幂等、MySQL/PostgreSQL 表/索引目录一致性、`schemaVersion` 5 三方言升级版本校验和 |
 | `examples/multi-tenant-portal/apps/portal/test` | 注册/登录 `dataScope`、创建企业、切换企业写入 session `tenant_id`/`scope_version` 并返回 cookie 镜像、伪造 cookie 不改变数据域、企业产品隔离、邀请/接受邀请与退出重登 |
 | `examples/workspace-portal/apps/portal/test` | 空间创建、成员角色（admin/member/viewer）、空间笔记与报表隔离、`workspaceMembership` 拒绝非成员访问 |
 

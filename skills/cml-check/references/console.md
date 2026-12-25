@@ -4,7 +4,8 @@
 
 `@comlino/console` owns shared platform domains for Admin and Portal:
 
-- identity: users, password credentials, sessions and login audit;
+- identity: users, password credentials, sessions, login audit, OTP verification (`cm_otp`),
+  password reset and contact binding templates, and base registration;
 - IAM: resources, roles, grants, scoped bindings and field policies;
 - tenant lifecycle: tenants, memberships, invitations, owner transfer, tenant profile;
 - workspace / project optional scope modules;
@@ -33,7 +34,7 @@ base <- core <- service <- console <- admin / portal
 | capabilities | `capabilities.ts` |
 | contributions | `contracts.ts`, `preset.ts` |
 | Cordis components | `component.ts` |
-| identity | `identity/domain/entity/`, `identity/service/identity.service.ts` (`ScopeAccessHandler` owner) |
+| identity | `identity/domain/entity/`, `identity/repository/otp.repository.ts`, `identity/service/{identity,identity-registration,otp,password-reset,contact-binding}.service.ts`, `identity/domain/mapper/safe-user.mapper.ts` (`ScopeAccessHandler` owner) |
 | IAM | `iam/domain/entity/`, `iam/service/iam.service.ts` |
 | tenant | `tenant/domain/entity/`, `tenant/service/{tenant,tenant.initializer,tenant-profile}.service.ts` |
 | workspace/project | `<domain>/{domain/entity,repository,service}/` |
@@ -61,6 +62,18 @@ base <- core <- service <- console <- admin / portal
   writes session + returned cookies together; failure leaves both unchanged.
 - URL target tenant must equal the authorized request tenant before a tenant mutation.
 - Password credentials are unique by `(applicationId, type, identifier)`, not globally.
+- OTP: `OtpService` (`ctx.identityOtp`, separate from `IdentityService`) creates digest-only
+  `cm_otp` rows, enforces cooldown/expiry/max attempts, consumes once and publishes
+  `IDENTITY_OTP_SEND_EVENT` (`identity.otp.send`) via `domainEvents`; external listeners
+  deliver mail/SMS and must not log `code`. `queryOtp` returns metadata only. Queries always
+  filter `applicationId + realm + purpose + channel + target`; email uses high-entropy tokens,
+  sms uses 6-digit codes. `security.otp.enabled` (default false) gates registration OTP and
+  contact binding in realm services; password reset always requires a code.
+- `IdentityRegistrationService` owns unified account identifier rules (`username`/`email`/
+  `phone`), email/phone uniqueness conflicts, and maps `SafeUser` (`phone`,
+  `contactBindingRequired`); `IdentityService.register` delegates and still invokes
+  `onUserReady`. Generic `PasswordResetService` and `ContactBindingService` take
+  `PasswordResetTarget` / `ContactBindingTarget` ports implemented by realm repositories.
 - `passwordChangeRequired` marks bootstrap default or admin-reset passwords; credential
   `expiresAt` is null (never expires) or an absolute expiry. Login returns
   `passwordChangeRequired` and `passwordExpired`; either forces a
@@ -153,6 +166,11 @@ databases apply dated versions under `schemas/database/versions/`; generated
 - [ ] Tenant owner transfer keeps IAM bindings consistent.
 - [ ] Settings resolve per realm; security floor cannot be overridden.
 - [ ] Credential/setting unique keys include application/realm where designed.
+- [ ] OTP rows store only HMAC digests; plaintext codes exist only in `identity.otp.send`
+      events, never in logs/audit/errors; realm/purpose/channel/target isolation, expiry,
+      attempt lockout and one-time transactional consume are covered.
+- [ ] Password reset and contact-binding flows honor `security.otp.enabled` where specified
+      (password reset always requires a code) and `forgot` does not enumerate accounts.
 - [ ] Navigation/dictionary sync handles removal and override precedence.
 - [ ] Errors use stable Console codes and do not leak internals.
 - [ ] Tests cover cross-tenant reads and mutations, not only list filtering.
