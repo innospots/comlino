@@ -69,7 +69,9 @@ describe('Portal identity OTP services', () => {
     const { app, db, events, identity, otp, passwords } = await startPortal(true)
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
+        delivered.push(event.payload)
+      })
       const registration = new PortalRegistrationService({
         applicationId: APP_ID, db, identity, otp, verificationEnabled: true
       })

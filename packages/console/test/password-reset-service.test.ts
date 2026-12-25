@@ -4,6 +4,7 @@ import { IDENTITY_OTP_SEND_EVENT } from '@comlino/base'
 import type { SecurityService } from '@comlino/core/security'
 import { OtpService } from '../src/identity/service/otp.service.js'
 import { PasswordResetService, type PasswordResetTarget } from '../src/identity/service/password-reset.service.js'
+import type { IdentityService } from '../src/identity/service/identity.service.js'
 import { startIdentityTestApp } from './support/identity-test-app.js'
 
 describe('PasswordResetService', () => {
@@ -17,7 +18,7 @@ describe('PasswordResetService', () => {
         tokens,
         events
       )
-      const user = await app.ctx.get('identity').register({
+      const user = await (app.ctx.get('identity') as IdentityService).register({
         username: 'reset-user', email: 'reset@example.com', password: 'old password 123'
       })
       let currentHash = (await security.passwords.hash('old password 123')).hash
@@ -40,7 +41,9 @@ describe('PasswordResetService', () => {
         db
       })
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
+        delivered.push(event.payload)
+      })
 
       await service.requestReset({ email: 'reset@example.com' })
       expect(delivered[0]?.channel).toBe('email')

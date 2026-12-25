@@ -1830,7 +1830,9 @@ describe('PasswordResetService', () => {
         db
       })
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
+        delivered.push(event.payload)
+      })
 
       await service.requestReset({ email: 'reset@example.com' })
       expect(delivered[0]?.channel).toBe('email')
@@ -2079,7 +2081,9 @@ describe('ContactBindingService', () => {
         db
       })
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
+        delivered.push(event.payload)
+      })
       await service.sendCode(principal, { email: 'bind@example.com' })
       expect(delivered[0]?.purpose).toBe('bind_email')
       await expect(service.bind(principal, { email: 'bind@example.com' })).rejects.toMatchObject({
@@ -2348,7 +2352,9 @@ describe('Portal identity OTP services', () => {
     const { app, db, events, identity, otp, passwords } = await startPortal(true)
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
+        delivered.push(event.payload)
+      })
       const registration = new PortalRegistrationService({
         applicationId: APP_ID, db, identity, otp, verificationEnabled: true
       })
@@ -3154,7 +3160,9 @@ describe('Admin identity OTP', () => {
     const { app, server, events, identity } = await startAdmin(true)
     try {
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
+        delivered.push(event.payload)
+      })
       const admin = await identity.register({ username: 'admin-user', email: 'admin@example.com', password: 'correct horse battery' })
       const login = await server.inject({
         method: 'POST', url: '/api/auth/login',

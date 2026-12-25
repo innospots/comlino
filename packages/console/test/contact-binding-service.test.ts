@@ -35,7 +35,9 @@ describe('ContactBindingService', () => {
         db
       })
       const delivered: IdentityOtpSendPayload[] = []
-      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => delivered.push(event.payload))
+      events.subscribe<IdentityOtpSendPayload>(IDENTITY_OTP_SEND_EVENT, (event) => {
+        delivered.push(event.payload)
+      })
       await service.sendCode(principal, { email: 'bind@example.com' })
       expect(delivered[0]?.purpose).toBe('bind_email')
       await expect(service.bind(principal, { email: 'bind@example.com' })).rejects.toMatchObject({
