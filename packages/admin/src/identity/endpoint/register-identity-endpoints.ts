@@ -15,6 +15,12 @@ import { registerDisableUserEndpoint } from './disable-user.endpoint.js'
 import { registerResetUserPasswordEndpoint } from './reset-password.endpoint.js'
 import { registerCreateUserEndpoint } from './create-user.endpoint.js'
 import type { AdminUserService } from '../service/admin-user.service.js'
+import type { AdminContactBindingService } from '../service/admin-contact-binding.service.js'
+import type { AdminPasswordResetService } from '../service/admin-password-reset.service.js'
+import { registerRequestContactOtpEndpoint } from './request-contact-otp.endpoint.js'
+import { registerBindContactEndpoint } from './bind-contact.endpoint.js'
+import { registerRequestPasswordResetEndpoint } from './request-password-reset.endpoint.js'
+import { registerResetPasswordByCodeEndpoint } from './reset-password-by-code.endpoint.js'
 
 /** Registers every `identity` route. Components call only this aggregator. */
 export function registerIdentityEndpoints(
@@ -26,6 +32,10 @@ export function registerIdentityEndpoints(
     adminUsers?: AdminUserService
     /** Cookie policy for every cookie this realm sets (session, CSRF, scope). */
     cookie?: CookiePolicy
+    /** Admin contact binding service (adm_user). */
+    contactBinding?: AdminContactBindingService
+    /** Admin forgot-password service (adm_*). */
+    passwordReset?: AdminPasswordResetService
   } = {}
 ): void {
   const iam = options.iam as IamService
@@ -43,4 +53,10 @@ export function registerIdentityEndpoints(
   registerDisableUserEndpoint(api, identity)
   registerResetUserPasswordEndpoint(api, identity)
   registerCreateUserEndpoint(api, adminUsers)
+  const contactBinding = options.contactBinding as AdminContactBindingService
+  const passwordReset = options.passwordReset as AdminPasswordResetService
+  registerRequestContactOtpEndpoint(api, contactBinding)
+  registerBindContactEndpoint(api, contactBinding)
+  registerRequestPasswordResetEndpoint(api, passwordReset)
+  registerResetPasswordByCodeEndpoint(api, passwordReset)
 }

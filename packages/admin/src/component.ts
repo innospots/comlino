@@ -1,4 +1,4 @@
-import type { AuditService, DictionaryService, IamService, IdentityService, NavigationService, SettingsService, TenantService, TenantProfileService } from '@comlino/console'
+import type { AuditService, DictionaryService, IamService, IdentityAuditEvent, IdentityService, NavigationService, OtpService, SettingsService, TenantService, TenantProfileService } from '@comlino/console'
 import { consoleContributionSource, createConsoleComponents, resolveConsoleCapabilities, type ConsoleCapabilities, type ConsoleComponentOptions } from '@comlino/console'
 import type { ConfigService } from '@comlino/core/config'
 import type { ComlinoComponentDefinition, ContributionSnapshot, ResourceCatalogDeclaration } from '@comlino/core/runtime'
@@ -16,6 +16,9 @@ import { registerTenantProfileEndpoints } from './tenant/endpoint/register-tenan
 import { ADMIN_RESOURCE_ALIASES, ADMIN_RESOURCES, ADMIN_RESOURCE_CATALOG } from './resources.js'
 import { AdminUserService } from './identity/service/admin-user.service.js'
 import type { DatabaseService } from '@comlino/core/database'
+import type { SecurityService } from '@comlino/core/security'
+import { AdminContactBindingService } from './identity/service/admin-contact-binding.service.js'
+import { AdminPasswordResetService } from './identity/service/admin-password-reset.service.js'
 
 export function adminContributionSource(
   capabilities?: ConsoleCapabilities,
@@ -43,7 +46,7 @@ export function createAdminComponents(options: Omit<ConsoleComponentOptions, 're
     id: 'admin.endpoints',
     provides: ['adminEndpoints'],
     inject: [
-      'api', 'config', 'contributions', 'database', 'audit', 'dictionaries', 'iam', 'identity', 'navigation', 'settings', 'tenants',
+      'api', 'config', 'contributions', 'database', 'security', 'audit', 'dictionaries', 'iam', 'identity', 'identityOtp', 'navigation', 'settings', 'tenants',
       ...(caps.tenantProfile ? ['tenantProfiles'] : []),
     ],
     apply(ctx) {
@@ -53,15 +56,45 @@ export function createAdminComponents(options: Omit<ConsoleComponentOptions, 're
       const cookie = cookiePolicyFromConfig(config.config.security?.cookie)
       const identity = ctx.get('identity') as IdentityService
       const iam = ctx.get('iam') as IamService
+      const db = ctx.get('database') as DatabaseService
       const adminUsers = new AdminUserService({
         identity,
         iam,
-        db: ctx.get('database') as DatabaseService
+        db
+      })
+      const otp = ctx.get('identityOtp') as OtpService
+      const security = ctx.get('security') as SecurityService
+      const audit = ctx.get('audit') as AuditService
+      const verificationEnabled = config.config.security?.otp?.enabled === true
+      const onAudit = async (event: IdentityAuditEvent): Promise<void> => {
+        await audit.record({
+          actorId: event.actorId ?? event.userId ?? 'anonymous',
+          action: event.action,
+          resource: 'identity.auth',
+          ...(event.targetId !== undefined ? { targetId: event.targetId } : {}),
+          scopeKey: 'system',
+          code: event.code,
+          success: event.success
+        })
+      }
+      const contactBinding = new AdminContactBindingService({
+        applicationId: options.applicationId,
+        db,
+        otp,
+        verificationEnabled,
+        onAudit
+      })
+      const passwordReset = new AdminPasswordResetService({
+        applicationId: options.applicationId,
+        db,
+        otp,
+        passwords: security.passwords,
+        onAudit
       })
       registerAuditEndpoints(api, ctx.get('audit') as AuditService)
       registerDictionaryEndpoints(api, ctx.get('dictionaries') as DictionaryService)
       registerIamEndpoints(api, iam, snapshot.resources, snapshot.resourceCatalogs)
-      registerIdentityEndpoints(api, identity, { iam, adminUsers, cookie })
+      registerIdentityEndpoints(api, identity, { iam, adminUsers, cookie, contactBinding, passwordReset })
       registerNavigationEndpoints(api, ctx.get('navigation') as NavigationService, ctx.get('iam') as IamService)
       registerSettingsEndpoints(api, ctx.get('settings') as SettingsService)
       registerTenantEndpoints(api, ctx.get('tenants') as TenantService)

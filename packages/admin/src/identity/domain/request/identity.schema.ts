@@ -38,6 +38,7 @@ export const CREATE_USER_SCHEMA = {
     password: { type: 'string', minLength: 8, maxLength: 128 },
     displayName: { type: 'string', maxLength: 128 },
     email: { type: 'string', maxLength: 256 },
+    phone: { type: 'string', maxLength: 32 },
     roleIds: {
       type: 'array',
       items: { type: 'string', minLength: 1 },
@@ -62,6 +63,50 @@ export const RESET_PASSWORD_SCHEMA = {
         { type: 'null' }
       ]
     }
+  },
+  additionalProperties: false
+}
+
+/** JSON Schema for sending a contact verification code. */
+export const CONTACT_OTP_SCHEMA = {
+  type: 'object',
+  properties: {
+    email: { type: 'string', maxLength: 256 },
+    phone: { type: 'string', maxLength: 32 }
+  },
+  additionalProperties: false
+}
+
+/** JSON Schema for verifying and binding a contact identifier. */
+export const CONTACT_BIND_SCHEMA = {
+  type: 'object',
+  properties: {
+    email: { type: 'string', maxLength: 256 },
+    phone: { type: 'string', maxLength: 32 },
+    code: { type: 'string', minLength: 6, maxLength: 128 }
+  },
+  additionalProperties: false
+}
+
+/** JSON Schema for requesting a password reset code. */
+export const PASSWORD_FORGOT_SCHEMA = {
+  type: 'object',
+  properties: {
+    email: { type: 'string', maxLength: 256 },
+    phone: { type: 'string', maxLength: 32 }
+  },
+  additionalProperties: false
+}
+
+/** JSON Schema for resetting a password with a verification code. */
+export const PASSWORD_RESET_SCHEMA = {
+  type: 'object',
+  required: ['code', 'newPassword'],
+  properties: {
+    email: { type: 'string', maxLength: 256 },
+    phone: { type: 'string', maxLength: 32 },
+    code: { type: 'string', minLength: 6, maxLength: 128 },
+    newPassword: { type: 'string', minLength: 8, maxLength: 128 }
   },
   additionalProperties: false
 }

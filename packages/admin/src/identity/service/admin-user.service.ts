@@ -8,6 +8,7 @@ export interface CreateAdminUserInput {
   password: string
   displayName?: string
   email?: string
+  phone?: string
   roleIds?: ReadonlyArray<string>
 }
 
@@ -36,7 +37,8 @@ export class AdminUserService {
           username: input.username,
           password: input.password,
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
-          ...(input.email !== undefined ? { email: input.email } : {})
+          ...(input.email !== undefined ? { email: input.email } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone } : {})
         },
         { passwordChangeRequired: true }
       )

@@ -1018,6 +1018,9 @@ describe('route access declarations', () => {
     'GET /api/fragments/:id',
     // Credential exchange.
     'POST /api/auth/login',
+    // Password reset request/confirm for the Admin realm.
+    'POST /api/auth/password/forgot',
+    'POST /api/auth/password/reset',
     // Idempotent logout: an expired session must still be able to clear its
     // cookies, and revoking an unknown token is a no-op.
     'POST /api/auth/logout',
