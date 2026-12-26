@@ -2,7 +2,7 @@
 
 本文件记录 Comlino 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
-## [Unreleased]
+## [0.5.1] - 2026-12-26
 
 ### 新增
 
@@ -12,6 +12,10 @@
   - `@comlino/ui-admin` 用户管理页支持填写/展示用户类型与 Realm。
 - **数据库**
   - 新增日期版本 `2026-12-26_01-admin-user-type-realm`（`schemaVersion` 6，三方言）。
+
+### 变更
+
+- 根工程、全部 `@comlino/*` 发布包与 CLI 版本同步升级为 `0.5.1`。
 
 ### 升级说明
 
