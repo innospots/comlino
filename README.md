@@ -9,7 +9,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 ## 当前状态
 
 - TypeScript strict / ESM，Node 22 LTS 基线（兼容 Node 24）。
-- 当前 83 个测试文件通过、1 个跳过（502 个测试通过、2 个跳过）；MySQL/PostgreSQL 真实数据库测试需要设置环境变量，否则跳过。
+- 当前 84 个测试文件通过、1 个跳过（504 个测试通过、2 个跳过）；MySQL/PostgreSQL 真实数据库测试需要设置环境变量，否则跳过。
 - `pnpm build` 为所有 package 生成 ESM 与 `.d.ts`。
 - SQLite 已完整测试；MySQL/PostgreSQL 适配器和迁移已实现，但需要真实数据库服务在 CI 中验证。
 - Pactor 服务端资源加载、sitemap/pages/fragments 协议和页面授权已实现；客户端运行时属于上游锁定适配边界。
@@ -19,7 +19,7 @@ Pactor 原生 Modules；应用通过装配组件和业务扩展构建，而不�
 
 ```bash
 pnpm install
-pnpm test          # 502 个通过，2 个数据库方言测试按环境跳过
+pnpm test          # 504 个通过，2 个数据库方言测试按环境跳过
 pnpm build         # 编译所有 package
 pnpm typecheck     # 类型检查
 ```

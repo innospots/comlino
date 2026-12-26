@@ -71,9 +71,12 @@ base <- core <- service <- console <- admin / portal
   contact binding in realm services; password reset always requires a code.
 - `IdentityRegistrationService` owns unified account identifier rules (`username`/`email`/
   `phone`), email/phone uniqueness conflicts, and maps `SafeUser` (`phone`,
-  `contactBindingRequired`); `IdentityService.register` delegates and still invokes
-  `onUserReady`. Generic `PasswordResetService` and `ContactBindingService` take
-  `PasswordResetTarget` / `ContactBindingTarget` ports implemented by realm repositories.
+  `contactBindingRequired`; admin rows also `userType`/`realm`); `IdentityService.register`
+  delegates and still invokes `onUserReady`. Admin `register` options carry optional
+  free-form `userType` (blank/default `opt`, max 32 chars) and nullable `realm` (max 32);
+  Portal persistence ignores admin-only fields. Generic `PasswordResetService` and
+  `ContactBindingService` take `PasswordResetTarget` / `ContactBindingTarget` ports
+  implemented by realm repositories.
 - `passwordChangeRequired` marks bootstrap default or admin-reset passwords; credential
   `expiresAt` is null (never expires) or an absolute expiry. Login returns
   `passwordChangeRequired` and `passwordExpired`; either forces a

@@ -81,6 +81,16 @@ Admin 提供强制改密链路：
   `/change-password`，layout 建议 `login`）；登录页根据响应跳转，壳层通过 `/api/auth/me`
   和 `AUTH.PASSWORD_CHANGE_REQUIRED` 错误恢复；`web.passwordChangePageId` 可覆盖改密页 id。
 
+## Admin 用户类型与预留 Realm
+
+`adm_user` 提供两个用于用户划分和后续范围域预留的字段，均带索引：
+
+- `userType`（列 `user_type`，varchar(32)，非空，默认 `opt`，索引 `adm_user_user_type_index`）：用户类型，框架不限定取值，由使用端自由设定；默认 `opt` 表示运营后端。读取中空白值会回退默认 `opt`，超过 32 字符返回校验错误。
+- `realm`（列 `realm`，varchar(32)，可空，索引 `adm_user_realm_index`）：预留的用户生效范围域，由使用端自由设定，未设置时不输出；超过 32 字符返回校验错误。
+- 仅 Admin 用户表 `adm_user` 拥有这两个字段，`ptl_user` 不增加；`SafeUser` 对 Admin 用户返回 `userType`/`realm`（`realm` 未设置时省略）。
+- `POST /api/iam/users`、`AdminUserService.createUser`、`IdentityService.register` 的 Admin realm 调用与 `config/bootstrap/users.yaml` 均支持可选 `userType` / `realm`；`bootstrapAdmin()` 对已存在用户保持幂等、不覆盖现有分类。
+- 数据库升级执行 `schemas/database/versions/2026-12-26_01-admin-user-type-realm/<dialect>/upgrade.sql`（`schemaVersion` 6），存量 Admin 用户 `user_type` 自动回填 `opt`。
+
 ## OTP 联系方式绑定与忘记密码
 
 Admin 专属实现位于 `packages/admin/src/identity/`，只使用 `adm_user`/`adm_credential`/`adm_session`：
@@ -97,6 +107,7 @@ POST /api/auth/password/reset   { email | phone, code, newPassword } public
 
 - `security.otp.enabled` 控制 `contact/bind` 是否必须携带验证码；密码重置始终需要验证码（`email` 高熵令牌 / `sms` 6 位码），成功后撤销全部 Admin 会话。
 - Admin 仍不提供自助注册（`POST /api/auth/register` 保持拒绝）；`AdminUserService.createUser` 支持可选 `phone` 并按唯一约束拒绝重复邮箱/手机号。
+- `AdminUserRepository` 封装 `adm_user` 的用户查询（`findByUsername`/`findById`），bootstrap 通过它做幂等用户查找。
 - UI 不包含在框架内，由各业务系统按上述接口自行实现；
 - 配置项 `security.otp`（`enabled` 默认 `false`、`ttlSeconds` 默认 900、`resendIntervalSeconds` 默认 60、`maxAttempts` 默认 5）控制绑定校验是否强制验证码；密码重置始终需要验证码。
 
@@ -166,7 +177,7 @@ createAdminComponents({ applicationId })
 packages/admin/src/
   index.ts       Admin preset：Console Admin + operations + web/http
   operations.ts  AdminOperationsService、运营路由、super role 初始化
-  identity/      Admin 专属 identity 实现：contact binding、password reset、AdminUserService
+  identity/      Admin 专属 identity 实现：admin-user repository、contact binding、password reset、AdminUserService
   component.ts   Admin 领域与 endpoint 组件装配
 ```
 

@@ -346,7 +346,7 @@ await iam.createBinding({
 
 - 独立服务 `OtpService`（`ctx.identityOtp`，不并入 `IdentityService`）：`sendOtp`（写 `cm_otp` 摘要并发布 `identity.otp.send` 事件）、`queryOtp`、`verifyOtp`（失败累加尝试次数）、`consumeOtp`、`verifyAndConsumeOtp`、`revokeActive`。`email` 渠道生成高熵令牌，`sms` 渠道生成 6 位数字码；库里只存 HMAC 摘要。
 - 事件契约在 `@comlino/base`：`IDENTITY_OTP_SEND_EVENT = 'identity.otp.send'` 与 `IdentityOtpSendPayload`（`otpId/applicationId/realm/purpose/channel/target/code/expiresAt`）。扩展通过 `ctx.get('domainEvents').subscribe(IDENTITY_OTP_SEND_EVENT, handler)` 订阅并发送邮件/短信；监听器不得记录 `code`。
-- `IdentityRegistrationService`（基础注册、邮箱/手机号/用户名统一账号标识与唯一冲突检查）与 `safe-user.mapper`（`SafeUser.phone`、`contactBindingRequired`）；`IdentityService.register` 委托给它并保留 `onUserReady`。
+- `IdentityRegistrationService`（基础注册、邮箱/手机号/用户名统一账号标识与唯一冲突检查）与 `safe-user.mapper`（`SafeUser.phone`、`contactBindingRequired`；Admin realm 额外返回 `userType`/`realm`）；`IdentityService.register` 委托给它并保留 `onUserReady`。Admin realm 的 `register` 选项支持可选 `userType`（空白/缺省回退 `opt`，最长 32 字符）与 `realm`（可空，最长 32 字符），Portal 实体不写这两个字段。
 - 模板服务与端口：`PasswordResetService`（`PasswordResetTarget`，`requestReset`/`resetPassword`）、`ContactBindingService`（`ContactBindingTarget`，`sendCode`/`bind`）。Portal/Admin 各自实现 Target 端口与专属服务。
 - `security.otp.enabled=true` 时，邮箱/手机号注册必须消费 `purpose=register` 验证码；仅用户名注册后由 UI 通过 contact 接口完成邮箱/手机号绑定（`contactBindingRequired` 为提示字段，不强制拦截）。
 - 状态码：`CONSOLE.OTP_REQUIRED`（400）、`CONSOLE.OTP_INVALID`（400）。审计新增 `PASSWORD_RESET_REQUESTED`/`PASSWORD_RESET_COMPLETED`/`REGISTER_OTP_SENT`/`CONTACT_OTP_SENT`/`EMAIL_BOUND`/`PHONE_BOUND`，不含验证码。

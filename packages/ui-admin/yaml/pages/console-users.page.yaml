@@ -68,6 +68,8 @@ body:
                                 username: ${event.username}
                                 displayName: ${event.displayName}
                                 email: ${event.email}
+                                userType: ${event.userType}
+                                realm: ${event.realm}
                                 password: ${event.password}
                                 roleIds: ${event.roleIds}
                           - action: if
@@ -117,6 +119,22 @@ body:
                               props:
                                 name: email
                                 placeholder: 例如 operator@example.com
+                        - type: Field
+                          props:
+                            label: 用户类型
+                          children:
+                            - type: Input
+                              props:
+                                name: userType
+                                placeholder: 留空默认 opt（运营后端），可使用端自由设定
+                        - type: Field
+                          props:
+                            label: Realm（预留）
+                          children:
+                            - type: Input
+                              props:
+                                name: realm
+                                placeholder: 用户生效的范围域，可选
                         - type: Field
                           props:
                             label: 初始密码
@@ -176,6 +194,8 @@ body:
               - { title: 用户名, dataIndex: username }
               - { title: 显示名称, dataIndex: displayName }
               - { title: 邮箱, dataIndex: email }
+              - { title: 用户类型, dataIndex: userType }
+              - { title: Realm, dataIndex: realm }
               - title: 状态
                 cell:
                   type: Text
@@ -224,6 +244,8 @@ body:
                                             - { label: 用户名, value: '${actions.readUser.username}' }
                                             - { label: 显示名称, value: '${actions.readUser.displayName}' }
                                             - { label: 邮箱, value: '${actions.readUser.email}' }
+                                            - { label: 用户类型, value: '${actions.readUser.userType}' }
+                                            - { label: Realm, value: '${actions.readUser.realm}' }
                                             - { label: 状态, value: '${actions.readUser.status}' }
                                             - { label: 密码状态, value: "${actions.readUser.passwordChangeRequired == true ? '待修改密码' : '正常'}" }
                     - type: Button

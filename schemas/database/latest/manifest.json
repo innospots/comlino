@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 5,
-  "versionId": "2026-12-25_01-identity-otp",
+  "schemaVersion": 6,
+  "versionId": "2026-12-26_01-admin-user-type-realm",
   "generatedBy": "scripts/generate-db-schema.mjs",
   "dialects": [
     "sqlite",
@@ -9,17 +9,17 @@
   ],
   "files": {
     "sqlite": {
-      "ddl/001_console_schema.sql": "sha256:9d80a62669d3aa4e1b8de7c4815e4dc98c116af8d851fcc013757766f0736ded",
+      "ddl/001_console_schema.sql": "sha256:f5b71f216ccb40e9e2494948cd9255989f2c7dd5bf292bd591c58578416f2716",
       "ddl/002_framework_migration.sql": "sha256:a481fc90e3d9dc92ec8c210b9982b2eb918b2501ffee40523c5cac88b6778626",
       "dml/001_console_seed.sql": "sha256:4f720b604bd6b37e47eb90470559ab2cfbe0a7111df2b9e5937b4e7e50ec1d3d"
     },
     "mysql": {
-      "ddl/001_console_schema.sql": "sha256:b6b2d2e7318b6a8fe033e1ca2a5fb54c696eea4b0efdab99f654f8e1813abb24",
+      "ddl/001_console_schema.sql": "sha256:eb18bc9c9ee61d332988bed59952daf249b635cb86e294c4c9650edf6f1b9353",
       "ddl/002_framework_migration.sql": "sha256:c8aa12b3765d141ccc6533f842c6d6151fc5cbe76058cb29e6ce0a9c53aee239",
       "dml/001_console_seed.sql": "sha256:9ba013552631473720f7a97527a55a53f099b3413040f228a20af21d8df47aad"
     },
     "postgresql": {
-      "ddl/001_console_schema.sql": "sha256:a0448bff3e72f3bfcc11f11dedc79b0985677ca4b8254a02361cf9047087f45d",
+      "ddl/001_console_schema.sql": "sha256:b8150a352c2a2242243c13fd8614cd962c3812d6ff1cbf2b210ed980210756c4",
       "ddl/002_framework_migration.sql": "sha256:c893a9f8a642fc4efbf25c7b3a2282a3de0094e3327953a1e8a4b835e6fc3cbc",
       "dml/001_console_seed.sql": "sha256:ccb2b44b36b0681e5b9a6a4f6835afd79cf405009c63253c24467a6047d3c84e"
     }

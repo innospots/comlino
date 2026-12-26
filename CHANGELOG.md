@@ -2,6 +2,21 @@
 
 本文件记录 Comlino 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [Unreleased]
+
+### 新增
+
+- **Admin 用户分类与预留 Realm**
+  - `adm_user` 新增 `user_type`（默认 `opt`，表示运营后端，取值由使用端自由设定）与预留的 `realm`（可空，用户生效范围域），并为两列建立索引 `adm_user_user_type_index`、`adm_user_realm_index`；`ptl_user` 不增加这两个字段。
+  - `IdentityRegistrationService`、`IdentityService` 与 `SafeUser` 映射支持 Admin 用户的 `userType`/`realm`（空白 `userType` 回退 `opt`，超长返回校验错误）；`AdminUserService`、`POST /api/iam/users` 与 bootstrap `users.yaml` 支持传入可选 `userType`/`realm`，新增 `AdminUserRepository` 负责 `adm_user` 查询并用于 bootstrap 幂等查找。
+  - `@comlino/ui-admin` 用户管理页支持填写/展示用户类型与 Realm。
+- **数据库**
+  - 新增日期版本 `2026-12-26_01-admin-user-type-realm`（`schemaVersion` 6，三方言）。
+
+### 升级说明
+
+- 已有数据库需执行对应方言的 `schemas/database/versions/2026-12-26_01-admin-user-type-realm/<dialect>/upgrade.sql`；存量 `adm_user` 的 `user_type` 默认回填 `opt`、`realm` 为空；全新安装的 `schemas/database/latest/` 与 CLI 模板已包含新结构与索引。
+
 ## [0.5.0] - 2026-12-25
 
 ### 新增

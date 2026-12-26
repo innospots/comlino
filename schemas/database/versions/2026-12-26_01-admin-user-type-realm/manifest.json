@@ -1,0 +1,19 @@
+{
+  "id": "2026-12-26_01-admin-user-type-realm",
+  "schemaVersion": 6,
+  "date": "2026-12-26",
+  "description": "为 adm_user 增加用户类型 user_type（默认 opt）与预留生效范围域 realm，并建立索引",
+  "fromSchemaVersion": 5,
+  "toSchemaVersion": 6,
+  "breaking": false,
+  "files": {
+    "sqlite": "sqlite/upgrade.sql",
+    "mysql": "mysql/upgrade.sql",
+    "postgresql": "postgresql/upgrade.sql"
+  },
+  "checksums": {
+    "sqlite": "sha256:480961b3d8ca90c12e29420fcaf92450d263d444d794364d8eb94789b85c31cd",
+    "mysql": "sha256:bd1d8c0c7c09f5879125bbb8ad80d0dd003acb73d690cdbdc1775e1042f51bcf",
+    "postgresql": "sha256:3fe14394640b17209ee39f49d3e5e8616b4784b82a3348035ed00173e64a3adb"
+  }
+}

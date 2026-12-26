@@ -35,8 +35,10 @@ create table `adm_session` (`session_id` text not null primary key, `created_at`
 create index `adm_session_user_id_index` on `adm_session` (`user_id`);
 create unique index `adm_session_session_hash_unique` on `adm_session` (`session_hash`);
 
-create table `adm_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `phone_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null, `password_change_required` integer not null default false);
+create table `adm_user` (`user_id` text not null primary key, `created_at` datetime not null, `updated_at` datetime not null, `created_by` text not null default 'system', `updated_by` text not null default 'system', `application_id` text not null, `username_normalized` text not null, `display_name` text not null, `email_normalized` text null, `phone_normalized` text null, `status` text not null default 'ACTIVE', `locale` text not null default 'zh-CN', `timezone` text not null default 'UTC', `last_login_at` datetime null, `password_change_required` integer not null default false, `user_type` text not null default 'opt', `realm` text null);
 create index `adm_user_application_id_index` on `adm_user` (`application_id`);
+create index `adm_user_user_type_index` on `adm_user` (`user_type`);
+create index `adm_user_realm_index` on `adm_user` (`realm`);
 create unique index `adm_user_application_id_phone_normalized_unique` on `adm_user` (`application_id`, `phone_normalized`);
 create unique index `adm_user_application_id_email_normalized_unique` on `adm_user` (`application_id`, `email_normalized`);
 create unique index `adm_user_application_id_username_normalized_unique` on `adm_user` (`application_id`, `username_normalized`);

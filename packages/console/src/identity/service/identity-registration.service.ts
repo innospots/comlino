@@ -6,7 +6,9 @@ import {
 import type { BoundaryRepository, DatabaseService } from '@comlino/core/database'
 import type { PasswordHasher } from '@comlino/core/security'
 import {
+  ADMIN_USER_TYPE_DEFAULT,
   USERNAME,
+  USER_CLASSIFICATION_MAX_LENGTH,
   normalizeEmail,
   normalizePhone,
   normalizeUsername
@@ -27,6 +29,14 @@ export interface RegistrationInput {
   timezone?: string
 }
 
+export interface RegistrationOptions {
+  passwordChangeRequired?: boolean
+  /** Admin realm only: free-form user classification; defaults to `opt`. */
+  userType?: string
+  /** Admin realm only: reserved effective scope/realm for the user. */
+  realm?: string
+}
+
 export interface IdentityRegistrationServiceOptions {
   applicationId: string
   realm: 'admin' | 'portal'
@@ -41,6 +51,17 @@ function invalid(field: string, message: string): ValidationError {
     [{ field, code: 'INVALID', message }],
     CommonCodes.VALIDATION_FAILED
   )
+}
+
+function normalizeClassification(value: string | undefined, field: string): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string') throw invalid(field, `${field} must be a string`)
+  const trimmed = value.trim()
+  if (trimmed === '') return undefined
+  if (trimmed.length > USER_CLASSIFICATION_MAX_LENGTH) {
+    throw invalid(field, `${field} must be at most ${USER_CLASSIFICATION_MAX_LENGTH} characters`)
+  }
+  return trimmed
 }
 
 /** Basic identity registration: account identifier rules, uniqueness and persistence. */
@@ -60,7 +81,7 @@ export class IdentityRegistrationService {
 
   async register(
     input: RegistrationInput,
-    options: { passwordChangeRequired?: boolean } = {}
+    options: RegistrationOptions = {}
   ): Promise<SafeUser> {
     if (!input.password || input.password.length < 8) {
       throw invalid('password', 'password must be at least 8 characters')
@@ -90,6 +111,13 @@ export class IdentityRegistrationService {
     }
     const emailNormalized = emailInput !== undefined ? normalizeEmail(emailInput) : undefined
     const phoneNormalized = phoneInput !== undefined ? normalizePhone(phoneInput) : undefined
+    const adminAttributes: { userType?: string; realm?: string } = {}
+    if (this.options.realm === 'admin') {
+      adminAttributes.userType =
+        normalizeClassification(options.userType, 'userType') ?? ADMIN_USER_TYPE_DEFAULT
+      const realm = normalizeClassification(options.realm, 'realm')
+      if (realm !== undefined) adminAttributes.realm = realm
+    }
     const passwordHash = await this.options.passwords.hash(input.password)
     try {
       const created = await this.db.transaction(
@@ -114,6 +142,7 @@ export class IdentityRegistrationService {
               usernameNormalized,
             ...(emailNormalized !== undefined ? { emailNormalized } : {}),
             ...(phoneNormalized !== undefined ? { phoneNormalized } : {}),
+            ...adminAttributes,
             status: 'ACTIVE',
             locale: input.locale ?? 'zh-CN',
             timezone: input.timezone ?? 'UTC',

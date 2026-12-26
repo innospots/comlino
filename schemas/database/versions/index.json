@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 5,
-  "latestVersion": "2026-12-25_01-identity-otp",
+  "schemaVersion": 6,
+  "latestVersion": "2026-12-26_01-admin-user-type-realm",
   "versions": [
     {
       "id": "2026-12-10_01-console-simplify",
@@ -70,6 +70,20 @@
         "sqlite": "sha256:c8c3c06da2ec7930145e19a0e10a52302c004dc29f9db11acaa78654b94ece27",
         "mysql": "sha256:8632959054b0031980351e1f07599974473e148e96d9f06370f0a0d8573921d0",
         "postgresql": "sha256:e56f0336b21fe13121cded36557ea4a40e01f9e926a28bb289af178d69c31a02"
+      }
+    },
+    {
+      "id": "2026-12-26_01-admin-user-type-realm",
+      "schemaVersion": 6,
+      "date": "2026-12-26",
+      "fromSchemaVersion": 5,
+      "toSchemaVersion": 6,
+      "breaking": false,
+      "manifest": "2026-12-26_01-admin-user-type-realm/manifest.json",
+      "checksums": {
+        "sqlite": "sha256:480961b3d8ca90c12e29420fcaf92450d263d444d794364d8eb94789b85c31cd",
+        "mysql": "sha256:bd1d8c0c7c09f5879125bbb8ad80d0dd003acb73d690cdbdc1775e1042f51bcf",
+        "postgresql": "sha256:3fe14394640b17209ee39f49d3e5e8616b4784b82a3348035ed00173e64a3adb"
       }
     }
   ]

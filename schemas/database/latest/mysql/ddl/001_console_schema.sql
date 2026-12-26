@@ -139,7 +139,9 @@ create table `adm_user` (
   `locale` varchar(16) not null default 'zh-CN',
   `timezone` varchar(64) not null default 'UTC',
   `last_login_at` datetime(3) null,
-  `password_change_required` tinyint(1) not null default 0
+  `password_change_required` tinyint(1) not null default 0,
+  `user_type` varchar(32) not null default 'opt',
+  `realm` varchar(32) null
 ) engine=InnoDB default charset=utf8mb4;
 create table `cm_dictionary` (
   `dictionary_id` varchar(32) not null primary key,
@@ -442,6 +444,8 @@ create index `adm_role_binding_subject_id_index` on `adm_role_binding` (`subject
 create index `adm_session_user_id_index` on `adm_session` (`user_id`);
 create unique index `adm_session_session_hash_unique` on `adm_session` (`session_hash`);
 create index `adm_user_application_id_index` on `adm_user` (`application_id`);
+create index `adm_user_user_type_index` on `adm_user` (`user_type`);
+create index `adm_user_realm_index` on `adm_user` (`realm`);
 create unique index `adm_user_application_id_phone_normalized_unique` on `adm_user` (`application_id`, `phone_normalized`);
 create unique index `adm_user_application_id_email_normalized_unique` on `adm_user` (`application_id`, `email_normalized`);
 create unique index `adm_user_application_id_username_normalized_unique` on `adm_user` (`application_id`, `username_normalized`);

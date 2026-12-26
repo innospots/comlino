@@ -42,14 +42,14 @@ import type { SafeUser, SafeUserProfile } from '../domain/types/safe-user.types.
 import type { UserBase, CredentialBase, SessionBase } from '../domain/entity/index.js'
 import { toSafeUser } from '../domain/mapper/safe-user.mapper.js'
 import { IdentityRegistrationService } from './identity-registration.service.js'
-import type { RegistrationInput } from './identity-registration.service.js'
+import type { RegistrationInput, RegistrationOptions } from './identity-registration.service.js'
 import { MembershipEntity, TenantRecord } from '../../tenant/domain/entity/index.js'
 import { WorkspaceEntity as ConsoleWorkspaceEntity } from '../../workspace/domain/entity/workspace.entity.js'
 import { WorkspaceMemberEntity } from '../../workspace/domain/entity/workspace-member.entity.js'
 import { ProjectEntity as ConsoleProjectEntity } from '../../project/domain/entity/project.entity.js'
 
 export type { SafeUser, SafeUserProfile } from '../domain/types/safe-user.types.js'
-export type { RegistrationInput } from './identity-registration.service.js'
+export type { RegistrationInput, RegistrationOptions } from './identity-registration.service.js'
 
 /** Audit event emitted by identity operations. */
 export interface IdentityAuditEvent {
@@ -232,7 +232,7 @@ export class IdentityService {
   /** Register a new user and password credential. */
   async register(
     input: RegistrationInput,
-    options: { passwordChangeRequired?: boolean } = {}
+    options: RegistrationOptions = {}
   ): Promise<SafeUser> {
     const created = await this.registration.register(input, options)
     await this.options.onUserReady?.(created)

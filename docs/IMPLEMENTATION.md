@@ -19,7 +19,8 @@
 | `tests/plugin-integration.test.ts` | 安装后的扩展贡献资源/导航/页面/组件，无需改应用即可注册路由；owner 自动授权；未认证拒绝 |
 | `tests/admin.test.ts` | Admin realm/preset、Console capability 裁剪、运营账号 bootstrap、运营租户/用户接口 |
 | `packages/admin/test/identity-otp.test.ts` | Admin 联系方式绑定（`adm_user`）、忘记密码/重置（`adm_*`，旧密码拒绝/新密码登录）、`AdminUserService` 创建带手机号用户与唯一冲突 |
-| `tests/database-schema.test.ts` | 默认 SQLite DDL 实际执行（含 `cm_otp` 与 `phone_normalized`）、迁移表、DML 幂等、MySQL/PostgreSQL 表/索引目录一致性、`schemaVersion` 5 三方言升级版本校验和 |
+| `packages/admin/test/admin-user-classification.test.ts` | `adm_user` 用户类型默认 `opt`、自由 `userType`/`realm` 持久化与读取、`AdminUserRepository` 查询、超长校验拒绝 |
+| `tests/database-schema.test.ts` | 默认 SQLite DDL 实际执行（含 `cm_otp` 与 `phone_normalized`）、迁移表、DML 幂等、MySQL/PostgreSQL 表/索引目录一致性、`schemaVersion` 6 三方言升级版本校验和 |
 | `examples/multi-tenant-portal/apps/portal/test` | 注册/登录 `dataScope`、创建企业、切换企业写入 session `tenant_id`/`scope_version` 并返回 cookie 镜像、伪造 cookie 不改变数据域、企业产品隔离、邀请/接受邀请与退出重登 |
 | `examples/workspace-portal/apps/portal/test` | 空间创建、成员角色（admin/member/viewer）、空间笔记与报表隔离、`workspaceMembership` 拒绝非成员访问 |
 

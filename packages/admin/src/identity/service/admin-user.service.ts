@@ -9,6 +9,10 @@ export interface CreateAdminUserInput {
   displayName?: string
   email?: string
   phone?: string
+  /** Free-form user classification; defaults to `opt` (operations backend). */
+  userType?: string
+  /** Reserved effective scope/realm for the user. */
+  realm?: string
   roleIds?: ReadonlyArray<string>
 }
 
@@ -40,7 +44,11 @@ export class AdminUserService {
           ...(input.email !== undefined ? { email: input.email } : {}),
           ...(input.phone !== undefined ? { phone: input.phone } : {})
         },
-        { passwordChangeRequired: true }
+        {
+          passwordChangeRequired: true,
+          ...(input.userType !== undefined ? { userType: input.userType } : {}),
+          ...(input.realm !== undefined ? { realm: input.realm } : {})
+        }
       )
       for (const roleId of input.roleIds ?? []) {
         await this.options.iam.createBinding(

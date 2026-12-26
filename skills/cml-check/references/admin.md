@@ -34,7 +34,11 @@ Portal tenant/user/audit tables for controlled operations.
   use only `adm_user`/`adm_credential`/`adm_session` repositories and register
   `POST /api/auth/contact/otp`, `POST /api/auth/contact/bind`, `POST /api/auth/password/forgot`,
   `POST /api/auth/password/reset`; `security.otp.enabled` gates binding verification and
-  password reset always requires a code. Admin user creation accepts optional `phone`.
+  password reset always requires a code. Admin user creation accepts optional `phone`
+  and optional `userType`/`realm`; `adm_user` has indexed `userType` (`user_type`,
+  default `opt`, free-form consuming-side classification) and reserved nullable `realm`
+  (indexed), exposed on admin `SafeUser`, create-user API, `AdminUserService` and
+  bootstrap users.yaml; `ptl_user` must not gain these columns.
   Verification codes travel only through `identity.otp.send` events.
 - Admin/Portal tokens, sessions, auth keys and caches are never shared.
 - Admin capabilities trim optional Console modules consistently; default compatibility

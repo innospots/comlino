@@ -35,6 +35,8 @@ schemas/database/
       ...
     2026-12-25_01-identity-otp/
       ...
+    2026-12-26_01-admin-user-type-realm/
+      ...
 ```
 
 版本管理约定：
@@ -55,7 +57,7 @@ schemas/database/
 
 | 分组 | 表 |
 |---|---|
-| Admin 身份 | `adm_user`、`adm_credential`、`adm_session` |
+| Admin 身份 | `adm_user`（含用户类型 `user_type` 默认 `opt` 与预留 `realm`，均有索引）、`adm_credential`、`adm_session` |
 | Portal 身份 | `ptl_user`、`ptl_credential`、`ptl_session` |
 | IAM | `adm_role`、`adm_role_binding`、`ptl_role`、`ptl_role_binding`、`cm_permission_grant` |
 | 租户/空间 | `ptl_tenant`、`ptl_tenant_profile`、`ptl_membership`、`ptl_invitation`、`ptl_workspace`、`ptl_workspace_member`、`ptl_project` |
@@ -100,6 +102,7 @@ schemas/database/
 | 3 | `2026-12-15_01-session-scope` | `versions/2026-12-15_01-session-scope/<dialect>/upgrade.sql` | 为 `ptl_session` / `adm_session` 增加数据域字段并将存量 session 的 `scope_version` 标记为 `-1` |
 | 4 | `2026-12-21_01-password-change-required` | `versions/2026-12-21_01-password-change-required/<dialect>/upgrade.sql` | 为 `adm_user` / `ptl_user` 增加 `password_change_required` 标记，用于默认密码与管理员重置后的强制改密（存量用户默认 false） |
 | 5 | `2026-12-25_01-identity-otp` | `versions/2026-12-25_01-identity-otp/<dialect>/upgrade.sql` | 新增 `cm_otp` 表及索引；为 `adm_user` / `ptl_user` 增加 `phone_normalized` 字段以及 `(application_id, email_normalized)`、`(application_id, phone_normalized)` 唯一索引。升级前必须清理重复邮箱/手机号，否则唯一索引创建失败 |
+| 6 | `2026-12-26_01-admin-user-type-realm` | `versions/2026-12-26_01-admin-user-type-realm/<dialect>/upgrade.sql` | 为 `adm_user` 增加用户类型 `user_type`（默认 `opt`，表示运营后端，使用端可自由设定）和预留生效范围域 `realm`（可空），并分别为两列建立索引；存量用户自动获得默认 `opt` 与空 `realm` |
 
 执行 `2026-12-25_01-identity-otp` 前，先检查 `adm_user`、`ptl_user` 是否存在重复的
 `email_normalized` / `phone_normalized`（`not null` 范围），并人工合并或清空重复联系方式后再

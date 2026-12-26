@@ -125,6 +125,18 @@ describe('database schema artifacts', () => {
       expect(userColumns.map((column) => column.name), table).toContain('password_change_required')
       expect(userColumns.map((column) => column.name), table).toContain('phone_normalized')
     }
+    const adminUserColumns = (await connection.execute('pragma table_info(adm_user)')) as Array<{
+      name: string
+      notnull: number
+      dflt_value: string | null
+    }>
+    const userTypeColumn = adminUserColumns.find((column) => column.name === 'user_type')
+    expect(userTypeColumn?.notnull).toBe(1)
+    expect(userTypeColumn?.dflt_value).toBe("'opt'")
+    expect(adminUserColumns.map((column) => column.name)).toContain('realm')
+    const portalUserColumns = (await connection.execute('pragma table_info(ptl_user)')) as Array<{ name: string }>
+    expect(portalUserColumns.map((column) => column.name)).not.toContain('user_type')
+    expect(portalUserColumns.map((column) => column.name)).not.toContain('realm')
   })
 
   it('executes the SQLite latest seed DML idempotently', async () => {
@@ -175,7 +187,7 @@ describe('database schema artifacts', () => {
       const tables = [...ddl.matchAll(/^create table [`"]([^`"]+)[`"]/gm)].map((match) => match[1]!)
       expect(tables).toHaveLength(27)
       const indexes = [...ddl.matchAll(/^create (?:unique )?index [`"]([^`"]+)[`"]/gm)].map((match) => match[1]!)
-      expect(indexes).toHaveLength(72)
+      expect(indexes).toHaveLength(74)
       expect(indexes).toContain('adm_credential_application_id_type_identifier_unique')
       expect(indexes).toContain('ptl_credential_application_id_type_identifier_unique')
       expect(indexes).toContain('cm_setting_application_id_realm_scope_key_key_unique')
@@ -183,6 +195,8 @@ describe('database schema artifacts', () => {
       expect(indexes).toContain('cm_otp_code_hash_index')
       expect(indexes).toContain('adm_user_application_id_phone_normalized_unique')
       expect(indexes).toContain('ptl_user_application_id_email_normalized_unique')
+      expect(indexes).toContain('adm_user_user_type_index')
+      expect(indexes).toContain('adm_user_realm_index')
       const max = dialect === 'mysql' ? 64 : 63
       expect(Math.max(...indexes.map((name) => name.length))).toBeLessThanOrEqual(max)
       expect(new Set(indexes).size).toBe(indexes.length)

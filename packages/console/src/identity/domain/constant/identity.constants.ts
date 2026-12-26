@@ -10,6 +10,11 @@ export const PASSWORD_RESET_OTP_TTL_MS = 15 * 60 * 1000
 export const OTP_RESEND_INTERVAL_MS = 60 * 1000
 export const MAX_OTP_ATTEMPTS = 5
 
+/** Default classification for Admin users (`adm_user.user_type`). */
+export const ADMIN_USER_TYPE_DEFAULT = 'opt'
+/** Maximum length for free-form user classification and reserved realm fields. */
+export const USER_CLASSIFICATION_MAX_LENGTH = 32
+
 export function normalizeUsername(value: string): string {
   return value.trim().toLowerCase()
 }

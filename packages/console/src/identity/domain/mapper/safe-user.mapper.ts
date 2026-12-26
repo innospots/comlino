@@ -9,6 +9,8 @@ export function toSafeUser(
     displayName: string
     emailNormalized?: string
     phoneNormalized?: string
+    userType?: string
+    realm?: string
     status: string
     locale: string
     timezone: string
@@ -24,6 +26,8 @@ export function toSafeUser(
     displayName: user.displayName,
     ...(user.emailNormalized !== undefined ? { email: user.emailNormalized } : {}),
     ...(user.phoneNormalized !== undefined ? { phone: user.phoneNormalized } : {}),
+    ...(user.userType !== undefined ? { userType: user.userType } : {}),
+    ...(user.realm !== undefined ? { realm: user.realm } : {}),
     status: user.status,
     locale: user.locale,
     timezone: user.timezone,

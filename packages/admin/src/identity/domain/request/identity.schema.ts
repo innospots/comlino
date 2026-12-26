@@ -39,6 +39,8 @@ export const CREATE_USER_SCHEMA = {
     displayName: { type: 'string', maxLength: 128 },
     email: { type: 'string', maxLength: 256 },
     phone: { type: 'string', maxLength: 32 },
+    userType: { type: 'string', maxLength: 32 },
+    realm: { type: 'string', maxLength: 32 },
     roleIds: {
       type: 'array',
       items: { type: 'string', minLength: 1 },

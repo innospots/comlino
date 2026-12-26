@@ -1,5 +1,5 @@
 import { ADMIN_RESOURCE_ALIASES } from './resources.js'
-import { AdminUserEntity } from './entities.js'
+import { AdminUserRepository } from './identity/repository/admin-user.repository.js'
 /**
  * Optional Admin bootstrap pipeline.
  *
@@ -45,6 +45,10 @@ export interface AdminBootstrapUser {
   displayName?: string
   email?: string
   mobile?: string
+  /** Free-form classification stored in adm_user.user_type; defaults to `opt`. */
+  userType?: string
+  /** Reserved effective scope/realm stored in adm_user.realm. */
+  realm?: string
   password: string
   roleCodes?: ReadonlyArray<string>
   securityRealm?: string
@@ -113,6 +117,7 @@ export async function bootstrapAdmin(
   const identity = context.get('identity') as IdentityService
   const database = context.get('database') as DatabaseService
   const config = context.get('config') as { config: { application: { id: string } } }
+  const users = new AdminUserRepository(database, config.config.application.id)
   const snapshot = context.get('contributions') as ContributionSnapshot | undefined
   const allResources = (snapshot?.resources ?? []).map((resource) => resource.code)
   const resources = new Set(allResources)
@@ -164,7 +169,7 @@ export async function bootstrapAdmin(
       summary.skipped.push(`user ${username}: password must be at least 8 characters`)
       continue
     }
-    const existingUser = await findAdminUser(database, config.config.application.id, username)
+    const existingUser = await findAdminUser(users, username)
     let userId = existingUser?.userId
     if (!userId) {
       try {
@@ -175,12 +180,16 @@ export async function bootstrapAdmin(
             ...(user.displayName !== undefined ? { displayName: user.displayName } : {}),
             ...(user.email !== undefined ? { email: user.email } : {})
           },
-          { passwordChangeRequired: user.requirePasswordChange !== false }
+          {
+            passwordChangeRequired: user.requirePasswordChange !== false,
+            ...(user.userType !== undefined ? { userType: user.userType } : {}),
+            ...(user.realm !== undefined ? { realm: user.realm } : {})
+          }
         )
         userId = created.id
       } catch (error) {
         // Concurrent/previous startup: treat an existing username as idempotent.
-        const raced = await findAdminUser(database, config.config.application.id, username)
+        const raced = await findAdminUser(users, username)
         if (!raced) throw error
         userId = raced.userId
       }
@@ -220,13 +229,10 @@ export async function bootstrapAdmin(
 }
 
 async function findAdminUser(
-  database: DatabaseService,
-  applicationId: string,
+  users: AdminUserRepository,
   username: string
 ): Promise<{ userId: string } | undefined> {
   const normalized = username.trim().toLowerCase()
-  const user = await database
-    .boundaryRepository(AdminUserEntity, { applicationId })
-    .findOne({ usernameNormalized: normalized })
-  return user ? { userId: (user as { userId: string }).userId } : undefined
+  const user = await users.findByUsername(normalized)
+  return user ? { userId: user.userId } : undefined
 }
