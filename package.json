@@ -1,6 +1,6 @@
 {
   "name": "comlino",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "type": "module",
   "description": "Comlino — composable full-stack enterprise extension framework",

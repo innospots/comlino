@@ -2,6 +2,24 @@
 
 本文件记录 Comlino 的重要变更。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [0.5.2] - 2026-12-30
+
+### 修复
+
+- **OTP 验证码规格与场景适配**
+  - 修复 `OtpService` 邮件验证码固定生成高熵长 token、注册等验证码过长且难以输入的问题：普通 OTP 默认改为 `numeric-6`（6 位数字），支持 4/6/8 位数字、6/8 位大写字母数字（去除易混淆的 `0/O/1/I`）与 `token` 长 token 规格。
+  - 按用途区分验证码规格：通过邮件链接发送的密码重置验证码（`password_reset` + 邮件）默认继续使用长 `token`，不受普通验证码默认规格影响；短信密码重置保持 6 位数字。
+  - 新增配置项 `security.otp.codeFormat`（默认普通验证码规格）与 `security.otp.codeFormats`（按 `register` / `password_reset` / `bind_email` / `bind_phone` 覆盖），并同步更新应用配置 Schema、类型定义与各包文档。
+
+### 变更
+
+- 根工程、全部 `@comlino/*` 发布包与 CLI 版本同步升级为 `0.5.2`。
+
+### 升级说明
+
+- 默认普通邮件验证码（注册、联系方式绑定等）由高熵长 token 变为 6 位数字；如现有集成依赖长 token，可通过 `security.otp.codeFormat` 或按用途的 `security.otp.codeFormats` 显式配置为 `token` 或其他规格。
+- 邮件密码重置链接默认仍使用 `token` 长令牌，无需额外配置；若显式设置 `codeFormats.password_reset`，则按该用途配置生效。
+
 ## [0.5.1] - 2026-12-26
 
 ### 新增
