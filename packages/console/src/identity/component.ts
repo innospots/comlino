@@ -45,6 +45,8 @@ export function createIdentityComponent(options: ConsoleComponentOptions, capabi
             ? { resendIntervalMs: otpConfig.resendIntervalSeconds * 1000 }
             : {}),
           ...(otpConfig?.maxAttempts !== undefined ? { maxAttempts: otpConfig.maxAttempts } : {}),
+          ...(otpConfig?.codeFormat !== undefined ? { codeFormat: otpConfig.codeFormat } : {}),
+          ...(otpConfig?.codeFormats !== undefined ? { codeFormats: otpConfig.codeFormats } : {}),
           onDeliveryError: (error) => {
             console.warn('[identity.otp.send] delivery failed', error)
           }

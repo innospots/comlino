@@ -194,7 +194,7 @@ describe('configuration', () => {
       join(root, 'config', 'application.dev.yaml'),
       base.replace(
         '  masking: true',
-        '  masking: true\n  otp:\n    enabled: true\n    ttlSeconds: 900\n    resendIntervalSeconds: 60\n    maxAttempts: 5'
+        '  masking: true\n  otp:\n    enabled: true\n    ttlSeconds: 900\n    resendIntervalSeconds: 60\n    maxAttempts: 5\n    codeFormat: numeric-4\n    codeFormats:\n      register: alphanumeric-6\n      password_reset: token'
       )
     )
     const config = await loadApplicationConfig({
@@ -207,7 +207,12 @@ describe('configuration', () => {
       enabled: true,
       ttlSeconds: 900,
       resendIntervalSeconds: 60,
-      maxAttempts: 5
+      maxAttempts: 5,
+      codeFormat: 'numeric-4',
+      codeFormats: {
+        register: 'alphanumeric-6',
+        password_reset: 'token'
+      }
     })
 
     const invalid = await makeRoot()
@@ -220,6 +225,20 @@ describe('configuration', () => {
         root: invalid,
         profile: 'dev',
         dataDir: join(invalid, 'data'),
+        env: { ...process.env, COMLINO_MASTER_KEY: 'x' }
+      })
+    ).rejects.toThrow(/Invalid application configuration/)
+
+    const invalidFormat = await makeRoot()
+    await writeFile(
+      join(invalidFormat, 'config', 'application.dev.yaml'),
+      base.replace('  masking: true', '  masking: true\n  otp:\n    codeFormat: numeric-5')
+    )
+    await expect(
+      loadApplicationConfig({
+        root: invalidFormat,
+        profile: 'dev',
+        dataDir: join(invalidFormat, 'data'),
         env: { ...process.env, COMLINO_MASTER_KEY: 'x' }
       })
     ).rejects.toThrow(/Invalid application configuration/)

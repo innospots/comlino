@@ -344,7 +344,7 @@ await iam.createBinding({
 
 ### OTP 验证码与忘记密码基础能力
 
-- 独立服务 `OtpService`（`ctx.identityOtp`，不并入 `IdentityService`）：`sendOtp`（写 `cm_otp` 摘要并发布 `identity.otp.send` 事件）、`queryOtp`、`verifyOtp`（失败累加尝试次数）、`consumeOtp`、`verifyAndConsumeOtp`、`revokeActive`。`email` 渠道生成高熵令牌，`sms` 渠道生成 6 位数字码；库里只存 HMAC 摘要。
+- 独立服务 `OtpService`（`ctx.identityOtp`，不并入 `IdentityService`）：`sendOtp`（写 `cm_otp` 摘要并发布 `identity.otp.send` 事件）、`queryOtp`、`verifyOtp`（失败累加尝试次数）、`consumeOtp`、`verifyAndConsumeOtp`、`revokeActive`。支持 `numeric-4` / `numeric-6` / `numeric-8` / `alphanumeric-6` / `alphanumeric-8`（去除易混淆 0/O/1/I 的大写字母数字）/ `token`（高熵长令牌）规格；默认普通验证码为 `numeric-6`，邮件密码重置链接为 `token`，可通过 `security.otp.codeFormat` 与按用途覆盖的 `security.otp.codeFormats` 调整；库里只存 HMAC 摘要。
 - 事件契约在 `@comlino/base`：`IDENTITY_OTP_SEND_EVENT = 'identity.otp.send'` 与 `IdentityOtpSendPayload`（`otpId/applicationId/realm/purpose/channel/target/code/expiresAt`）。扩展通过 `ctx.get('domainEvents').subscribe(IDENTITY_OTP_SEND_EVENT, handler)` 订阅并发送邮件/短信；监听器不得记录 `code`。
 - `IdentityRegistrationService`（基础注册、邮箱/手机号/用户名统一账号标识与唯一冲突检查）与 `safe-user.mapper`（`SafeUser.phone`、`contactBindingRequired`；Admin realm 额外返回 `userType`/`realm`）；`IdentityService.register` 委托给它并保留 `onUserReady`。Admin realm 的 `register` 选项支持可选 `userType`（空白/缺省回退 `opt`，最长 32 字符）与 `realm`（可空，最长 32 字符），Portal 实体不写这两个字段。
 - 模板服务与端口：`PasswordResetService`（`PasswordResetTarget`，`requestReset`/`resetPassword`）、`ContactBindingService`（`ContactBindingTarget`，`sendCode`/`bind`）。Portal/Admin 各自实现 Target 端口与专属服务。

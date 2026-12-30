@@ -2,6 +2,8 @@ import { randomInt, randomUUID } from 'node:crypto'
 import type {
   DomainEvent,
   IdentityOtpChannel,
+  IdentityOtpCodeFormat,
+  IdentityOtpCodeFormatOverrides,
   IdentityOtpPurpose,
   IdentityOtpRealm,
   IdentityOtpSendPayload
@@ -77,15 +79,43 @@ export interface OtpServiceOptions {
   resendIntervalMs?: number
   /** Defaults to 5. */
   maxAttempts?: number
+  /** 默认验证码规格；未配置时普通 OTP 为 numeric-6，邮件密码重置链接保持 token。 */
+  codeFormat?: IdentityOtpCodeFormat
+  /** 按用途覆盖验证码规格（优先级高于 codeFormat 与内置默认）。 */
+  codeFormats?: IdentityOtpCodeFormatOverrides
   onDeliveryError?: (error: unknown, info: { otpId?: string; purpose: IdentityOtpPurpose; channel: IdentityOtpChannel }) => void
+}
+
+const DEFAULT_OTP_CODE_FORMAT: IdentityOtpCodeFormat = 'numeric-6'
+
+/** 去掉易混淆字符 0/O/1/I 的常见大写字母数字验证码字符集。 */
+const ALPHANUMERIC_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+const FORMAT_SPECS: Record<
+  Exclude<IdentityOtpCodeFormat, 'token'>,
+  { charset: 'numeric' | 'alphanumeric'; length: number }
+> = {
+  'numeric-4': { charset: 'numeric', length: 4 },
+  'numeric-6': { charset: 'numeric', length: 6 },
+  'numeric-8': { charset: 'numeric', length: 8 },
+  'alphanumeric-6': { charset: 'alphanumeric', length: 6 },
+  'alphanumeric-8': { charset: 'alphanumeric', length: 8 }
 }
 
 function normalizeTarget(channel: IdentityOtpChannel, target: string): string {
   return channel === 'email' ? normalizeEmail(target) : normalizePhone(target)
 }
 
-function smsCode(): string {
-  return String(randomInt(0, 1_000_000)).padStart(6, '0')
+function numericCode(length: number): string {
+  return String(randomInt(0, 10 ** length)).padStart(length, '0')
+}
+
+function alphanumericCode(length: number): string {
+  let code = ''
+  for (let index = 0; index < length; index += 1) {
+    code += ALPHANUMERIC_ALPHABET[randomInt(0, ALPHANUMERIC_ALPHABET.length)]
+  }
+  return code
 }
 
 /** Dedicated generic OTP service: send/query/verify/consume/revoke. Not part of IdentityService. */
@@ -113,6 +143,31 @@ export class OtpService {
     return this.options.maxAttempts ?? MAX_OTP_ATTEMPTS
   }
 
+  private resolveCodeFormat(input: SendOtpInput): IdentityOtpCodeFormat {
+    const purposeOverride = this.options.codeFormats?.[input.purpose]
+    if (purposeOverride !== undefined) return purposeOverride
+    if (input.channel === 'email' && input.purpose === 'password_reset') return 'token'
+    return this.options.codeFormat ?? DEFAULT_OTP_CODE_FORMAT
+  }
+
+  private generateCode(
+    format: IdentityOtpCodeFormat,
+    now: Date
+  ): { code: string; codeHash: string; expiresAt: Date } {
+    if (format === 'token') {
+      const pair = this.tokens.createToken(this.ttlMs, now)
+      return { code: pair.token, codeHash: pair.digest, expiresAt: pair.expiresAt }
+    }
+    const spec = FORMAT_SPECS[format]
+    const code =
+      spec.charset === 'numeric' ? numericCode(spec.length) : alphanumericCode(spec.length)
+    return {
+      code,
+      codeHash: this.tokens.digestToken(code),
+      expiresAt: new Date(now.getTime() + this.ttlMs)
+    }
+  }
+
   async sendOtp(input: SendOtpInput): Promise<SendOtpResult> {
     const target = normalizeTarget(input.channel, input.target)
     const realm = this.options.realm
@@ -123,19 +178,7 @@ export class OtpService {
       return { issued: false, reason: 'throttled' }
     }
     const now = new Date()
-    let code: string
-    let codeHash: string
-    let expiresAt: Date
-    if (input.channel === 'email') {
-      const pair = this.tokens.createToken(this.ttlMs, now)
-      code = pair.token
-      codeHash = pair.digest
-      expiresAt = pair.expiresAt
-    } else {
-      code = smsCode()
-      codeHash = this.tokens.digestToken(code)
-      expiresAt = new Date(now.getTime() + this.ttlMs)
-    }
+    const { code, codeHash, expiresAt } = this.generateCode(this.resolveCodeFormat(input), now)
     const created = await this.db.transaction(identityServiceContext(this.options.applicationId, realm), async () => {
       await this.repository.revokeActiveByTarget({
         realm, purpose: input.purpose, channel: input.channel, target

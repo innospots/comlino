@@ -384,6 +384,12 @@ security:
     ttlSeconds: 900
     resendIntervalSeconds: 60
     maxAttempts: 5
+    # 可选：默认规格（numeric-4 / numeric-6 / numeric-8 / alphanumeric-6 / alphanumeric-8 / token）
+    # 普通验证码默认 numeric-6；邮件 password_reset 链接默认 token（可通过 codeFormats 显式覆盖）
+    codeFormat: numeric-6
+    codeFormats:
+      register: numeric-6
+      password_reset: token
 ```
 
 `security.otp` 的字段均可省略且各有默认值；`enabled` 默认 `false`，保持既有注册/绑定行为。

@@ -353,7 +353,7 @@ POST /api/auth/password/reset   { email | phone, code, newPassword }
 - `contact/otp` 与 `contact/bind` 需要 `authenticated`；开启 `security.otp.enabled` 时 `bind` 必须携带验证码，关闭时省略 `code` 直接绑定。
 - `password/forgot` 对未知标识、停用用户、冷却期统一返回 `{ accepted: true }`；`password/reset` 校验 `email/phone + code`（`purpose=password_reset`），成功后撤销全部会话、不自动登录；错误统一返回 `400 CONSOLE.OTP_INVALID`。
 - 验证码通过 `identity.otp.send` 事件由外部扩展发送；框架不内置邮件/短信通道。
-- 配置项 `security.otp`：`enabled` 默认 `false`（关闭时注册/绑定不强制验证码，密码重置仍强制），`ttlSeconds` 默认 900、`resendIntervalSeconds` 默认 60、`maxAttempts` 默认 5。
+- 配置项 `security.otp`：`enabled` 默认 `false`（关闭时注册/绑定不强制验证码，密码重置仍强制），`ttlSeconds` 默认 900、`resendIntervalSeconds` 默认 60、`maxAttempts` 默认 5；`codeFormat` 设置默认规格（`numeric-4`/`numeric-6`/`numeric-8`/`alphanumeric-6`/`alphanumeric-8`/`token`），`codeFormats` 按用途（`register`/`password_reset`/`bind_email`/`bind_phone`）覆盖，邮件密码重置链接默认保持 `token`。
 
 登录成功后返回 Session token、CSRF token 和 `dataScope`；若用户仅有一个 ACTIVE 租户
 成员关系，登录默认选中该租户并下发作用域 cookie 镜像，否则数据域为 `none`。请求使用：

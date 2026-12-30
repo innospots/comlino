@@ -105,11 +105,11 @@ POST /api/auth/password/forgot  { email | phone }          public
 POST /api/auth/password/reset   { email | phone, code, newPassword } public
 ```
 
-- `security.otp.enabled` 控制 `contact/bind` 是否必须携带验证码；密码重置始终需要验证码（`email` 高熵令牌 / `sms` 6 位码），成功后撤销全部 Admin 会话。
+- `security.otp.enabled` 控制 `contact/bind` 是否必须携带验证码；密码重置始终需要验证码（邮件链接默认 `token`、短信默认 `numeric-6`，可用 `security.otp.codeFormat` / `security.otp.codeFormats` 调整），成功后撤销全部 Admin 会话。
 - Admin 仍不提供自助注册（`POST /api/auth/register` 保持拒绝）；`AdminUserService.createUser` 支持可选 `phone` 并按唯一约束拒绝重复邮箱/手机号。
 - `AdminUserRepository` 封装 `adm_user` 的用户查询（`findByUsername`/`findById`），bootstrap 通过它做幂等用户查找。
 - UI 不包含在框架内，由各业务系统按上述接口自行实现；
-- 配置项 `security.otp`（`enabled` 默认 `false`、`ttlSeconds` 默认 900、`resendIntervalSeconds` 默认 60、`maxAttempts` 默认 5）控制绑定校验是否强制验证码；密码重置始终需要验证码。
+- 配置项 `security.otp`（`enabled` 默认 `false`、`ttlSeconds` 默认 900、`resendIntervalSeconds` 默认 60、`maxAttempts` 默认 5，`codeFormat` / `codeFormats` 控制验证码规格）决定绑定校验是否强制验证码；密码重置始终需要验证码。
 
 `createAdminPreset()` 使用：
 

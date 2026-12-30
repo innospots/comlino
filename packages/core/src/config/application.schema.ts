@@ -511,6 +511,62 @@ export const applicationSchema = {
               "type": "integer",
               "minimum": 1,
               "maximum": 20
+            },
+            "codeFormat": {
+              "enum": [
+                "numeric-4",
+                "numeric-6",
+                "numeric-8",
+                "alphanumeric-6",
+                "alphanumeric-8",
+                "token"
+              ]
+            },
+            "codeFormats": {
+              "type": "object",
+              "properties": {
+                "register": {
+                  "enum": [
+                    "numeric-4",
+                    "numeric-6",
+                    "numeric-8",
+                    "alphanumeric-6",
+                    "alphanumeric-8",
+                    "token"
+                  ]
+                },
+                "password_reset": {
+                  "enum": [
+                    "numeric-4",
+                    "numeric-6",
+                    "numeric-8",
+                    "alphanumeric-6",
+                    "alphanumeric-8",
+                    "token"
+                  ]
+                },
+                "bind_email": {
+                  "enum": [
+                    "numeric-4",
+                    "numeric-6",
+                    "numeric-8",
+                    "alphanumeric-6",
+                    "alphanumeric-8",
+                    "token"
+                  ]
+                },
+                "bind_phone": {
+                  "enum": [
+                    "numeric-4",
+                    "numeric-6",
+                    "numeric-8",
+                    "alphanumeric-6",
+                    "alphanumeric-8",
+                    "token"
+                  ]
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false

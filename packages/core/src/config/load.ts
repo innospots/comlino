@@ -10,7 +10,7 @@ import { isAbsolute, resolve } from 'node:path'
 import Ajv2020 from 'ajv/dist/2020.js'
 import addFormatsImport from 'ajv-formats'
 import { parse as parseYaml } from 'yaml'
-import type { Realm } from '@comlino/base'
+import type { IdentityOtpCodeFormat, IdentityOtpCodeFormatOverrides, Realm } from '@comlino/base'
 import { applicationSchema } from './application.schema.js'
 import { resolveCookieNames, type CookieNameOverrides } from './cookie-names.js'
 
@@ -118,6 +118,8 @@ export interface ApplicationConfig {
       ttlSeconds?: number
       resendIntervalSeconds?: number
       maxAttempts?: number
+      codeFormat?: IdentityOtpCodeFormat
+      codeFormats?: IdentityOtpCodeFormatOverrides
     }
   }
   extensionsFile?: string
