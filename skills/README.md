@@ -72,3 +72,4 @@ scope-specific guardrails but must not create conflicting rules.
 - Production migration is independent from application startup.
 - Keep code/docs/tests/schema references synchronized; remove dead code and empty dirs.
 - Business code is feature-first; server layers are `<feature>/{domain,repository,service,endpoint}`; one endpoint file registers one route and model/VO/request/constants stay in separate files.
+- Minimal module granularity: one implementation class per file; split services and repositories by business capability/aggregate; new/touched files stay within ≤300 lines, ≤50-line functions and ≤15 methods per class; no `utils.ts`/`helpers.ts`/`common.ts` dumping files (see [code standards](cml-check/references/code-standards.md#31-minimal-module-granularity)).

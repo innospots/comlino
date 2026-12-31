@@ -60,7 +60,12 @@ For actual CLI output, supported flags and template gaps, read
   with `schemas/database/latest/`.
 - Generated domain skeletons currently contain entity, repository, status and index only;
   add the missing feature layers and realm-specific endpoints required by the task.
-- In completed code, use one primary definition per file and one endpoint per route.
+- In completed code, use one primary definition/implementation class per file and one
+  endpoint per route. Generated single-service skeletons are only a starting point: split
+  services/repositories by business capability when the feature grows or crosses the
+  minimal-module limits in [code standards §3.1](../cml-check/references/code-standards.md#31-minimal-module-granularity)
+  (≤300 lines per file, ≤50-line functions, ≤15 methods per class); no
+  `utils.ts`/`helpers.ts`/`common.ts` dumping files.
 - Generate `<feature>/domain/status/<feature>.status.ts` with a feature namespace and
   matching i18n keys when the feature has business rules.
 - `prod` rejects unsigned installs and dev-only local links.

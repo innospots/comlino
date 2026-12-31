@@ -8,6 +8,12 @@ coverage checklist, not a substitute for reading the code.
 
 - business code is feature-first; shared domain/services and realm endpoint adapters follow the code standard;
 - entity/model/request/VO/mapper/store/constants are separate files;
+- one implementation class per file; services and repositories are split by
+  capability/aggregate (no god service/repository); endpoint aggregators only list
+  registrations and split by sub-resource when large;
+- new/touched files meet the minimal-module limits (≤300 lines, ≤50-line functions,
+  ≤15 methods per class, shallow nesting); no `utils.ts`/`helpers.ts`/`common.ts` dumping
+  files;
 - one endpoint file registers exactly one route and uses `ApiRegistry`;
 - services return domain models; endpoint maps model to VO;
 - `index.ts` only re-exports; no global endpoint/component/page buckets;

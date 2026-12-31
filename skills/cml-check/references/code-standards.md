@@ -83,9 +83,13 @@ Use the optional role folders only when the feature is complex enough:
 Rules:
 
 - Do not create `handler/loader/manager` mechanically for simple CRUD; keep the feature's
-  single service until a real use case boundary appears.
+  single service until a real use case boundary or capability split appears.
 - Split by business capability first. Do not create global `handlers/`, `loaders/` or
   `managers/` buckets.
+- Keep a feature's single service only for simple, cohesive CRUD that stays within the
+  limits in §3.1. When a feature owns multiple capabilities or exceeds those limits,
+  split it into capability services (`<capability>.service.ts`) and aggregate/query
+  repositories, not one god service/repository per feature.
 - One operation per handler/loader file; no multi-operation `index` files with logic.
 - Handlers/loaders may call services/managers/repositories; endpoints never call
   repositories or ORM directly.
@@ -104,8 +108,8 @@ Rules:
 | Domain request | `<Action><Feature>Request` | `UpdateContactRequest` |
 | Transport request | `<Action><Feature>Request` | `CreateNoteRequest` |
 | VO | `<Feature>Vo`, page VO `<Feature>PageVo` | `ContactVo`, `AdminPreferencePageVo` |
-| Repository | `<Feature>Repository`; realm variant suffix | `ContactRepository`, `PreferenceAdminRepository` |
-| Service | `<Feature>Service`; realm variant suffix | `ContactService`, `PreferenceAdminService` |
+| Repository | `<Capability>Repository` (aggregate or realm variant); query repos `<Capability>QueryRepository` | `ContactRepository`, `PreferenceAdminRepository`, `ContactQueryRepository` |
+| Service | `<Capability>Service` (feature/aggregate or narrower capability, realm variant suffix) | `ContactService`, `PasswordResetService`, `PreferenceAdminService` |
 | Handler | `<Action><Feature>Handler` | `CreateNoteHandler` → `create-note.handler.ts` |
 | Loader | `<Action><Feature>Loader` | `ListNotesLoader` → `list-notes.loader.ts` |
 | Manager | `<Policy><Feature>Manager` | `NoteAccessManager` → `note-access.manager.ts` |
@@ -114,7 +118,7 @@ Rules:
 | Endpoint function | `register<Action><Feature>Endpoint` | `registerReadContactEndpoint` |
 | Endpoint file | `<action>-<feature>.endpoint.ts` | `read-contact.endpoint.ts` |
 | Schema file | `<action>-<feature>.schema.ts` | `update-contact.schema.ts` |
-| Aggregator | `register-<feature>-endpoints.ts` | `register-contact-endpoints.ts` |
+| Aggregator | `register-<feature>-endpoints.ts`; split by sub-resource into `register-<subresource>-endpoints.ts` | `register-contact-endpoints.ts` |
 | Constants | `<FEATURE>_<PURPOSE>` in `<feature>.constants.ts` | `CONTACT_READ`, `CONTACT_API` |
 | React component | PascalCase, file kebab-case | `ContactCard` → `contact-card.tsx` |
 | Client props/models | `<component>.props.ts`, `<view>.ts` | `contact-card.props.ts` |
@@ -141,6 +145,10 @@ Rules:
   group. Do not put a class, its request, VO, constants and mapper in one file. Related
   constants of the same feature may share `<feature>.constants.ts`; split by realm when
   their scope/targets differ.
+- One implementation class per file for code: never put multiple Service, Repository,
+  Endpoint, handler/loader/manager or component implementations in one file, and do not
+  pile unrelated definitions into one file. See §3.1 for granularity limits and splitting
+  rules.
 - The file name matches the primary export, converted to kebab-case.
 - `index.ts` contains re-exports only: no logic, side effects or default implementations.
 - Prefer `export type` for type-only exports. Use `import type` in TypeScript.
@@ -154,6 +162,69 @@ Rules:
 - No magic string/number duplication: resource codes, API paths, page sizes and enums live
   in named constants or types.
 - No empty directories, dead exports or duplicate DTOs.
+
+### 3.1 Minimal module granularity
+
+**One file owns one clear responsibility.** Split by responsibility first; size limits are
+mandatory split triggers, not style suggestions. Never pile many implementation classes,
+definitions or methods into one source file, and never keep one god
+Service/Repository/Endpoint file per feature.
+
+Limits apply to business source files (excludes migration SQL, generated code and
+fixtures/snapshot data; split test files by scenario when large, without a hard line
+limit):
+
+| Dimension | Recommended | Hard limit (must split above) | Notes |
+|---|---|---|---|
+| File lines | ≤ 200 | > 300 | blank/comment lines count; split by responsibility above 300 |
+| Implementation classes per file | 1 | > 1 | never put multiple Service/Repository/Endpoint/component implementations in one file; closely related small types may share the primary type's file |
+| Method/function lines | ≤ 30 | > 50 | extract private step methods or domain pure functions; keep the main flow readable |
+| Methods per class | ≤ 10 | > 15 | too many responsibilities: split into capability classes/services |
+| Cyclomatic complexity / nesting depth | ≤ 8 / ≤ 3 | > 15 / > 4 | early returns, extract policy/domain functions; no deep nested `if`/`for` |
+| Parameters | ≤ 3 | > 5 | use a Command/Query/Options object |
+
+Splitting rules:
+
+- **Service — split by business capability/use case.** A single `<feature>.service.ts` is
+  allowed only for simple, cohesive CRUD within the limits above. Once a feature owns
+  multiple capabilities or crosses a limit, split into several
+  `<capability>.service.ts` files (for example identity splits into `identity.service.ts`,
+  `identity-registration.service.ts`, `otp.service.ts`, `password-reset.service.ts` and
+  `contact-binding.service.ts`). One service class per file; inject collaborators through
+  the constructor, never construct another service with `new`; do not create one service
+  per method mechanically.
+- **Repository — split by aggregate/query responsibility.** One
+  `<feature>.repository.ts` (or `<aggregate>.repository.ts`) per aggregate owns base
+  reads/writes by id/unique key. Complex read queries, statistics and cross-table lists go
+  to separate `<capability>QueryRepository` / `<capability>StatsRepository` files or
+  `repository/queries/<name>.query.ts`; query-condition builders live in separate
+  `*.query.ts` helpers; never stuff dozens of query methods into one Repository.
+- **Endpoint — one route per file, boundary only.** Each
+  `<action>-<feature>.endpoint.ts` registers exactly one route; its handler only unwraps
+  the request, delegates to a service/handler/loader and maps model to VO — no business
+  branches, SQL or ORM. `register-<feature>-endpoints.ts` only lists registrations; when
+  the endpoint count grows, split it by sub-resource into multiple
+  `register-<subresource>-endpoints.ts` files. Aggregators never contain handler/schema
+  details; request/response schemas and request/VO definitions stay in separate files.
+- **Definitions — one topic per file.** Entity, model, request, VO, mapper, status codes and
+  constants are separate files as specified in §4; do not pile multiple entities or
+  unrelated DTOs into one file. Small enums/literals belonging to the same topic may stay
+  with their primary type.
+- **No helper dumping files.** Never add `utils.ts`, `helpers.ts` or `common.ts`. Name
+  helpers by their domain and place them in the owning feature (for example
+  `<feature>.policy.ts`, `<purpose>.helper.ts`); promote to `shared/` only when two or
+  more features need them.
+- **Do not sacrifice cohesion for line counts.** Do not create meaningless one-line
+  wrappers or over-abstractions to satisfy a limit; split by reason to change/business
+  capability and keep extracted files independently testable.
+- **New and touched code.** Existing oversized files need not be rewritten all at once,
+  but a touched file must be split or at least must not grow; new files meet the limits
+  from day one; extracted type/constant/pure-function files follow the same review rules.
+- **Enforcement.** Review applies these limits to every new/touched file. When an ESLint
+  gate is configured, use `max-lines` (300), `max-lines-per-function` (50),
+  `max-classes-per-file` (1, type files excluded), `max-depth` (4), `complexity` (15) and
+  `max-params` (5). `pnpm lint:arch` covers architecture/data-scope checks and does not
+  replace granularity review.
 
 ## 4. Layer standards
 
@@ -206,7 +277,11 @@ Rules:
 
 ### Repository
 
-- Location: `<feature>/repository/<feature>.repository.ts`.
+- Location: `<feature>/repository/<capability>.repository.ts` (`<feature>.repository.ts`
+  when a single aggregate repository is enough). One repository class per file; split by
+  aggregate/query responsibility per §3.1 (`<capability>QueryRepository`,
+  `repository/queries/<name>.query.ts`), never one god repository with dozens of query
+  methods.
 - Request-level domain data uses the entity's inherited data scope with
   `db.repository(entity, verifiedDataScope, options)`; declare `idField`, field
   whitelists, sort whitelist, soft delete and version as needed. Global entities use
@@ -234,7 +309,10 @@ Rules:
 
 ### Service
 
-- Location: `<feature>/service/<feature>.service.ts`.
+- Location: `<feature>/service/<capability>.service.ts` (`<feature>.service.ts` only when
+  one cohesive service stays within §3.1 limits). Split multi-capability features into
+  several capability services (one service class per file), inject repositories/other
+  services through the constructor, and do not split one service per method mechanically.
 - Owns domain rules, normalization, defaults, transactions and orchestration.
 - Receives `AuthorizationContext`; never reads HTTP request objects or registers routes.
 - Returns domain models, not entities or VOs.
@@ -277,7 +355,9 @@ Rules:
   `{ require: 'none', reason }`. Public routes cannot require data scope, and non-GET/HEAD
   scoped routes must use `resource` access.
 - Register all feature endpoints from one `register-<feature>-endpoints.ts`; components
-  call only the aggregator.
+  call only the aggregator. The aggregator only lists registrations — split it by
+  sub-resource into `register-<subresource>-endpoints.ts` files when the endpoint count
+  grows, and keep handler/schema details out of it.
 - Schema constants live in `domain/request/`; shared authorization helpers may live in
   `server/shared/`.
 
@@ -322,7 +402,9 @@ Rules:
 
 - Location: `src/client/<feature>/`.
 - One component per file; props/view types in `models/`; feature CSS and messages beside
-  the feature; `index.ts` re-exports feature client API.
+  the feature; `index.ts` re-exports feature client API. Keep components within §3.1
+  limits: split large components into child components/hooks/pure helpers by
+  responsibility instead of growing one file, and do not add util/helper dumping files.
 - `src/client/index.tsx` only merges feature exports and messages.
 - Client code never imports server, ORM, `@comlino/*` or Node modules.
 - Component props mirror the endpoint VO; declare them locally instead of importing server
@@ -362,6 +444,12 @@ Rules:
 - [ ] Shared services and realm endpoints follow the layer ownership above.
 - [ ] One primary export per file; related constants are grouped by feature, not mixed
       with classes/interfaces; `index.ts` only re-exports.
+- [ ] Minimal module granularity (code-standards §3.1): new/touched files stay within limits
+      (≤300 lines, ≤50-line functions, ≤15 methods per class, one implementation class per
+      file); oversized files were split by responsibility, not grown.
+- [ ] No god Service/Repository/Endpoint aggregator: services and repositories are split by
+      capability/aggregate; endpoint aggregators only list registrations and split by
+      sub-resource when large; no `utils.ts`/`helpers.ts`/`common.ts` dumping files.
 - [ ] Entity/model/request/VO/mapper/repository/service/endpoint responsibilities are
       separated.
 - [ ] One route per endpoint file; all routes go through `ApiRegistry`.

@@ -36,7 +36,8 @@ A design should state, as applicable:
    choice (`DataRepository` vs `globalRepository`, explicit system access), protected
    fields, transactions, soft delete, concurrency, DDL/migration (including next
    `schemaVersion`, `breaking` flag, backfill/rollback and dialect parity), plus the
-   feature-first file layout and layer responsibilities.
+   feature-first file layout and layer responsibilities (name the capability-split
+   services/repositories and endpoint aggregators; never design one god service).
 6. **Page/UI flow** — page id/path, access (`public` / resource / omitted-private),
    sitemap/navigation, dataSources and independent API checks. State the page structure:
    first-level `PageHeader` without breadcrumb, detail back button, and inline-link table
@@ -50,7 +51,10 @@ A design should state, as applicable:
 10. **Bootstrap/release** — optional `config/bootstrap/{roles,users}.yaml`, role `resources`,
     admin system vs portal tenant scope, per-realm release/service scripts.
 11. **Code layout** — feature name, `domain/{entity,model,request,vo,mapper,store}`
-    files, repository/service, one endpoint per file, client/page feature folders.
+    files, capability-split repository/service files (split by capability/aggregate, not
+    one god service), one endpoint per file with sub-resource aggregators, client/page
+    feature folders; new files must fit the minimal-module limits in
+    [code standards §3.1](../cml-check/references/code-standards.md#31-minimal-module-granularity).
 12. **Status codes** — feature namespace, error rules, HTTP mapping, message keys and
     reuse of framework codes.
 13. **Test plan** — positive + negative/isolation/dialect tests, commands.
@@ -59,6 +63,10 @@ A design should state, as applicable:
 
 - Feature folders own their Cordis wiring. Shared packages own domain/services; each realm owns endpoints, request schemas and its resource catalog.
 - One endpoint file registers one route; model/VO/request/constants are separate files.
+- Minimal module granularity: one implementation class per file; split services,
+  repositories and endpoint aggregators by business capability/aggregate (no single god
+  service); keep new files within the limits in code-standards §3.1 (≤300 lines, ≤50-line
+  functions, ≤15 methods per class) and avoid `utils.ts`/`helpers.ts`/`common.ts` dumps.
 - Tenant remains the isolation boundary; no parallel grant-group layer.
 - Data scope is session-backed for browser sessions; cookies are mirrors and URL query
   scope parameters are ignored. Portal with no selection resolves `none` (fail closed).
@@ -94,6 +102,8 @@ problem -> existing contracts/source -> boundary -> contracts -> failure/test pl
 
 ## Checklist
 
+- [ ] Code layout names capability-split services/repositories and endpoint aggregators;
+      new files fit the minimal-module granularity limits (code-standards §3.1).
 - [ ] Scope and out-of-scope are explicit.
 - [ ] Access matrix and tenant rules are complete.
 - [ ] Data keys/migrations/transactions and schema-version impact are specified.

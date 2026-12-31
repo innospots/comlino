@@ -18,8 +18,8 @@ Never invent API shapes from documentation alone.
 Detailed file, naming and layer rules live in:
 
 - [Code and file standards](code-standards.md) — feature-first directories, naming,
-  one-export files, comments and entity/domain/model/request/VO/mapper/repository/
-  service/endpoint contracts.
+  one-export files, minimal module granularity and size limits (§3.1), comments and
+  entity/domain/model/request/VO/mapper/repository/service/endpoint contracts.
 - [Integration and access standards](integration-standards.md) — package/extension
   identities, permission resources, bootstrap roles/users, page access and OpenAPI
   metadata.
@@ -31,7 +31,11 @@ Detailed file, naming and layer rules live in:
 
 The short invariant is: business code is grouped by feature; server layers are
 `<feature>/{domain,repository,service,endpoint}`; one endpoint file registers one route;
-classes, interfaces and constants are separate files.
+classes, interfaces and constants are separate files; one implementation class per file;
+services and repositories are split by business capability/aggregate; new/touched source
+files stay within the minimal-module limits in
+[code-standards.md §3.1](code-standards.md#31-minimal-module-granularity) (≤300 lines
+per file, ≤50 lines per function, ≤15 methods per class, shallow nesting).
 
 ## Dependency direction
 
@@ -188,6 +192,10 @@ never edit published versions or hand-edit `latest/`/CLI templates.
 ## Code quality and documentation
 
 - Keep code concise. No speculative abstractions, duplicated logic or unused exports.
+- Apply minimal module granularity ([code-standards.md §3.1](code-standards.md#31-minimal-module-granularity)):
+  split oversized services/repositories/endpoints by capability, keep one implementation
+  class per file, avoid god classes and never add `utils.ts`/`helpers.ts`/`common.ts`
+  dumping files; do not split into meaningless wrappers just to satisfy a line count.
 - Remove dead code, unused dependencies, stale comments and empty directories.
 - Validate at trust boundaries; fail with stable errors; clean up on failure.
 - Public behavior changes require README/design references and tests.

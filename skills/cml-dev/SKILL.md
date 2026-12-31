@@ -24,7 +24,14 @@ Reference: [code standards](../cml-check/references/code-standards.md).
 - Core owns domain/repository/service; portal/admin own endpoint/client/pages and depend
   on core. Admin operations may read the explicit Portal persistence exports.
 - One endpoint file registers exactly one route; aggregate with
-  `register-<feature>-endpoints.ts`.
+  `register-<feature>-endpoints.ts` (the aggregator only lists registrations; split it by
+  sub-resource into `register-<subresource>-endpoints.ts` when the endpoint count grows).
+- Apply minimal module granularity ([code standards §3.1](../cml-check/references/code-standards.md#31-minimal-module-granularity)):
+  one implementation class per file; split services and repositories by business
+  capability/aggregate instead of one god service/repository; new/touched files stay within
+  ≤300 lines, ≤50-line functions and ≤15 methods per class; never add
+  `utils.ts`/`helpers.ts`/`common.ts` dumping files; extract by responsibility, not
+  meaningless one-line wrappers.
 - `index.ts` only re-exports. Use kebab-case files, PascalCase types, `.js` server imports
   and explicit React imports in TSX.
 - Model -> VO conversion belongs at the endpoint boundary; services return domain models.
@@ -211,6 +218,7 @@ pnpm lint:arch
 
 ## Cross-cutting checklist
 
+- [ ] New/touched files obey minimal-module granularity (one implementation class per file, capability-split services/repositories, size limits, no helper dumping files).
 - [ ] Scope, access, dataScope declaration and tenant boundary are explicit.
 - [ ] Unauthorized requests execute no handler and leave no side effects.
 - [ ] Session-backed data scope, cookie mirror and `none` fail-closed behavior are covered.

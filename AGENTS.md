@@ -76,7 +76,8 @@ apps/<realm>/                # 仅 realm shell
 - `console` 拥有共享身份、IAM、租户与公共业务域。
 - `extensions` 只负责安装/计划/应用/激活边界；`cli` 只做编排，不是第二运行时。
 - 领域内按业务能力拆分；`handler/loader/manager` 仅在存在真实用例边界时添加，不做
-  机械分层。
+  机械分层；Service/Repository 按业务能力/聚合拆文件，禁止一个 feature 一个上帝
+  Service/Repository（阈值与拆分规则见第 4 节最小模块原则）。
 
 ## 4. 命名与实体/接口契约
 
@@ -91,8 +92,8 @@ apps/<realm>/                # 仅 realm shell
 | 领域模型 | `<Feature>Model` | `ContactModel` |
 | 请求 | `<Action><Feature>Request` | `UpdateContactRequest` |
 | VO | `<Feature>Vo` / `<Feature>PageVo` | `ContactVo` |
-| Repository | `<Feature>Repository` | `ContactRepository` |
-| Service | `<Feature>Service` | `ContactService` |
+| Repository | `<Capability>Repository`（聚合/能力名，可带 realm 后缀） | `ContactRepository`、`ContactQueryRepository` |
+| Service | `<Capability>Service`（能力/聚合名，可带 realm 后缀） | `ContactService`、`PasswordResetService` |
 | Handler/Loader | `<Action><Feature>Handler/Loader` | `CreateNoteHandler` |
 | Manager | `<Policy><Feature>Manager` | `NoteAccessManager` |
 | 状态码 | `<Feature>Codes` | `ContactCodes` |
@@ -133,6 +134,16 @@ apps/<realm>/                # 仅 realm shell
 - **Access**：每个业务 API 必须显式声明 `public / authenticated / resource / service /
   internal`；`authenticated` 只代表已登录，不代表租户或数据权限；页面缺少 `access`
   即私有，显式页面 `authenticated` 未实现；菜单永远不等于授权。
+- **文件与模块粒度（最小模块原则）**：一个文件一个主导出、一个实现类，禁止一个文件
+  堆多个 Service/Repository/Endpoint/组件实现或无关定义；Service/Repository 按业务
+  能力/聚合拆分（禁止一个 feature 一个上帝 Service/Repository）；端点聚合文件只列
+  注册清单，端点增多按子资源拆多个 `register-*-endpoints.ts`；不新建
+  `utils.ts`/`helpers.ts`/`common.ts` 大杂烩，辅助代码按领域命名放所属 feature，仅
+  被 2 个以上 feature 使用时才提升到 `shared/`；新增/改动源码文件遵循
+  [code-standards.md §3.1](skills/cml-check/references/code-standards.md#31-minimal-module-granularity)：
+  单文件 ≤300 行、单方法 ≤50 行、单类 ≤15 个方法、单文件 1 个实现类、圈复杂度 ≤15、
+  嵌套 ≤4、参数 ≤5；存量超限文件触碰时须拆分或至少不得继续增长；不为凑行数制造无意义
+  包装。
 - **文件**：一个文件一个主导出；类、接口、常量、Mapper 不混放；`index.ts` 只
   re-export；服务端相对导入带 `.js`；TSX 显式 `import React from 'react'`；禁止
   `any`、`as never`、注释掉的代码和魔法字符串。

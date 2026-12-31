@@ -88,6 +88,9 @@ For each changed or suspicious path:
 - check rollback/cleanup and resource disposal;
 - check tenant/scope isolation, authorization and secret handling;
 - check dialect differences and concurrency;
+- check minimal-module granularity on new/touched files: file/class/function size limits,
+  one implementation class per file, capability-split services/repositories, endpoint
+  aggregators and helper dumping files ([code standards §3.1](references/code-standards.md#31-minimal-module-granularity));
 - compare tests with the claimed behavior.
 
 Useful searches:
@@ -158,6 +161,10 @@ Always check:
 
 - business code is feature-first; server layers are `<feature>/{domain,repository,service,endpoint}`;
 - one endpoint file registers one route; model/request/VO/mapper/constants are separate files;
+- minimal-module granularity holds: one implementation class per file; services and
+  repositories are split by capability/aggregate (no god service/repository); endpoint
+  aggregators only list registrations; new/touched files stay within the §3.1 limits
+  (≤300 lines, ≤50-line functions, ≤15 methods per class) with no helper dumping files;
 - core has no endpoint/client/pages; realm packages do not import each other;
 - client/page feature directories exist and `src/client/index.tsx` only aggregates;
 - comments explain invariants/why and are not stale;
